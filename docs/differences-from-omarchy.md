@@ -18,12 +18,13 @@ Within that translation:
 - **PAM** is an authselect `local` profile with `with-faillock`, reading Omarchy's own `/etc/security/faillock.conf`, instead of `sed` on `system-auth`. Fedora has no `system-local-login`, which Omarchy's lock-screen services include, so kiln adds one that delegates to `system-auth`; Omarchy's lock-screen PAM files themselves are unchanged.
 - **`/etc/cups/cups-files.conf` stays Fedora's, with Omarchy's one change**: `cups-browsed` added to `SystemGroup`. Omarchy's copy hard-codes Arch's cups user and group IDs (`User 209`, `Group 209`), which do not exist on Fedora, where cups runs as `lp`.
 - **Pacman hooks, the Snapper template and the Limine template** are not installed.
+- **`/home` is a symlink to `/var/home`**, as on every Fedora Atomic system. Paths under it resolve to `/var/home/…`, so a checkout linked with `omarchy dev link` has to be named by its `/var/home` path for `omarchy-plymouth-set`'s canonical-path check, and anything that mounts over `/var` takes `/home` with it.
 
 ## Updates and rollback
 
 **Omarchy** updates with `omarchy-update`: a Snapper snapshot, `pacman -Syu`, the AUR via yay, `omarchy-migrate`, hooks, `mise up`. Rollback is booting a Snapper snapshot from Limine.
 
-**kiln** updates as a whole image: `bootc upgrade` to the next build, rollback with `bootc rollback`. The image is the unit of change, so a kiln update is "rebuild the image from a newer kiln commit". `omarchy-update`, `omarchy-update-available` (which calls `checkupdates`) and the Update and Install/Remove menus assume pacman and do not work; teaching them bootc is open work. `omarchy-migrate` still runs Omarchy's migrations per user, but every migration at v4.0.4 is marked applied for new users (as Omarchy's packages do), and a future migration that calls pacman would fail.
+**kiln** updates as a whole image: `bootc upgrade` to the next build, rollback with `bootc rollback`. The image is the unit of change, so a kiln update is "rebuild the image from a newer kiln commit". `omarchy-update`, `omarchy-update-available` (which calls `checkupdates`) and the Update and Install/Remove menus assume pacman and do not work; teaching them bootc is open work. `omarchy-migrate` still runs Omarchy's migrations per user, but every migration at v4.0.4 is marked applied for new users (as Omarchy's packages do), and a future migration that calls pacman would fail. `df /` reports no free space on the composefs root, so `omarchy-update-requires-free-space`, which wants 10 GiB on `/`, refuses every update unless `OMARCHY_UPDATE_FORCE=1`; on Atomic the space that matters is `/var` and `/sysroot`.
 
 ## Software
 
@@ -38,6 +39,9 @@ The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
   - From Flathub: LocalSend, Moonlight, Obsidian, Pinta (Fedora's Pinta is 1.7).
 - **Not yet built by kiln** (the nodes under kiln#6), so the Omarchy features that use them are missing: `owe` (wallpaper engine), `omasnap` (screenshots), `aether`, `gliff`, `ttfx`, `herdr`, `cliamp`, `tobi-try`, `disktree`, `omacalc`, `omacut`, `omawrite`, `hyprland-preview-share-picker`, `omarchy-nvim`, `tensaku`, `tzupdate`, `usage`, `ufw-docker`, and Omarchy's hardware packages. Omarchy's own repository builds `omacalc`, `omacut`, `omawrite`, `omasnap` and `omarchy-nvim` for x86_64 only.
 - **Fonts**: `JetBrainsMono Nerd Font` and the iA Writer fonts are installed by `files/scripts/fonts.sh` from the same sources and checksums as Omarchy's packages, until kiln packages them (kiln#30).
+- **Arch base packages Omarchy relies on without listing them** are installed explicitly where Fedora splits or omits them: `xdg-user-dirs`, `util-linux-script` (`script`), `libxkbcommon-utils` (`xkbcli`).
+- **systemd** is Fedora 44's 259, older than Arch's 262; switches added since, such as `systemd-tmpfiles --inline` (261), are unavailable. Omarchy's shipped configuration does not use them; one of its tests does.
+- **Qt logging** matches Arch: Fedora's `qt6-qtbase` turns off all debug output in `/usr/share/qt6/qtlogging.ini`, which also hides QML `console.log`, so kiln's `/etc/xdg/QtProject/qtlogging.ini` turns QML and JavaScript debug output back on and leaves Qt's own debug categories off.
 
 ## System setup
 

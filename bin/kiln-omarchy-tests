@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run Omarchy's own test suites (test/cli and test/shell at the pinned
+# release) on the running kiln VM, in a login shell inside the user's
+# graphical session, and report which test files fail. The suites test
+# Omarchy's scripts from a checkout, so the release's tree is copied to the
+# guest beside the omarchy-pkgs tree some tests look for.
+#
+#   bin/kiln-omarchy-tests [omarchy-checkout] [omarchy-pkgs-checkout]
+set -euo pipefail
+
+readonly OMARCHY="${1:-${HOME}/src/github.com/basecamp/omarchy}"
+readonly OMARCHY_PKGS="${2:-${HOME}/src/github.com/omacom/omarchy-pkgs}"
+readonly OMARCHY_REF="v4.0.4"
+readonly PKGS_REF="5fe23673" # omarchy-pkgs at the 4.0.4 release
+readonly KNOWN_HOSTS="${HOME}/.cache/kiln/known_hosts"
+readonly LEASES="/Library/Preferences/Parallels/parallels_dhcp_leases"
+
+vm_address() {
+  local mac
+  mac="$(prlctl list -i kiln | grep -o -E 'mac=[0-9A-F]+' | head -1 | cut -d= -f2 | tr 'A-F' 'a-f')"
+  grep -i "${mac}" "${LEASES}" | tail -1 | cut -d= -f1
+}
+
+main() {
+  local ip
+  ip="$(vm_address)"
+  # One connection for everything: Omarchy's ufw rule rate-limits new SSH
+  # connections to the guest.
+  local control="${HOME}/.cache/kiln/ssh-%C"
+  local -a ssh=(ssh -o UserKnownHostsFile="${KNOWN_HOSTS}" -o ControlMaster=auto -o ControlPath="${control}" -o ControlPersist=10m "ivy@${ip}")
+
+  git -C "${OMARCHY}" archive --format=tar --prefix=omarchy-tests/ "${OMARCHY_REF}" |
+    "${ssh[@]}" 'rm -rf ~/omarchy-tests && tar -x -C ~'
+  git -C "${OMARCHY_PKGS}" archive --format=tar --prefix=omarchy-pkgs/ "${PKGS_REF}" |
+    "${ssh[@]}" 'rm -rf ~/omarchy-pkgs && tar -x -C ~'
+
+  # The canonical /var/home path, since /home is a symlink on Atomic; the
+  # graphical session's environment, which a bare SSH command does not have.
+  "${ssh[@]}" bash -lc "'
+    cd /var/home/ivy/omarchy-tests
+    export XDG_RUNTIME_DIR=/run/user/\$(id -u) WAYLAND_DISPLAY=wayland-1
+    export HYPRLAND_INSTANCE_SIGNATURE=\$(ls /run/user/\$(id -u)/hypr/ | head -1)
+    status=0
+    test/cli >cli.log 2>&1 && echo \"test/cli: pass\" || { echo \"test/cli: FAIL\"; status=1; }
+    if test/shell >shell.log 2>&1; then
+      echo \"test/shell: pass\"
+    else
+      status=1
+      sed -n \"/test files failed:/,\\\$p\" shell.log
+    fi
+    exit \$status
+  '"
+}
+
+main "$@"

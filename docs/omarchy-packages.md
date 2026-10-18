@@ -253,6 +253,16 @@ These are in the base list on Omarchy's `quattro` branch (commit `4e059acff2f4e4
 | `signed` | omarchy repo (rc, edge) | none | build | https://github.com/omacom/signed, 0.3.1-1, both arches; PDF signing. kiln#34. |
 | `omarchy-hyprland-titlebars` | omarchy repo (rc, edge) | none | build | https://github.com/omacom/omarchy-hyprland-titlebars, 0.2.2-2, both arches; a Hyprland plugin, so it must be built against the shipped Hyprland. kiln#35. |
 
+## Arch base packages Omarchy relies on
+
+Not in either of Omarchy's lists, because Arch's base system has them; found by running Omarchy's user setup and test suites on kiln.
+
+| package | source | Fedora equivalent | action | note |
+|---|---|---|---|---|
+| `xdg-user-dirs` | arch extra | `xdg-user-dirs` (Fedora; x86_64, aarch64) | install | `omarchy-provision-user` runs `xdg-user-dirs-update`. |
+| `util-linux` (`script`) | arch core | `util-linux-script` (Fedora; x86_64, aarch64) | install | Fedora splits `script` out of `util-linux`; `omarchy-update` and Omarchy's tty helpers run it. |
+| `libxkbcommon` (`xkbcli`) | arch extra | `libxkbcommon-utils` (Fedora; x86_64, aarch64) | install | Fedora splits `xkbcli` out; the bar's keyboard-layout widget runs `xkbcli list`. |
+
 ## Findings
 
 - **quickshell** is `build` because Fedora 44's 0.2.1 snapshot breaks Omarchy's shell ([spike](spikes/omarchy-shell-on-fedora.md)). The lionheartp/Hyprland COPR kiln already uses now ships `quickshell-0.3.2-3.git.20261017.2b4501a` for both arches, the same commit as Omarchy's rc/edge package (`0.3.2.r7.g2b4501a`). kiln#24 should decide whether that is good enough before building.

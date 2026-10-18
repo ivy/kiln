@@ -47,6 +47,10 @@ modules:
         - xdg-terminal-exec
         # Arch always has it; Omarchy's user setup runs xdg-user-dirs-update.
         - xdg-user-dirs
+        # Also in Arch's base, and split out on Fedora: script (omarchy-update,
+        # Omarchy's tty helpers) and xkbcli (the bar's keyboard-layout widget).
+        - util-linux-script
+        - libxkbcommon-utils
         - gnome-keyring
         - libsecret
         - plymouth
