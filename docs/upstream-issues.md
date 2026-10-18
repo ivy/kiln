@@ -1,0 +1,47 @@
+# Upstream and distro issues
+
+Bugs and gaps in other people's software that kiln has to work around. Each entry says where the problem is, how kiln hit it, how kiln works around it, and what a fix upstream would look like, so any of them can be turned into a report or a patch later. Entries stay until the fix has shipped where kiln consumes it.
+
+## Fedora: `quickshell` is an eight-month-old snapshot
+
+Fedora 44 and rawhide both carry `quickshell-0.2.1^git20260209.dacfa9d` (dist-git branches `f44`, `f45`, `rawhide`, all at that commit), while upstream released 0.3.0, 0.3.1 and 0.3.2 by 2026-10-08. Omarchy v4.0.4's shell needs `updatesEnabled` (upstream `2cf57f4`, 2026-02-22) and the IPC display-check fix (`18075d1`, 2026-04-19), so Fedora's package cannot run it: the background plugin fails to load and every `omarchy-*` script reports the shell as not running.
+
+Workaround: kiln builds 0.3.2 from Fedora's own spec with the version bumped and the crash handler off; see `docs/spikes/omarchy-shell-on-fedora.md`.
+
+Upstream fix: a version bump in Fedora dist-git. The blocker is probably the next entry, since 0.3.x's crash handler wants `cpptrace`.
+
+## Fedora: no `cpptrace` outside rawhide
+
+quickshell 0.3.x's crash handler (`src/crash/CMakeLists.txt`) does `find_package(cpptrace REQUIRED)` unless built with `-DCRASH_HANDLER=OFF`. Fedora packages `cpptrace` 1.0.4 in rawhide only; `f44` has none.
+
+Workaround: `-DCRASH_HANDLER=OFF`. Fedora's spec already disabled the previous crash reporter (`%bcond breakpad 0`), so nothing is lost relative to the distro package.
+
+Upstream fix: a `cpptrace` branch for f44/f45 in Fedora, or the quickshell spec keeps the handler off.
+
+## quickshell (≤ `dacfa9d`): IPC cannot find an instance when `QT_QPA_PLATFORM` lists two platforms
+
+`qs ipc` matches running instances by display connection, and `getDisplayConnection()` in `src/launch/command.cpp` returns `unk,<platformName>` whenever `QT_QPA_PLATFORM` is set to anything but exactly `wayland` or `xcb`. uwsm-started sessions commonly export `QT_QPA_PLATFORM=wayland;xcb`, so the shell registers as `unk,` and a client started without that variable computes `wayland,wayland-1`: "No running instances", while `qs list` shows the instance. Fixed upstream in `18075d1` (2026-04-19). Only Fedora's snapshot is affected.
+
+Workaround until 0.3.2 is in the image: `qs ipc --any-display`, or run the client with the shell's `QT_QPA_PLATFORM`.
+
+## Anaconda: `ostreecontainer` installs leave `/` in fstab, and `systemd-remount-fs` fails every boot
+
+An unattended kickstart install (`install/kiln.ks`: `autopart --type=btrfs`, `ostreecontainer --transport=oci`) writes `UUID=… / btrfs subvol=root,compress=zstd:1,ro 0 0` to `/etc/fstab`. On the deployed system the root is composefs mounted from the kernel command line, and `systemd-remount-fs.service` fails with `mount: /: fsconfig() failed: overlay: No changes allowed in reconfigure`. Harmless but it is a failed unit on every boot. Seen with Fedora 44's netinst (`Fedora-Everything-netinst-aarch64-44-1.7.iso`) installing `quay.io/fedora-ostree-desktops/base-atomic:44`.
+
+Workaround: the kickstart's `%post` deletes the root line from fstab.
+
+Upstream fix: Anaconda should omit the root entry (or write it with `x-initrd.mount`-style handling) for ostree/bootc payloads; worth checking whether a newer Anaconda or bootc-image-builder already does.
+
+## BlueBuild CLI: a build context generated under one podman container cannot be bound into the next
+
+`bluebuild generate` run from the `ghcr.io/blue-build/cli` container with the checkout bound `:Z` relabels the checkout with that container's private MLS categories, and the `podman build` that follows fails at `RUN --mount=type=bind,src=.bluebuild-scripts_…` with `Permission denied` on `/scripts/pre_build.sh`. Binding with `:z` (shared label) instead works; `bin/kiln-build` does that.
+
+Upstream fix: BlueBuild's docs for running the CLI from its container on an SELinux host should say `:z`, or the CLI should relabel its generated scripts.
+
+## Parallels Desktop 27: `--isolate-vm` leaves the Mac's microphone in the guest
+
+With `prlctl set <vm> --isolate-vm on` and camera, clipboard, folders, profile, apps and smart mounts off, the guest's PipeWire still sees a "Built-in Audio Analog Stereo" source that is the Mac's microphone through the virtual sound card, and discovers the Mac as an AirPlay sink over mDNS on the shared network. Tracked as kiln#12.
+
+## Parallels Desktop 27: `prlctl send-key-event --key` takes undocumented codes
+
+`prlctl send-key-event --help` says `--key` is a "Parallels virtual keycode" and documents no values; the keys tried were ignored. `--scancode` with PS/2 set 1 codes works and is what the console typing helper uses.
