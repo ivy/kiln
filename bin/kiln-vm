@@ -32,6 +32,10 @@ isolate() {
   prlctl set "${NAME}" --sh-app-host-to-guest off --sh-app-guest-to-host off
   prlctl set "${NAME}" --smart-mount off
   prlctl set "${NAME}" --auto-share-camera off --auto-share-smart-card off
+  # The sound card stays for playback. Its input is the Mac's microphone and
+  # prlctl cannot detach it (docs/upstream-issues.md); the kickstart has the
+  # guest refuse to capture instead.
+  prlctl set "${NAME}" --device-set sound0 --output Default
 }
 
 main() {

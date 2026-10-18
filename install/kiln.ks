@@ -48,4 +48,29 @@ chmod 0644 /etc/systemd/system/getty@tty1.service.d/kiln-autologin.conf
 systemctl --global mask hypridle.service
 %end
 
+# The guest's only network peer is the Mac, which advertises itself by name
+# over mDNS; a guest meant to be isolated from its host does not listen. avahi
+# itself stays, as Omarchy has it, for the day this install runs on a LAN.
+%post --erroronfail
+sed --in-place --regexp-extended 's/^#?deny-interfaces=.*/deny-interfaces=enp0s5/' /etc/avahi/avahi-daemon.conf
+grep --quiet '^deny-interfaces=enp0s5$' /etc/avahi/avahi-daemon.conf
+%end
+
+# The virtual sound card's input is the Mac's microphone, and Parallels has no
+# way to detach it on the host side (docs/upstream-issues.md), so the guest
+# refuses to capture: WirePlumber never creates the input node, and nothing in
+# the guest can record. Playback is untouched.
+%post --erroronfail
+install -d -m 0755 /etc/wireplumber/wireplumber.conf.d
+cat >/etc/wireplumber/wireplumber.conf.d/kiln-no-capture.conf <<'EOF'
+monitor.alsa.rules = [
+  {
+    matches = [ { node.name = "~alsa_input.*" } ]
+    actions = { update-props = { node.disabled = true } }
+  }
+]
+EOF
+chmod 0644 /etc/wireplumber/wireplumber.conf.d/kiln-no-capture.conf
+%end
+
 reboot --eject

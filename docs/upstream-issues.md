@@ -42,9 +42,19 @@ Upstream fix: BlueBuild's docs for running the CLI from its container on an SELi
 
 With `prlctl set <vm> --isolate-vm on` and camera, clipboard, folders, profile, apps and smart mounts off, the guest's PipeWire still sees a "Built-in Audio Analog Stereo" source that is the Mac's microphone through the virtual sound card, and discovers the Mac as an AirPlay sink over mDNS on the shared network.
 
-Workaround: `prlctl set <vm> --device-set sound0 --input Mute` (Parallels' null device; `prlsrvctl info` lists only output devices, and `none`, `None` and `off` are refused). It takes effect on the next VM start, not on a running VM, even after `--device-disconnect`/`--device-connect`. The mDNS side is closed in the guest: `module.raop = false` for PipeWire and `deny-interfaces` for avahi on the Parallels interface.
+`prlctl set <vm> --device-set sound0 --input Mute` is accepted and `prlctl list -i` then shows `mixer='Mute'`, but it does nothing: `config.pvs` keeps `<Mixer>Default</Mixer>`, and after a cold start the guest still records the Mac's microphone. Proof: with the Mac's input volume set to 0 (`osascript -e 'set volume input volume 0'`) the guest's recording is exact digital silence; with it restored, ambient noise is back. `prlsrvctl info` lists only output devices (`Null_out` for "Mute"), and `none`, `None`, `off` and `No device` are refused outright.
 
-Upstream fix: isolation should cover the sound card's input, and the CLI should document the null device.
+Workaround: the guest disables its own capture node (a WirePlumber rule in the VM's kickstart), which stops software in the guest from reading the microphone but is not host-side isolation. The mDNS side is closed in the guest: `module.raop = false` for PipeWire and `deny-interfaces` for avahi on the Parallels interface.
+
+Upstream fix: `--isolate-vm` should cover the sound card's input, and `--input` should accept a null or no device (the GUI's Sound & Camera pane may; untested).
+
+## skift: `-o json` emits raw control characters, so `jq` rejects it
+
+`skift claim --project kiln --assignee-kind agent -o json` returned a document that `jq` refused: `Invalid string: control characters from U+0000 through U+001F must be escaped at line 19, column 223`. The node body (Markdown with tabs or similar) is written into the JSON string unescaped. Every consumer that pipes skift's JSON into `jq` breaks on such a node. Hit 2026-10-17 on core's skift.
+
+Workaround: strip control characters before parsing (`tr -d '\000-\037'`), which also mangles the body, or parse `-o text`.
+
+Upstream fix: escape control characters when encoding node bodies and results in skift's JSON output (steading-ai/skift).
 
 ## Parallels Desktop 27: `prlctl send-key-event --key` takes undocumented codes
 
