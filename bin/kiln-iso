@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Build the OEMDRV install volume: ks.cfg plus an OCI layout of the kiln image.
+# Runs where the image was built. The result carries a password hash and the
+# operator's public keys, and nothing secret beyond that.
+#
+#   PASSWORD_HASH="$(openssl passwd -6)" SSH_KEYS="$(ssh-add -L)" bin/kiln-iso [image] [output]
+set -euo pipefail
+
+readonly IMAGE="${1:-localhost/kiln:latest}"
+readonly OUTPUT="${2:-out/kiln-oemdrv.iso}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+
+die() {
+  echo "kiln-iso: $*" >&2
+  exit 1
+}
+
+render_kickstart() {
+  local keys
+  keys="$(printf '%s\n' "${SSH_KEYS}" | sed '/^$/d; s/.*/sshkey --username=ivy "&"/')"
+  awk -v hash="${PASSWORD_HASH}" -v keys="${keys}" '
+    { gsub(/__PASSWORD_HASH__/, hash) }
+    /^__SSHKEYS__$/ { print keys; next }
+    { print }
+  ' "${ROOT}/install/kiln.ks"
+}
+
+main() {
+  [[ -n "${PASSWORD_HASH:-}" ]] || die "PASSWORD_HASH is unset"
+  [[ -n "${SSH_KEYS:-}" ]] || die "SSH_KEYS is unset"
+
+  STAGE="$(mktemp --directory)"
+  trap 'rm -rf "${STAGE}"' EXIT
+
+  render_kickstart >"${STAGE}/ks.cfg"
+  skopeo copy --quiet "containers-storage:${IMAGE}" "oci:${STAGE}/kiln"
+
+  mkdir --parents "$(dirname "${OUTPUT}")"
+  xorriso -as mkisofs -quiet -iso-level 3 -rational-rock -joliet -joliet-long \
+    -volid OEMDRV -output "${OUTPUT}" "${STAGE}"
+  echo "${OUTPUT}"
+}
+
+main "$@"

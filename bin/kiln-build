@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Generate the Containerfile from the recipe and build the image with podman.
+# The checkout is bound into the BlueBuild CLI container with the shared
+# label (:z), because the build that follows binds it into other containers.
+#
+#   bin/kiln-build [platform] [tag]
+set -euo pipefail
+
+readonly PLATFORM="${1:-linux/arm64}"
+readonly TAG="${2:-localhost/kiln:latest}"
+readonly BLUEBUILD_CLI="ghcr.io/blue-build/cli:v0.9.37"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+
+main() {
+  cd "${ROOT}"
+  rm -rf .bluebuild-scripts_*
+  podman run --rm --volume "${ROOT}:/bluebuild:z" --workdir /bluebuild "${BLUEBUILD_CLI}" \
+    bluebuild generate --output Containerfile recipes/recipe.yml
+  podman build --platform "${PLATFORM}" --file Containerfile --tag "${TAG}" .
+}
+
+main "$@"

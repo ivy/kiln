@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Create the kiln guest in Parallels Desktop, isolated from the Mac, booting
+# Fedora's netinst ISO with the OEMDRV volume beside it for an unattended
+# install. Rebuilding is deleting the VM and running this again.
+#
+#   bin/kiln-vm <netinst.iso> <kiln-oemdrv.iso> [name]
+set -euo pipefail
+
+readonly NETINST="${1:?netinst ISO}"
+readonly OEMDRV="${2:?OEMDRV ISO}"
+readonly NAME="${3:-kiln}"
+
+die() {
+  echo "kiln-vm: $*" >&2
+  exit 1
+}
+
+create() {
+  prlctl create "${NAME}" --distribution fedora-core
+  prlctl set "${NAME}" --cpus 4 --memsize 8192
+  prlctl set "${NAME}" --device-set hdd0 --size 65536
+  prlctl set "${NAME}" --device-set cdrom0 --image "${NETINST}" --connect
+  prlctl set "${NAME}" --device-add cdrom --image "${OEMDRV}" --connect
+  prlctl set "${NAME}" --video-adapter-type virtio --3d-accelerate highest --high-resolution on
+}
+
+# Nothing of the Mac's crosses into the guest unless it is added on purpose.
+isolate() {
+  prlctl set "${NAME}" --isolate-vm on
+  prlctl set "${NAME}" --shared-clipboard off --shared-cloud off
+  prlctl set "${NAME}" --shf-host off --shf-guest off --shared-profile off
+  prlctl set "${NAME}" --sh-app-host-to-guest off --sh-app-guest-to-host off
+  prlctl set "${NAME}" --smart-mount off
+  prlctl set "${NAME}" --auto-share-camera off --auto-share-smart-card off
+}
+
+main() {
+  [[ -f "${NETINST}" ]] || die "no such file: ${NETINST}"
+  [[ -f "${OEMDRV}" ]] || die "no such file: ${OEMDRV}"
+  if prlctl list --all --output name | grep --quiet --line-regexp "${NAME}"; then
+    die "${NAME} exists; prlctl delete ${NAME} first"
+  fi
+  create
+  isolate
+  prlctl start "${NAME}"
+}
+
+main "$@"

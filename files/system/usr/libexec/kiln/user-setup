@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# The user half of omadora's installer, run once per user from
+# /etc/profile.d/kiln-user-setup.sh. omadora itself is read-only in the image
+# at /usr/share/omadora, and every omadora script expects it at
+# ~/.local/share/omadora, so that path is a symlink to the image's copy.
+set -euo pipefail
+
+export OMADORA_PATH="${HOME}/.local/share/omadora"
+export OMADORA_INSTALL="${OMADORA_PATH}/install"
+export PATH="${OMADORA_PATH}/bin:${PATH}"
+
+readonly STATE="${HOME}/.local/state/kiln"
+
+# A failing step is reported and skipped, so one network hiccup on first
+# login does not leave the rest of the session unconfigured.
+step() {
+  local name="$1"
+  shift
+  echo "kiln: ${name}"
+  if ! "$@"; then
+    echo "kiln: ${name} failed; continuing" >&2
+  fi
+}
+
+link_omadora() {
+  mkdir --parents "${HOME}/.local/share"
+  ln --symbolic --no-dereference --force /usr/share/omadora "${OMADORA_PATH}"
+}
+
+# install/preflight/first-run-mode.sh and migrations.sh: a fresh user has
+# every migration already applied.
+mark_first_run() {
+  local file
+  mkdir --parents "${HOME}/.local/state/omadora/migrations"
+  touch "${HOME}/.local/state/omadora/first-run.mode"
+  for file in "${OMADORA_PATH}"/migrations/*.sh; do
+    [[ -e "${file}" ]] && touch "${HOME}/.local/state/omadora/migrations/${file##*/}"
+  done
+}
+
+# install/config/theme.sh, the user part
+set_theme() {
+  gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 11"
+  gsettings set org.gnome.desktop.interface document-font-name "Adwaita Sans 12"
+  gsettings set org.gnome.desktop.interface monospace-font-name "JetBrains Mono 10.5"
+  mkdir --parents "${HOME}/.config/omadora/themes" "${HOME}/.config/btop/themes" "${HOME}/.config/mako"
+  omadora-exec omadora-theme-set "Rose Pine Darker" 2>/dev/null || true
+  ln -snf "${HOME}/.config/omadora/current/theme/neovim.lua" "${HOME}/.config/nvim/lua/plugins/omadora-theme.lua"
+  ln -snf "${HOME}/.config/omadora/current/theme/btop.theme" "${HOME}/.config/btop/themes/current.theme"
+  ln -snf "${HOME}/.config/omadora/current/theme/mako.ini" "${HOME}/.config/mako/config"
+}
+
+# install/login/login-keyring.sh, the user part
+set_default_keyring() {
+  mkdir --parents "${HOME}/.local/share"
+  mkdir --mode 0700 "${HOME}/.local/share/keyrings" 2>/dev/null || chmod 0700 "${HOME}/.local/share/keyrings"
+  printf '%s\n' login >"${HOME}/.local/share/keyrings/default"
+}
+
+# install/login/systemd.sh, the user part
+enable_user_units() {
+  systemctl --user daemon-reload
+  systemctl --user enable omadora-session.target omadora-recover-internal-monitor.service gnome-keyring-daemon.socket
+}
+
+run_omadora() {
+  # shellcheck source=/dev/null
+  source "${OMADORA_INSTALL}/$1"
+}
+
+main() {
+  mkdir --parents "${STATE}"
+  step "link omadora" link_omadora
+  step "first-run marker" mark_first_run
+  step "configs" run_omadora config/config.sh
+  step "neovim" run_omadora packaging/nvim.sh
+  step "theme" set_theme
+  step "branding" run_omadora config/branding.sh
+  step "keyboard layout" run_omadora config/detect-keyboard-layout.sh
+  step "xcompose" run_omadora config/xcompose.sh
+  step "mise" run_omadora config/mise-work.sh
+  step "icons" run_omadora packaging/icons.sh
+  step "tuis" run_omadora packaging/tuis.sh
+  step "mimetypes" run_omadora config/mimetypes.sh
+  step "user dirs" run_omadora config/user-dirs.sh
+  step "nautilus" run_omadora config/nautilus-python.sh
+  step "toggles" run_omadora config/omadora-toggles.sh
+  step "keyring" set_default_keyring
+  step "user units" enable_user_units
+  touch "${STATE}/user-setup.done"
+  echo "kiln: done. Start the desktop with: omadora"
+}
+
+main "$@"
