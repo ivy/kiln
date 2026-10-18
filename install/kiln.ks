@@ -33,6 +33,13 @@ ostreecontainer --url=/run/kiln/kiln --transport=oci --no-signature-verification
 sed --in-place --regexp-extended '/^\S+\s+\/\s/d' /etc/fstab
 %end
 
+# A text-mode install writes multi-user.target as the default into /etc,
+# overriding the image's graphical.target, and uwsm will not start the
+# desktop on a system that is not headed for graphical.target.
+%post --erroronfail
+systemctl set-default graphical.target
+%end
+
 # This install is a guest on a host that is itself encrypted and locked, so
 # the guest neither asks for a login nor locks when idle. Masking hypridle
 # drops omadora's screensaver, idle lock and screen-off together; locking by
