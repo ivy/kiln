@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+# Spike: a package Fedora lacks, built from a spec in this repo in a BlueBuild
+# stage and installed into the image from that stage. Not the real recipe;
+# docs/spikes/package-build-approach.md says what it proves.
+name: kiln-spike-packages
+description: kiln spike, a locally built RPM installed into the image.
+
+base-image: quay.io/fedora-ostree-desktops/base-atomic
+image-version: "44"
+
+platforms:
+  - linux/arm64
+
+# The builder is a plain Fedora of the image's release, so the RPM is built
+# against the same libraries it will run on. Everything the build needs
+# stays in this stage; only the RPMs cross into the image.
+stages:
+  - name: rpms
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages /packages
+          - RUN /packages/rpmbuild ttfx /out
+
+modules:
+  # The stage's RPMS directory is a dnf repository (createrepo_c wrote its
+  # metadata); it is bind-mounted for the one transaction and leaves no layer.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN --mount=type=bind,from=rpms,src=/out/RPMS,dst=/tmp/kiln-rpms
+        dnf5 --assumeyes --repofrompath kiln,/tmp/kiln-rpms --setopt=kiln.gpgcheck=0 --repo kiln install ttfx

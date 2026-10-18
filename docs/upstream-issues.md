@@ -40,7 +40,11 @@ Upstream fix: BlueBuild's docs for running the CLI from its container on an SELi
 
 ## Parallels Desktop 27: `--isolate-vm` leaves the Mac's microphone in the guest
 
-With `prlctl set <vm> --isolate-vm on` and camera, clipboard, folders, profile, apps and smart mounts off, the guest's PipeWire still sees a "Built-in Audio Analog Stereo" source that is the Mac's microphone through the virtual sound card, and discovers the Mac as an AirPlay sink over mDNS on the shared network. Tracked as kiln#12.
+With `prlctl set <vm> --isolate-vm on` and camera, clipboard, folders, profile, apps and smart mounts off, the guest's PipeWire still sees a "Built-in Audio Analog Stereo" source that is the Mac's microphone through the virtual sound card, and discovers the Mac as an AirPlay sink over mDNS on the shared network.
+
+Workaround: `prlctl set <vm> --device-set sound0 --input Mute` (Parallels' null device; `prlsrvctl info` lists only output devices, and `none`, `None` and `off` are refused). It takes effect on the next VM start, not on a running VM, even after `--device-disconnect`/`--device-connect`. The mDNS side is closed in the guest: `module.raop = false` for PipeWire and `deny-interfaces` for avahi on the Parallels interface.
+
+Upstream fix: isolation should cover the sound card's input, and the CLI should document the null device.
 
 ## Parallels Desktop 27: `prlctl send-key-event --key` takes undocumented codes
 

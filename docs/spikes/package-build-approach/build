@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Spike copy of bin/kiln-build: generate the Containerfile from the spike's
+# recipe and build it with podman, from the repository root as context so the
+# stage can COPY packages/. The real recipe and bin/kiln-build are untouched.
+#
+#   docs/spikes/package-build-approach/build [platform] [tag]
+set -euo pipefail
+
+readonly PLATFORM="${1:-linux/arm64}"
+readonly TAG="${2:-localhost/kiln-spike-packages:latest}"
+readonly BLUEBUILD_CLI="ghcr.io/blue-build/cli:v0.9.37"
+readonly RECIPE="docs/spikes/package-build-approach/recipe.yml"
+readonly CONTAINERFILE="out/Containerfile.spike-packages"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+readonly ROOT
+
+main() {
+  cd "${ROOT}"
+  mkdir -p out
+  rm -rf .bluebuild-scripts_*
+  podman run --rm --volume "${ROOT}:/bluebuild:z" --workdir /bluebuild "${BLUEBUILD_CLI}" \
+    bluebuild generate --output "${CONTAINERFILE}" "${RECIPE}"
+  podman build --platform "${PLATFORM}" --file "${CONTAINERFILE}" --tag "${TAG}" .
+}
+
+main "$@"
