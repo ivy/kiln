@@ -10,7 +10,10 @@ network --bootproto=dhcp --device=link --activate --hostname=kiln
 zerombr
 clearpart --all --initlabel --disklabel=gpt
 autopart --type=btrfs --noswap
-bootloader --timeout=1
+# The serial console bin/kiln-vm attaches is ttyS0 or ttyAMA0 depending on
+# the UART Parallels presents; a console= for a missing device is ignored,
+# and tty0, last, stays the console the screen shows.
+bootloader --timeout=1 --append="console=ttyS0,115200 console=ttyAMA0,115200 console=tty0"
 
 rootpw --lock
 user --name=ivy --groups=wheel --iscrypted --password=__PASSWORD_HASH__
@@ -41,18 +44,28 @@ systemctl set-default graphical.target
 %end
 
 # This install is a guest on a host that is itself encrypted and locked, so
-# the guest neither asks for a login nor locks when idle. Masking hypridle
-# drops omadora's screensaver, idle lock and screen-off together; locking by
-# keybinding still works.
+# SDDM logs straight in, with the drop-in Omarchy's own installer writes for
+# an encrypted install, and the session does not lock when idle.
 %post --erroronfail
-install -d -m 0755 /etc/systemd/system/getty@tty1.service.d
-cat >/etc/systemd/system/getty@tty1.service.d/kiln-autologin.conf <<'EOF'
+install -d -m 0755 /etc/sddm.conf.d
+printf '[Autologin]\nUser=ivy\nSession=omarchy.desktop\n' >/etc/sddm.conf.d/autologin.conf
+chmod 0644 /etc/sddm.conf.d/autologin.conf
+# Omarchy's own "Stay Awake" toggle (omarchy-toggle-idle) is this marker.
+home="$(getent passwd ivy | cut -d: -f6)"
+install -d -o ivy -g ivy "${home}/.local" "${home}/.local/state" "${home}/.local/state/omarchy" "${home}/.local/state/omarchy/indicators"
+install -o ivy -g ivy -m 0644 /dev/null "${home}/.local/state/omarchy/indicators/stay-awake"
+%end
+
+# sshd is on for the Mac to manage the guest, so the guest's firewall opens
+# it the way Omarchy's own sshd setup (omarchy-setup-security-sshd) does,
+# right after Omarchy's policy is applied at first boot.
+%post --erroronfail
+install -d -m 0755 /etc/systemd/system/kiln-omarchy-firewall.service.d
+cat >/etc/systemd/system/kiln-omarchy-firewall.service.d/vm-sshd.conf <<'EOF'
 [Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin ivy --noclear %I $TERM
+ExecStartPost=/usr/sbin/ufw limit 22/tcp comment omarchy-sshd
 EOF
-chmod 0644 /etc/systemd/system/getty@tty1.service.d/kiln-autologin.conf
-systemctl --global mask hypridle.service
+chmod 0644 /etc/systemd/system/kiln-omarchy-firewall.service.d/vm-sshd.conf
 %end
 
 # The guest's only network peer is the Mac, which advertises itself by name

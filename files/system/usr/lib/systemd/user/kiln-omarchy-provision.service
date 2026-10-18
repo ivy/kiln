@@ -1,0 +1,19 @@
+[Unit]
+Description=Finish this user's Omarchy setup
+Documentation=file:///usr/share/omarchy/docs
+# Omarchy's installer runs omarchy-provision-user --first-install in the
+# target chroot; on kiln the user already exists when the system first boots,
+# so it runs once here, before the session reads the user's config, in the
+# context Omarchy's own first-boot provisioning (omarchy-provision-owner) uses.
+ConditionPathExists=!%h/.local/state/omarchy/done/finalize-user
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+Environment=OMARCHY_SETUP_CONTEXT=provision-owner
+ExecStart=/usr/bin/omarchy-provision-user --first-install
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session-pre.target

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Arch's chromium launcher, which Omarchy relies on: start the browser with the
+# flags in ~/.config/chromium-flags.conf, one or more per line, # for
+# comments. Fedora's browser is chromium-browser and reads no such file.
+flags=()
+conf="${XDG_CONFIG_HOME:-${HOME}/.config}/chromium-flags.conf"
+if [[ -r ${conf} ]]; then
+  while read -r line; do
+    [[ ${line} =~ ^[[:space:]]*(#|$) ]] && continue
+    # shellcheck disable=SC2206 # a line may hold several flags, as on Arch
+    flags+=(${line})
+  done <"${conf}"
+fi
+exec /usr/bin/chromium-browser "${flags[@]}" "$@"

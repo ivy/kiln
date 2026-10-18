@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Omarchy's firewall policy, install/config/firewall.sh at v4.0.4, applied on
+# the installed system: ufw has to probe the running kernel's netfilter, which
+# an image build has none of. ufw-docker's rules follow once ufw-docker is
+# packaged (kiln#28).
+set -euo pipefail
+
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 53317/udp
+ufw allow 53317/tcp
+ufw allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+ufw allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns'

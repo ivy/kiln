@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: kiln
-description: Fedora Atomic with Hyprland after omadora, for creative and streaming work.
+description: Fedora Atomic with Omarchy v4.0.4's desktop, for creative and streaming work.
 
-# Fedora's own atomic image with no desktop; Hyprland comes from omadora's
-# package set below. Published for both amd64 and arm64.
+# Fedora's own atomic image with no desktop; Omarchy's software comes from the
+# package map below. Published for both amd64 and arm64.
 base-image: quay.io/fedora-ostree-desktops/base-atomic
 image-version: "44"
 
@@ -12,6 +12,11 @@ platforms:
   - linux/arm64
 
 modules:
+  # Omarchy v4.0.4's install/omarchy-base.packages, as mapped to Fedora 44 in
+  # docs/omarchy-packages.md, plus the hardware-independent entries of
+  # install/omarchy-other.packages. Packages kiln must build are absent until
+  # their nodes under kiln#6 land; hardware-gated ones belong to a hardware
+  # image.
   - type: dnf
     repos:
       cleanup: true
@@ -21,142 +26,166 @@ modules:
         - lionheartp/Hyprland
         - jdxcode/mise
         - atim/starship
-    group-install:
-      packages:
-        - base-graphical
-        - container-management
-        - development-libs
-        - fonts
-        - hardware-support
-        - multimedia
+        - atim/lazygit
+        - atim/lazydocker
     install:
       skip-unavailable: false
       packages:
-        # omadora-base.packages at the pinned omadora commit
-        - adw-gtk3-theme
-        - adwaita-sans-fonts
-        - alacritty
-        - bash-color-prompt
-        - bat
-        - bind-utils
-        - bolt
-        - brightnessctl
-        - btop
-        - cargo
-        - chromium
-        - clang
-        - dbus-tools
-        - dua-cli
-        - evince
-        - eza
-        - fastfetch
-        - fcitx5
-        - fcitx5-configtool
-        - fcitx5-gtk
-        - fcitx5-qt
-        - fd-find
-        - flatpak
-        - flatseal
-        - fprintd-pam
-        - fzf
-        - git
-        - gnome-calculator
-        - gnome-keyring-pam
-        - gtk4-devel
-        - gum
-        - gvfs
-        - gvfs-afc
-        - gvfs-afp
-        - gvfs-archive
-        - gvfs-client
-        - gvfs-fuse
-        - gvfs-gphoto2
-        - gvfs-mtp
-        - gvfs-smb
-        - ImageMagick
-        - imv
-        - iputils
-        - iwd
-        - jetbrains-mono-fonts
-        - jq
-        - kvantum
-        - kvantum-qt5
-        - libadwaita-devel
-        - libepoxy-devel
-        - libinput
-        - libxkbcommon
-        - libxkbcommon-utils
-        - lsof
-        - mako
-        - mpv
-        - nautilus
-        - nautilus-python
-        - neovim
-        - pciutils
-        - pinentry-gnome3
-        - pipx
-        - playerctl
-        - plocate
-        - plymouth-plugin-*
-        - power-profiles-daemon
-        - qt5-qtwayland
-        - qt6-qtwayland
-        - ripgrep
-        - seahorse
-        - selinux-policy-devel
-        - slurp
-        - socat
-        - sushi
-        - switcheroo-control
-        - systemd-networkd-defaults
-        - tar
-        - tesseract
-        - thermald
-        - tldr
-        - tmux
-        - traceroute
-        - tree
-        - unzip
-        - uresourced
-        - usbutils
-        - v4l-utils
-        - waybar
-        - wf-recorder
-        - wget
-        - whois
-        - wiremix
-        - wl-clipboard
-        - wofi
-        - xdg-desktop-portal-gtk
-        - xdg-terminal-exec
-        - xdg-user-dirs
-        - xfce-polkit
-        - yaru-icon-theme
-        - zoxide
-        # omadora-copr.packages
-        - hypridle
+        # Hyprland stack (COPR lionheartp/Hyprland)
         - hyprland
         - hyprland-guiutils
-        - hyprlock
-        - hyprpaper
         - hyprpicker
-        - hyprshot
         - hyprsunset
-        - kitty
-        - mise
-        - starship
         - uwsm
         - xdg-desktop-portal-hyprland
+        - quickshell
+        - gpu-screen-recorder
+        # Session, login, desktop plumbing
+        - sddm
+        - foot
+        - xdg-desktop-portal-gtk
+        - xdg-terminal-exec
+        # Arch always has it; Omarchy's user setup runs xdg-user-dirs-update.
+        - xdg-user-dirs
+        - gnome-keyring
+        - libsecret
+        - plymouth
+        - power-profiles-daemon
+        - fcitx5
+        - fcitx5-gtk
+        - fcitx5-qt
+        - qt6-qtwayland
+        - qt6-qtimageformats
+        - gtk4-layer-shell
+        - glycin-loaders
+        - adw-gtk3-theme
+        - yaru-icon-theme
+        - fontconfig
+        - google-noto-sans-fonts
+        - google-noto-serif-fonts
+        - google-noto-sans-cjk-fonts
+        - google-noto-serif-cjk-fonts
+        - google-noto-color-emoji-fonts
+        - fontawesome-fonts-web
+        # Audio
+        - pipewire
+        - pipewire-alsa
+        - pipewire-jack-audio-connection-kit
+        - pipewire-pulseaudio
+        - pipewire-gstreamer
+        - pulseaudio-libs
+        - wireplumber
+        - alsa-utils
+        - pamixer
+        # Network, printing, devices
+        - NetworkManager
+        - avahi
+        - nss-mdns
+        - cups
+        - cups-filters
+        - cups-pk-helper
+        - system-config-printer
+        - bluez
+        - bluez-deprecated
+        - bluez-tools
+        - bolt
+        - brightnessctl
+        - ddcutil
+        - wireless-regdb
+        - ufw
+        - iptables-nft
+        - udiskie
+        - gvfs-mtp
+        - gvfs-nfs
+        - gvfs-smb
+        - dosfstools
+        - exfatprogs
+        - btrfs-progs
+        - zram-generator
+        # Containers
+        - moby-engine
+        - docker-buildx
+        - docker-compose
+        - qemu-user-static
+        - qemu-user-binfmt
+        # Apps
+        - chromium
+        - nautilus
+        - nautilus-python
+        - sushi
+        - evince
+        - imv
+        - mpv
+        - mpv-mpris
+        - gnome-disk-utility
+        - libreoffice
+        - kdenlive
+        - obs-studio
+        - xournalpp
+        # Command line
+        - bash-completion
+        - bat
+        - btop
+        - dua-cli
+        - eza
+        - fastfetch
+        - fd-find
+        - fzf
+        - git
+        - gum
+        - hostname
+        - telnet
+        - inotify-tools
+        - inxi
+        - jq
+        - lazydocker
+        - lazygit
+        - less
+        - man-db
+        - mise
+        - neovim
+        - plocate
+        - qrencode
+        - ripgrep
+        - socat
+        - starship
+        - tldr
+        - tmux
+        - tree-sitter-cli
+        - unzip
+        - whois
+        - wl-clipboard
+        - wtype
+        - grim
+        - slurp
+        - yt-dlp
+        - zbar
+        - zoxide
+        - ImageMagick
+        - ffmpegthumbnailer
+        - tesseract
+        - tesseract-langpack-eng
+        # Toolchains and libraries Omarchy's dev setup expects
+        - clang
+        - llvm
+        - ruby
+        - compat-lua
+        - luarocks
+        - dotnet-runtime-10.0
+        - fakeroot
+        - libyaml
+        - vips
+        - mariadb-connector-c
+        - libpq
+        - python3-gobject
+        - python3-poetry-core
+        - perl
         # kiln
         - tailscale
-    # omadora runs on systemd-networkd and iwd, not NetworkManager.
-    group-remove:
-      packages:
-        - networkmanager-submodules
+    # Omarchy's firewall is ufw.
     remove:
       packages:
-        - NetworkManager*
-        - nwg-panel
+        - firewalld
 
   - type: files
     files:
@@ -165,23 +194,42 @@ modules:
 
   - type: script
     scripts:
-      - omadora.sh
+      - omarchy.sh
+      - omarchy-system.sh
+      - fonts.sh
 
+  # install/config/enable-services.sh, install/config/firewall.sh and
+  # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
+  # kernel-modules-hook and has no counterpart.
   - type: systemd
     system:
       enabled:
-        - systemd-networkd.service
-        - iwd.service
+        - cups.service
+        - avahi-daemon.service
+        - docker.socket
+        - systemd-resolved.service
+        - NetworkManager.service
+        - power-profiles-daemon.service
+        - sddm.service
+        - systemd-oomd.service
+        - ufw.service
+        - kiln-omarchy-firewall.service
+        - bluetooth.service
         - tailscaled.service
       masked:
-        - systemd-networkd-wait-online.service
+        - NetworkManager-wait-online.service
+    user:
+      enabled:
+        - kiln-omarchy-provision.service
 
+  # Omarchy's packages Fedora has no current build of, from Flathub
+  # (docs/omarchy-packages.md: substitute).
   - type: default-flatpaks
     configurations:
       - scope: system
         notify: false
         install:
-          - com.dec05eba.gpu_screen_recorder
           - org.localsend.localsend_app
-          - org.gtk.Gtk3theme.adw-gtk3
-          - org.gtk.Gtk3theme.adw-gtk3-dark
+          - com.moonlight_stream.Moonlight
+          - md.obsidian.Obsidian
+          - com.github.PintaProject.Pinta
