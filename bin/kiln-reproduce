@@ -5,6 +5,7 @@
 # policy the kickstart sets. Runs on the Mac that hosts the VM.
 #
 #   KILN_BUILD_HOST=core bin/kiln-reproduce
+#   bin/kiln-reproduce --verify     check the running VM only
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -70,11 +71,10 @@ replace_vm() {
 # A new VM is a new MAC and so a new lease; the installed system holds the
 # last lease for that MAC, the installer the first.
 wait_for_install() {
-  local mac ip=""
-  mac="$(prlctl list -i kiln | grep -o -E 'mac=[0-9A-F]+' | head -1 | cut -d= -f2 | tr 'A-F' 'a-f')"
+  local ip=""
   for _ in $(seq 1 90); do
     sleep 10
-    ip="$(grep -i "${mac}" "${LEASES}" | tail -1 | cut -d= -f1)"
+    ip="$(vm_address)"
     if [[ -n "${ip}" ]] && vm_ssh "${ip}" 'pgrep -x Hyprland >/dev/null && pgrep -f "quickshell -n -p" >/dev/null' 2>/dev/null; then
       echo "${ip}"
       return 0
@@ -100,15 +100,26 @@ check "stay awake (no idle lock)" "$(test -e ~/.local/state/omarchy/indicators/s
 check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
 check "firewall (ufw)"          "$(systemctl is-active ufw.service)" active
 check "Omarchy installed"       "$(test -f /usr/share/omarchy/shell/shell.qml && test -x /usr/bin/omarchy-menu && echo yes)" yes
-check "audio capture nodes"     "$(pw-dump | python3 -c 'import json,sys; print(sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface/Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Source"))')" 0
-check "audio playback nodes"    "$(pw-dump | python3 -c 'import json,sys; print(min(1,sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface/Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Sink")))')" 1
+check "audio capture nodes"     "$(pw-dump | python3 -c 'import json,sys; print(sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface:Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Source"))')" 0
+check "audio playback nodes"    "$(pw-dump | python3 -c 'import json,sys; print(min(1,sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface:Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Sink")))')" 1
 check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1
 check "mDNS services visible"   "$(timeout 6 avahi-browse -a -t 2>/dev/null | grep -c '^+')" 0
 exit "${fail}"
 CHECKS
 }
 
+vm_address() {
+  local mac
+  mac="$(prlctl list -i kiln | grep -o -E 'mac=[0-9A-F]+' | head -1 | cut -d= -f2 | tr 'A-F' 'a-f')"
+  grep -i "${mac}" "${LEASES}" | tail -1 | cut -d= -f1
+}
+
 main() {
+  if [[ ${1:-} == --verify ]]; then
+    step "verify"
+    verify "$(vm_address)"
+    return
+  fi
   step "fetch and verify Fedora's installer"
   fetch_installer
   step "build image and install volume on ${BUILD_HOST}"
