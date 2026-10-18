@@ -2,20 +2,18 @@
 
 Where kiln stands and what to do next, for whoever continues it. The plan lives in skift project `kiln` on core (`ssh core skift ready --project kiln`); this page says what the graph cannot.
 
-## State as of 2026-10-18 03:30 PDT
+## State as of 2026-10-18 03:55 PDT
 
 - **The desktop is Omarchy v4.0.4** (`c668141`), installed the way its own `omarchy` and `omarchy-settings` packages lay it out (`files/scripts/omarchy.sh`), with its system setup at image build (`files/scripts/omarchy-system.sh`) and its user setup at first login (`kiln-omarchy-provision.service`). Differences from vanilla Omarchy: [differences-from-omarchy.md](differences-from-omarchy.md).
 - **Omarchy's packages** are mapped to Fedora 44 in [omarchy-packages.md](omarchy-packages.md). The 16 that Fedora lacks and v4.0.4 uses have RPM specs under `packages/`, translated from Omarchy's PKGBUILDs (omarchy-pkgs `5fe23673`), each built in its own BlueBuild stage. All 16 build for amd64 and natively for arm64, and install together into the image.
-- **Last verified end to end**: commit `41e4050` (before the kiln-built packages), from a clean checkout: `bin/kiln-reproduce` 16/16 checks; Omarchy's own suites on the VM, `test/cli` pass and `test/shell` 232/237 files (the 5 failures are documented differences).
-- **Built but not yet installed and checked**: commit `391673a`, which adds the 16 packages. Its image was built natively on the kiln VM, and its install volume is on the Mac at `~/.cache/kiln/iso/kiln-oemdrv-391673a.iso` (sha256 `44f9602d8bcaa90336dc1de3e366b89e3eca3d5e64370bb309be0260309e377e`).
-- **The running VM** (`kiln` in Parallels, 10.211.55.12) is the 41e4050 install with the 16 RPMs, skopeo and xorriso layered on live, and holds the native build of 391673a (`~/kiln`, podman storage). It is disposable.
+- **Last verified end to end**: commit `391673a`, with all 16 kiln-built packages, installed from an image and install volume built natively on the kiln VM (`~/.cache/kiln/iso/kiln-oemdrv-391673a.iso`, sha256 `44f9602d8bcaa90336dc1de3e366b89e3eca3d5e64370bb309be0260309e377e`) into a fresh VM: `bin/kiln-reproduce` 16/16 checks, all 16 packages installed, ufw-docker's rules in `/etc/ufw/after.rules`; Omarchy's own suites, `test/cli` pass and `test/shell` 232/237 files (the 5 failures are documented differences).
+- **The running VM** (`kiln` in Parallels, 10.211.55.13) is that install. It is disposable.
 
 ## Next steps, in order
 
-1. **Reinstall from the built volume and check it** (kiln#7): `KILN_ISO=~/.cache/kiln/iso/kiln-oemdrv-391673a.iso bin/kiln-reproduce`, then `bin/kiln-omarchy-tests`. About 20 minutes; replaces the VM; needs nothing from core.
-2. **Close the package nodes.** Ivy chose the build approach (RPM specs in the repo); kiln#5 records it and waits for her to close it (`skift complete kiln#5 --result "RPM specs in repo"`). Then each package node under kiln#6 can be completed from the comment on it, then kiln#6, kiln#10 and kiln#7.
-3. **Decide ttfx's pin.** The spec packages 0.5.0, what Omarchy's stable channel serves today; the 4.0.4 package snapshot pinned 0.3.2. Every other package follows the snapshot.
-4. **Later, gated on Ivy**: kiln#36 (set up a COPR), then kiln#37 (move the package builds there); kiln#11 (where the repo is hosted, and whether public).
+1. **Close the package nodes.** Ivy chose the build approach (RPM specs in the repo); kiln#5 records it and waits for her to close it (`skift complete kiln#5 --result "RPM specs in repo"`). Then each package node under kiln#6 can be completed from the comment on it, then kiln#6, kiln#10 and kiln#7, whose acceptance run is already done (comment on kiln#7).
+2. **Decide ttfx's pin.** The spec packages 0.5.0, what Omarchy's stable channel serves today; the 4.0.4 package snapshot pinned 0.3.2. Every other package follows the snapshot.
+3. **Later, gated on Ivy**: kiln#36 (set up a COPR), then kiln#37 (move the package builds there); kiln#11 (where the repo is hosted, and whether public).
 
 ## How to work on kiln
 
