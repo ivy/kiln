@@ -8,6 +8,8 @@ Omarchy v4 is package-based: the `omarchy` and `omarchy-settings` Arch packages 
 
 There is no `install.sh`, `boot.sh`, `install/preflight` or `install/packaging` at this tag; package lists are `install/omarchy-base.packages` and `install/omarchy-other.packages`.
 
+The packages themselves are built from PKGBUILDs in [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs) (checkout: `~/src/github.com/omacom/omarchy-pkgs`): `pkgbuilds/omarchy-settings/PKGBUILD` is the exact file-placement recipe (57 `install`/`cp` lines at the 4.0.4 release, commit `5fe23673`, `_tag='v4.0.4'`), `pkgbuilds/omarchy/PKGBUILD` the runtime half, and the same repo carries a PKGBUILD for every Omarchy-only tool kiln has to build (aether, cliamp, disktree-bin, gliff, herdr, hype, monologue, omacalc, omacut, omasnap, omawrite, owe, owe-lockfeed, signed, tobi-try, ttfx, quickshell, hyprland-preview-share-picker, omarchy-hyprland-titlebars) with build tooling that already supports `--arch aarch64`. [omarchy-mac/omarchy-pkgs-aarch64](https://github.com/omarchy-mac/omarchy-pkgs-aarch64) is the Asahi community's aarch64 build of the same set, with arm64 patches where needed. `docs/file-layout.md` in the Omarchy repo (dated 2026-09-07) names `omarchy-finalize-user`; at v4.0.4 the command is `bin/omarchy-provision-user`, and `default/package-defaults.tsv` does not exist yet.
+
 ## System steps (`install/config`, `install/login`, `install/post-install`)
 
 | Script | What it does | Class |
