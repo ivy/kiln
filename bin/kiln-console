@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Run commands on the kiln guest over its serial console, logged in as ivy.
+
+The console is the Parallels serial socket bin/kiln-vm attaches, so it works
+when the guest's network or firewall does not. The password is read from
+~/.cache/kiln/console-password and never echoed.
+
+  bin/kiln-console 'systemctl --failed' 'journalctl -b -u ufw --no-pager'
+  bin/kiln-console --sudo 'ufw status verbose'
+"""
+import os
+import re
+import socket
+import sys
+import time
+
+NAME = os.environ.get("KILN_VM", "kiln")
+SOCK = os.path.expanduser(f"~/.cache/kiln/{NAME}-serial.sock")
+PASSWORD = open(os.path.expanduser("~/.cache/kiln/console-password")).read().strip()
+MARK = "__KILN_DONE__"
+
+
+def read_until(s, patterns, timeout):
+    buf, end = b"", time.time() + timeout
+    while time.time() < end:
+        s.settimeout(max(0.1, end - time.time()))
+        try:
+            chunk = s.recv(4096)
+        except socket.timeout:
+            break
+        if not chunk:
+            break
+        buf += chunk
+        text = buf.decode(errors="replace")
+        for p in patterns:
+            if re.search(p, text):
+                return text, p
+    return buf.decode(errors="replace"), None
+
+
+def main(argv):
+    sudo = argv[:1] == ["--sudo"]
+    commands = argv[1:] if sudo else argv
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(SOCK)
+    # Any shell prompt: Omarchy's is starship's, ending in a glyph, not "$".
+    shell = r"[$#\u276f>] *(\x1b\[[0-9;]*m)* *$"
+    # Ctrl-C first: a session left mid-command must not swallow the login.
+    s.sendall(b"\x03\r")
+    text, hit = read_until(s, [r"login: *$", shell], 30)
+    if hit == r"login: *$":
+        s.sendall(b"ivy\r")
+        read_until(s, [r"[Pp]assword: *$"], 15)
+        s.sendall(PASSWORD.encode() + b"\r")
+        text, hit = read_until(s, [shell, r"incorrect"], 30)
+        if hit != shell:
+            sys.exit("kiln-console: login failed")
+    # A plain shell with a fixed prompt, so output never depends on the
+    # user's prompt theme.
+    s.sendall(b"exec env TERM=dumb PAGER=cat SYSTEMD_PAGER=cat SYSTEMD_COLORS=0 bash --norc --noprofile\r")
+    time.sleep(1)
+    s.sendall(b"PS1='kiln> '; stty -echo cols 200\r")
+    read_until(s, [r"kiln> *$"], 15)
+    if sudo:
+        # The password goes to a shell variable without echo or history, and
+        # from there to sudo on stdin, never onto a command line.
+        s.sendall(b"read -rs KILN_PW\r")
+        time.sleep(0.5)
+        s.sendall(PASSWORD.encode() + b"\r")
+        read_until(s, [r"kiln> *$"], 10)
+    for cmd in commands:
+        if sudo:
+            cmd = f"printf '%s\\n' \"$KILN_PW\" | sudo -S -p '' sh -c {sh_quote(cmd)}"
+        s.sendall(f"{cmd}; echo {MARK} $?\r".encode())
+        out, _ = read_until(s, [rf"{MARK} \d+"], 120)
+        body = out.split(f"{MARK}")[0]
+        status = re.search(rf"{MARK} (\d+)", out)
+        print(f"$ {argv_display(cmd, sudo)}")
+        print(body.strip("\r\n"))
+        print(f"[exit {status.group(1) if status else '?'}]\n")
+    s.sendall(b"exit\r")
+    s.close()
+
+
+def sh_quote(text):
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def argv_display(cmd, sudo):
+    return "(sudo) " + cmd.split(" sh -c ", 1)[1] if sudo else cmd
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    main(sys.argv[1:])

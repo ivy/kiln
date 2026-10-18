@@ -48,7 +48,7 @@ build_on_host() {
   keys="$(ssh-add -L | grep -v 'Commit Signing Key')"
   [[ -n "${keys}" ]] || die "no login key in the SSH agent"
   [[ -s "${CACHE}/console-password" ]] || die "no console password at ${CACHE}/console-password"
-  rsync -a --delete --exclude .git --exclude Containerfile --exclude '.bluebuild-scripts_*' --exclude out \
+  rsync -a --delete --exclude .git --exclude Containerfile --exclude '.bluebuild-scripts_*' --exclude out --exclude build.log \
     "${ROOT}/" "${BUILD_HOST}:build/kiln/"
   ssh "${BUILD_HOST}" 'cd ~/build/kiln && bin/kiln-build > build.log 2>&1 || { tail -20 build.log; exit 1; }'
   # shellcheck disable=SC2029 # the hash and keys are expanded here on purpose
@@ -75,7 +75,7 @@ wait_for_install() {
   for _ in $(seq 1 90); do
     sleep 10
     ip="$(grep -i "${mac}" "${LEASES}" | tail -1 | cut -d= -f1)"
-    if [[ -n "${ip}" ]] && vm_ssh "${ip}" 'pgrep -x Hyprland >/dev/null' 2>/dev/null; then
+    if [[ -n "${ip}" ]] && vm_ssh "${ip}" 'pgrep -x Hyprland >/dev/null && pgrep -f "quickshell -n -p" >/dev/null' 2>/dev/null; then
       echo "${ip}"
       return 0
     fi
@@ -91,10 +91,15 @@ export XDG_RUNTIME_DIR=/run/user/1000
 check "default target"          "$(systemctl get-default)" graphical.target
 check "failed system units"     "$(systemctl --failed --no-legend | wc -l | tr -d ' ')" 0
 check "root line in fstab"      "$(grep -c -E '^\S+\s+/\s' /etc/fstab)" 0
-check "autologin on tty1"       "$(loginctl list-sessions --no-legend | grep -c tty1)" 1
+check "display manager"         "$(systemctl is-active sddm.service)" active
+check "autologin session"       "$(loginctl list-sessions --no-legend | awk '$3 == "ivy" && $4 == "seat0"' | wc -l | tr -d ' ')" 1
 check "desktop running"         "$(pgrep -c -x Hyprland)" 1
-check "idle lock"               "$(systemctl --user is-enabled hypridle.service 2>&1)" masked
-check "first-login setup"       "$(test -e ~/.local/state/kiln/user-setup.done && echo done)" done
+check "Omarchy shell running"   "$(pgrep -c -f 'quickshell -n -p /usr/share/omarchy/shell')" 1
+check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo done)" done
+check "stay awake (no idle lock)" "$(test -e ~/.local/state/omarchy/indicators/stay-awake && echo set)" set
+check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
+check "firewall (ufw)"          "$(systemctl is-active ufw.service)" active
+check "Omarchy installed"       "$(test -f /usr/share/omarchy/shell/shell.qml && test -x /usr/bin/omarchy-menu && echo yes)" yes
 check "audio capture nodes"     "$(pw-dump | python3 -c 'import json,sys; print(sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface/Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Source"))')" 0
 check "audio playback nodes"    "$(pw-dump | python3 -c 'import json,sys; print(min(1,sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface/Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Sink")))')" 1
 check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1

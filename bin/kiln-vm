@@ -22,6 +22,14 @@ create() {
   prlctl set "${NAME}" --device-set cdrom0 --image "${NETINST}" --connect
   prlctl set "${NAME}" --device-add cdrom --image "${OEMDRV}" --connect
   prlctl set "${NAME}" --video-adapter-type virtio --3d-accelerate highest --high-resolution on
+  # A console that does not depend on the guest's network or firewall
+  # (bin/kiln-console). Parallels ignores the options of a VM's first serial
+  # port and attaches the Mac's debug console instead, so that port is
+  # replaced by a second add (docs/upstream-issues.md).
+  local sock="${HOME}/.cache/kiln/${NAME}-serial.sock"
+  prlctl set "${NAME}" --device-add serial --socket "${sock}" --socket-mode server
+  prlctl set "${NAME}" --device-del serial0
+  prlctl set "${NAME}" --device-add serial --socket "${sock}" --socket-mode server
 }
 
 # Nothing of the Mac's crosses into the guest unless it is added on purpose.
@@ -47,6 +55,8 @@ main() {
   create
   isolate
   prlctl start "${NAME}"
+  # The serial socket appears only once the started VM's port is connected.
+  prlctl set "${NAME}" --device-connect serial0
 }
 
 main "$@"
