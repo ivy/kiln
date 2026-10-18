@@ -1,0 +1,63 @@
+# How kiln differs from Omarchy
+
+kiln is Omarchy on Fedora Atomic: the same desktop, configuration and tools as a vanilla Omarchy install, on an immutable Fedora 44 image built with BlueBuild instead of Arch Linux. This page lists every place kiln does something other than what Omarchy does, why, and what would close the gap. Anything not listed here is meant to be Omarchy's own behaviour; if it is not, that is a bug.
+
+The reference is Omarchy **v4.0.4**, commit `c668141e9c42b13c80c9ca4ea108e11708c5e8a5`, as packaged by [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs) at its 4.0.4 release (`5fe23673`). The two inventories behind this page are [omarchy-install-inventory.md](omarchy-install-inventory.md) (every install step) and [omarchy-packages.md](omarchy-packages.md) (every package).
+
+## How Omarchy gets onto the system
+
+**Omarchy** is two Arch packages, `omarchy` and `omarchy-settings`, installed by its ISO, which then runs `omarchy-apply-system` as root and `omarchy-provision-user` as the new user in the target chroot.
+
+**kiln** places the same files in the same paths at image build time (`files/scripts/omarchy.sh`, a translation of both packages' `package()` functions and the settings package's `post_install`) and runs the root-side setup there too (`files/scripts/omarchy-system.sh`). The user is created by the kickstart, so `omarchy-provision-user --first-install` runs once at that user's first graphical login (`kiln-omarchy-provision.service`) instead of in a chroot. Omarchy's files under `/usr` are therefore not owned by an RPM; packaging them as `omarchy` and `omarchy-settings` RPMs would close that, with the same build mechanism as kiln's other packages.
+
+Within that translation:
+
+- **The session entry** is `/usr/share/wayland-sessions/omarchy.desktop`, not `/usr/local/share/wayland-sessions/`: on Atomic `/usr/local` is `/var/usrlocal` and not part of the image.
+- **`/etc/os-release` stays Fedora's.** Omarchy replaces it with `ID=omarchy ID_LIKE=arch`; rpm-ostree, dnf and bootc read `ID=fedora`. Tools that show the distribution name say Fedora.
+- **`/etc/nsswitch.conf` stays authselect's**, with `with-mdns4` giving the mDNS resolution Omarchy's copy adds.
+- **PAM** is an authselect `local` profile with `with-faillock`, reading Omarchy's own `/etc/security/faillock.conf`, instead of `sed` on `system-auth`. Fedora has no `system-local-login`, which Omarchy's lock-screen services include, so kiln adds one that delegates to `system-auth`; Omarchy's lock-screen PAM files themselves are unchanged.
+- **`/etc/cups/cups-files.conf` stays Fedora's, with Omarchy's one change**: `cups-browsed` added to `SystemGroup`. Omarchy's copy hard-codes Arch's cups user and group IDs (`User 209`, `Group 209`), which do not exist on Fedora, where cups runs as `lp`.
+- **Pacman hooks, the Snapper template and the Limine template** are not installed.
+
+## Updates and rollback
+
+**Omarchy** updates with `omarchy-update`: a Snapper snapshot, `pacman -Syu`, the AUR via yay, `omarchy-migrate`, hooks, `mise up`. Rollback is booting a Snapper snapshot from Limine.
+
+**kiln** updates as a whole image: `bootc upgrade` to the next build, rollback with `bootc rollback`. The image is the unit of change, so a kiln update is "rebuild the image from a newer kiln commit". `omarchy-update`, `omarchy-update-available` (which calls `checkupdates`) and the Update and Install/Remove menus assume pacman and do not work; teaching them bootc is open work. `omarchy-migrate` still runs Omarchy's migrations per user, but every migration at v4.0.4 is marked applied for new users (as Omarchy's packages do), and a future migration that calls pacman would fail.
+
+## Software
+
+The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
+
+- **From Fedora, under Fedora's names** (144): mostly the same software; Arch's single packages are sometimes several in Fedora (`noto-fonts`, `bluez-utils`, `inetutils`).
+- **From COPRs**: Hyprland and its tools, `uwsm`, `quickshell` 0.3.2 and `gpu-screen-recorder` (lionheartp/Hyprland), `mise`, `starship`, `lazygit`, `lazydocker`. The `lazygit` (0.47.2) and `lazydocker` (0.23.3) builds are older than Omarchy's.
+- **Substituted**:
+  - Docker is Fedora's `moby-engine`.
+  - GTK's Adwaita-dark comes from `adw-gtk3-theme` (Fedora has no `gnome-themes-extra`).
+  - WebP image previews come from `glycin-loaders` (no `webp-pixbuf-loader`).
+  - From Flathub: LocalSend, Moonlight, Obsidian, Pinta (Fedora's Pinta is 1.7).
+- **Not yet built by kiln** (the nodes under kiln#6), so the Omarchy features that use them are missing: `owe` (wallpaper engine), `omasnap` (screenshots), `aether`, `gliff`, `ttfx`, `herdr`, `cliamp`, `tobi-try`, `disktree`, `omacalc`, `omacut`, `omawrite`, `hyprland-preview-share-picker`, `omarchy-nvim`, `tensaku`, `tzupdate`, `usage`, `ufw-docker`, and Omarchy's hardware packages. Omarchy's own repository builds `omacalc`, `omacut`, `omawrite`, `omasnap` and `omarchy-nvim` for x86_64 only.
+- **Fonts**: `JetBrainsMono Nerd Font` and the iA Writer fonts are installed by `files/scripts/fonts.sh` from the same sources and checksums as Omarchy's packages, until kiln packages them (kiln#30).
+
+## System setup
+
+- **Services** are Omarchy's: cups, avahi, docker.socket, systemd-resolved, NetworkManager (wait-online masked), power-profiles-daemon, SDDM, systemd-oomd, ufw, bluetooth. Omarchy's `linux-modules-cleanup` is Arch's kernel-modules-hook and has no counterpart; Fedora Atomic's kernels live in the image. kiln adds `tailscaled`.
+- **Firewall** is ufw with Omarchy's policy (deny incoming, LocalSend's port, Docker DNS); Fedora Atomic's default firewalld is removed. ufw cannot run in an image build (it probes the running kernel's netfilter), so the policy is applied by `kiln-omarchy-firewall.service` at first boot, before `ufw.service`, with the same `ufw` commands Omarchy's installer runs. ufw drives nftables through `iptables-nft`. `ufw-docker`'s rules are missing until it is packaged.
+- **Hardware**: Omarchy installs packages and writes kernel arguments on detection (NVIDIA, Intel media and power, ASUS, Framework, Dell, Surface, T2 Macs, Broadcom). A Fedora Atomic image cannot detect hardware at build time, so these belong in hardware-specific images; Limine kernel arguments become `/usr/lib/bootc/kargs.d` entries and mkinitcpio drop-ins become dracut configuration there. The always-safe pieces (Apple keyboard `fnmode`) are in the image.
+- **Boot splash and greeter themes**: Omarchy ships its Plymouth and SDDM themes and rewrites them at runtime with `omarchy-plymouth-set` and `omarchy-refresh-sddm`. kiln ships both themes, but `/usr` is read-only on a running system, so those two commands cannot rebrand it; a Plymouth theme also only reaches the boot splash once it is in the image's initramfs.
+
+## Architecture
+
+Omarchy v4.0.4 supports x86_64 only; its aarch64 package lists exist only on the `quattro` development branch. kiln builds for arm64 as well, which is what runs in Parallels on Apple Silicon. Omarchy itself turns off animations and transparency when it detects a VM.
+
+## The Parallels guest
+
+These are policy for the virtual machine on an encrypted, locked Mac, set by the VM's kickstart (`install/kiln.ks`) and `bin/kiln-vm`, not by the image; a laptop install leaves them out:
+
+- **No login prompt**: SDDM logs `ivy` in, with the `autologin.conf` Omarchy's own installer writes for an encrypted install.
+- **No idle lock**: Omarchy's "Stay Awake" marker is set.
+- **SSH from the Mac**: sshd is enabled with the operator's key, and the firewall opens port 22 with the rule Omarchy's own "Setup → SSH server" adds (`ufw limit 22/tcp comment omarchy-sshd`).
+- **No audio capture**: the virtual sound card's input is the Mac's microphone and Parallels cannot detach it, so WirePlumber never creates the input node ([upstream-issues.md](upstream-issues.md)).
+- **No mDNS on the Parallels network**: avahi ignores the interface whose only peer is the Mac.
+
+One guest-motivated change is image-wide: PipeWire's AirPlay (RAOP) discovery is off everywhere, since nothing kiln talks to uses it.

@@ -24,6 +24,14 @@ Upstream fix: a `cpptrace` branch for f44/f45 in Fedora, or the quickshell spec 
 
 Workaround until 0.3.2 is in the image: `qs ipc --any-display`, or run the client with the shell's `QT_QPA_PLATFORM`.
 
+## BlueBuild: any change under `files/` rebuilds every module, packages included
+
+The Containerfile `bluebuild generate` writes (v0.9.37) runs every module with `--mount=type=bind,from=stage-files,src=/files,…`, and the `stage-files` stage is `COPY ./files /files`. Editing any file under `files/`, a script the last module runs included, changes that stage, so podman's cache misses for the `dnf` module too and the whole package install runs again. For kiln that is about 30 minutes under qemu for an arm64 build, per edit to a first-boot script.
+
+Workaround: iterate on scripts in a container started from the last cached layer before the script module (`podman images -a --filter dangling=true`), then rebuild once.
+
+Upstream fix: mount `stage-files` only into the modules that read it (`files`, `script`), or let a recipe split its files per module.
+
 ## Anaconda: `ostreecontainer` installs leave `/` in fstab, and `systemd-remount-fs` fails every boot
 
 An unattended kickstart install (`install/kiln.ks`: `autopart --type=btrfs`, `ostreecontainer --transport=oci`) writes `UUID=… / btrfs subvol=root,compress=zstd:1,ro 0 0` to `/etc/fstab`. On the deployed system the root is composefs mounted from the kernel command line, and `systemd-remount-fs.service` fails with `mount: /: fsconfig() failed: overlay: No changes allowed in reconfigure`. Harmless but it is a failed unit on every boot. Seen with Fedora 44's netinst (`Fedora-Everything-netinst-aarch64-44-1.7.iso`) installing `quay.io/fedora-ostree-desktops/base-atomic:44`.
@@ -31,6 +39,14 @@ An unattended kickstart install (`install/kiln.ks`: `autopart --type=btrfs`, `os
 Workaround: the kickstart's `%post` deletes the root line from fstab.
 
 Upstream fix: Anaconda should omit the root entry (or write it with `x-initrd.mount`-style handling) for ostree/bootc payloads; worth checking whether a newer Anaconda or bootc-image-builder already does.
+
+## Anaconda: a text-mode `ostreecontainer` install sets `multi-user.target` over the image's default
+
+The kiln image sets `graphical.target` at build time (`systemctl set-default` in `files/scripts/omadora.sh`), but after an unattended text-mode kickstart install `systemctl get-default` reports `multi-user.target`: Anaconda writes `/etc/systemd/system/default.target` from its own idea of the install (text mode, no `xconfig --startxonboot`), and `/etc` wins over the image. uwsm then refuses to start a compositor ("System has not reached graphical.target"). Seen with the Fedora 44 aarch64 netinst.
+
+Workaround: the kickstart's `%post` runs `systemctl set-default graphical.target`.
+
+Upstream fix: for container payloads Anaconda should leave the image's default target alone unless the kickstart asks for one.
 
 ## BlueBuild CLI: a build context generated under one podman container cannot be bound into the next
 
@@ -55,6 +71,12 @@ Upstream fix: `--isolate-vm` should cover the sound card's input, and `--input` 
 Workaround: strip control characters before parsing (`tr -d '\000-\037'`), which also mangles the body, or parse `-o text`.
 
 Upstream fix: escape control characters when encoding node bodies and results in skift's JSON output (steading-ai/skift).
+
+## Parallels Desktop 27: a VM's first serial port ignores `--socket`
+
+`prlctl set <vm> --device-add serial --socket /path --socket-mode server` on a VM with no serial port reports success and creates `serial0` attached to the Mac's `/dev/cu.debug-console` (`EmulatedType 0`), with the socket options dropped. The same command after `prlctl set <vm> --device-del serial0` creates the socket port as asked; the socket file appears once the VM is running. Tested with a throwaway VM (`kiln-serialtest`).
+
+Workaround: `bin/kiln-vm` adds, deletes and re-adds the port.
 
 ## Parallels Desktop 27: `prlctl send-key-event --key` takes undocumented codes
 
