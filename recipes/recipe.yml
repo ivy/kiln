@@ -11,6 +11,139 @@ image-version: "44"
 platforms:
   - linux/arm64
 
+# Omarchy's packages Fedora lacks, each built from its spec under packages/
+# (translated from Omarchy's PKGBUILD) in its own stage, so a change to one
+# spec rebuilds only that package. Only the RPMs cross into the image.
+stages:
+  - name: pkg-aether
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/aether /packages/aether
+          - RUN /packages/rpmbuild aether /out
+  - name: pkg-cliamp
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/cliamp /packages/cliamp
+          - RUN /packages/rpmbuild cliamp /out
+  - name: pkg-herdr
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/herdr /packages/herdr
+          - RUN /packages/rpmbuild herdr /out
+  - name: pkg-hyprland-preview-share-picker
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/hyprland-preview-share-picker /packages/hyprland-preview-share-picker
+          - RUN /packages/rpmbuild hyprland-preview-share-picker /out
+  - name: pkg-omacalc
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/omacalc /packages/omacalc
+          - RUN /packages/rpmbuild omacalc /out
+  - name: pkg-omacut
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/omacut /packages/omacut
+          - RUN /packages/rpmbuild omacut /out
+  - name: pkg-omarchy-nvim
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/omarchy-nvim /packages/omarchy-nvim
+          - RUN /packages/rpmbuild omarchy-nvim /out
+  - name: pkg-omawrite
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/omawrite /packages/omawrite
+          - RUN /packages/rpmbuild omawrite /out
+  - name: pkg-tensaku
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/tensaku /packages/tensaku
+          - RUN /packages/rpmbuild tensaku /out
+  - name: pkg-tobi-try
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/tobi-try /packages/tobi-try
+          - RUN /packages/rpmbuild tobi-try /out
+  - name: pkg-ttf-ia-writer
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/ttf-ia-writer /packages/ttf-ia-writer
+          - RUN /packages/rpmbuild ttf-ia-writer /out
+  - name: pkg-ttf-jetbrains-mono-nerd-basic
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/ttf-jetbrains-mono-nerd-basic /packages/ttf-jetbrains-mono-nerd-basic
+          - RUN /packages/rpmbuild ttf-jetbrains-mono-nerd-basic /out
+  - name: pkg-ttfx
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/ttfx /packages/ttfx
+          - RUN /packages/rpmbuild ttfx /out
+  - name: pkg-tzupdate
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/tzupdate /packages/tzupdate
+          - RUN /packages/rpmbuild tzupdate /out
+  - name: pkg-ufw-docker
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/ufw-docker /packages/ufw-docker
+          - RUN /packages/rpmbuild ufw-docker /out
+  - name: pkg-usage
+    from: docker.io/library/fedora:44
+    modules:
+      - type: containerfile
+        snippets:
+          - COPY packages/rpmbuild /packages/rpmbuild
+          - COPY packages/usage /packages/usage
+          - RUN /packages/rpmbuild usage /out
+
 modules:
   # Omarchy v4.0.4's install/omarchy-base.packages, as mapped to Fedora 44 in
   # docs/omarchy-packages.md, plus the hardware-independent entries of
@@ -191,6 +324,14 @@ modules:
       packages:
         - firewalld
 
+  # Install every package the stages built, from their RPMs, in one
+  # transaction; nothing from the stages remains in the image.
+  - type: containerfile
+    snippets:
+      - >-
+        RUN --mount=type=bind,from=pkg-aether,src=/out/RPMS,dst=/tmp/kiln-rpms/aether --mount=type=bind,from=pkg-cliamp,src=/out/RPMS,dst=/tmp/kiln-rpms/cliamp --mount=type=bind,from=pkg-herdr,src=/out/RPMS,dst=/tmp/kiln-rpms/herdr --mount=type=bind,from=pkg-hyprland-preview-share-picker,src=/out/RPMS,dst=/tmp/kiln-rpms/hyprland-preview-share-picker --mount=type=bind,from=pkg-omacalc,src=/out/RPMS,dst=/tmp/kiln-rpms/omacalc --mount=type=bind,from=pkg-omacut,src=/out/RPMS,dst=/tmp/kiln-rpms/omacut --mount=type=bind,from=pkg-omarchy-nvim,src=/out/RPMS,dst=/tmp/kiln-rpms/omarchy-nvim --mount=type=bind,from=pkg-omawrite,src=/out/RPMS,dst=/tmp/kiln-rpms/omawrite --mount=type=bind,from=pkg-tensaku,src=/out/RPMS,dst=/tmp/kiln-rpms/tensaku --mount=type=bind,from=pkg-tobi-try,src=/out/RPMS,dst=/tmp/kiln-rpms/tobi-try --mount=type=bind,from=pkg-ttf-ia-writer,src=/out/RPMS,dst=/tmp/kiln-rpms/ttf-ia-writer --mount=type=bind,from=pkg-ttf-jetbrains-mono-nerd-basic,src=/out/RPMS,dst=/tmp/kiln-rpms/ttf-jetbrains-mono-nerd-basic --mount=type=bind,from=pkg-ttfx,src=/out/RPMS,dst=/tmp/kiln-rpms/ttfx --mount=type=bind,from=pkg-tzupdate,src=/out/RPMS,dst=/tmp/kiln-rpms/tzupdate --mount=type=bind,from=pkg-ufw-docker,src=/out/RPMS,dst=/tmp/kiln-rpms/ufw-docker --mount=type=bind,from=pkg-usage,src=/out/RPMS,dst=/tmp/kiln-rpms/usage
+        dnf5 --assumeyes install $(find /tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm')
+
   - type: files
     files:
       - source: system
@@ -200,7 +341,6 @@ modules:
     scripts:
       - omarchy.sh
       - omarchy-system.sh
-      - fonts.sh
 
   # install/config/enable-services.sh, install/config/firewall.sh and
   # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's

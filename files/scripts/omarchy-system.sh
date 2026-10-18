@@ -7,9 +7,8 @@
 # Departures, recorded in docs/differences-from-omarchy.md:
 # - PAM is Fedora's authselect, not sed on system-auth: a profile with
 #   faillock (Omarchy's /etc/security/faillock.conf sets the limits) and mdns4;
-# - ufw's policy is applied at first boot by kiln-omarchy-firewall.service,
-#   since ufw cannot run in an image build; ufw-docker's rules are missing
-#   until ufw-docker is packaged (kiln#28);
+# - ufw's policy and ufw-docker's rules are applied at first boot by
+#   kiln-omarchy-firewall.service, since ufw cannot run in an image build;
 # - snapper, limine, pacman and kernel-modules-hook steps do not exist here;
 # - hardware steps that install packages on detection are left to a
 #   hardware-specific image.
