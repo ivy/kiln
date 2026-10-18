@@ -6,6 +6,7 @@
 #
 #   KILN_BUILD_HOST=core bin/kiln-reproduce
 #   bin/kiln-reproduce --verify     check the running VM only
+#   KILN_ISO=path bin/kiln-reproduce  use an install volume built elsewhere
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -122,8 +123,14 @@ main() {
   fi
   step "fetch and verify Fedora's installer"
   fetch_installer
-  step "build image and install volume on ${BUILD_HOST}"
-  build_on_host
+  if [[ -n ${KILN_ISO:-} ]]; then
+    step "use the install volume ${KILN_ISO}"
+    [[ -f ${KILN_ISO} ]] || die "no such file: ${KILN_ISO}"
+    [[ ${KILN_ISO} -ef "${ISO_DIR}/kiln-oemdrv.iso" ]] || cp "${KILN_ISO}" "${ISO_DIR}/kiln-oemdrv.iso"
+  else
+    step "build image and install volume on ${BUILD_HOST}"
+    build_on_host
+  fi
   step "replace the VM"
   replace_vm
   step "wait for the unattended install"

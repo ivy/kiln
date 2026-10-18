@@ -18,9 +18,25 @@ readonly SPEC="${PKGDIR}/${NAME}.spec"
 readonly TOPDIR="${HOME}/rpmbuild"
 
 install_toolchain() {
+  rpm --query --all --queryformat '%{NAME}\n' | sort >/tmp/kiln-rpms-before
   dnf --assumeyes --quiet --setopt=install_weak_deps=False install \
     rpm-build rpmdevtools dnf-plugins-core createrepo_c cargo
   dnf --assumeyes --quiet builddep "${SPEC}"
+}
+
+# In a BlueBuild stage this script is one RUN, so what it removes before it
+# exits never reaches the stage's layer: the layer keeps the RPMs, not the
+# toolchain and build tree that made them. The stage only carries RPMs, so
+# its package database need not stay consistent: rpm removes what was added
+# without dependency checks, which dnf refuses when a protected package
+# depends on part of the toolchain.
+remove_toolchain() {
+  local added
+  added="$(rpm --query --all --queryformat '%{NAME}\n' | sort | comm -13 /tmp/kiln-rpms-before -)"
+  # shellcheck disable=SC2086 # one package name per word
+  [[ -z ${added} ]] || rpm --erase --nodeps --noscripts ${added}
+  dnf --quiet clean all
+  rm -rf "${TOPDIR}" "${HOME}/.cargo" /tmp/kiln-rpms-before
 }
 
 fetch_sources() {
@@ -69,6 +85,7 @@ main() {
   fetch_sources
   vendor_crates
   build
+  remove_toolchain
 }
 
 main "$@"
