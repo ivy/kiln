@@ -41,6 +41,8 @@ vendor_crates() {
   local version tarball work srcdir
   version="$(rpmspec --query --queryformat '%{version}\n' "${SPEC}" | head -1)"
   tarball="${TOPDIR}/SOURCES/${NAME}-${version}.tar.gz"
+  # Packages without a source tarball (fonts, single files) have nothing to vendor.
+  [[ -f "${tarball}" ]] || return 0
   work="$(mktemp --directory)"
   tar --extract --gzip --file "${tarball}" --directory "${work}"
   srcdir="$(find "${work}" -mindepth 1 -maxdepth 1 -type d)"

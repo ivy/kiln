@@ -1,5 +1,9 @@
 # ttfx: Omarchy's terminal text effects. Omarchy ships it from its own repo
 # (pkgs.omarchy.org); Fedora has no package, so kiln builds this one.
+# Translated from omacom/omarchy-pkgs pkgbuilds/ttfx, which is on Omarchy's
+# fast ring: every channel serves the latest build, so a v4.0.4 install gets
+# 0.5.0-3 (stable channel, 2026-10-18), not the 0.3.2 pinned at the 4.0.4
+# release commit (5fe23673). The sha256 in `sources` is that PKGBUILD's.
 # The crate has a lib target too; only the binary is wanted.
 %global cargo_install_lib 0
 
@@ -48,4 +52,4 @@ install -Dpm0644 ttfx.zsh %{buildroot}%{zsh_completions_dir}/_ttfx
 
 %changelog
 * Sat Oct 17 2026 Ivy Evans <ivy@ivyevans.net> - 0.5.0-1.kiln
-- Package the release Omarchy v4.0.4 ships (ttfx 0.5.0-3 in pkgs.omarchy.org)
+- Package the release Omarchy's stable channel serves (ttfx 0.5.0-3)

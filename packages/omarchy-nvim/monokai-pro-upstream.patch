@@ -1,0 +1,16 @@
+Point monokai-pro at loctvl842: the gthelding fork all-themes.lua names at
+Omarchy v4.0.4 is gone from GitHub (404), so lazy.nvim cannot clone it.
+This is omacom/omarchy-pkgs b2e3469827f4d824472148adc052fa41b3d6f0bb; the
+commit lazy-lock.json pins is in loctvl842/monokai-pro.nvim too.
+
+--- a/lua/plugins/all-themes.lua
++++ b/lua/plugins/all-themes.lua
+@@ -77,7 +77,7 @@ return {
+ 		priority = 1000,
+ 	},
+ 	{
+-		"gthelding/monokai-pro.nvim",
++		"loctvl842/monokai-pro.nvim",
+ 		lazy = true,
+ 		priority = 1000,
+ 	},
