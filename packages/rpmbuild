@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Build one package's RPMs from its spec, inside a Fedora container: the one
+# packages/build starts, or a BlueBuild stage. The upstream tarball is fetched
+# from the spec's Source URL and checked against packages/<name>/sources; a
+# Rust package then gets its crates vendored from the lockfile so rpmbuild
+# runs offline. Binary RPMs land in <out>/RPMS with dnf metadata beside them,
+# the SRPM (sources, vendor tarball and spec) in <out>/SRPMS.
+#
+#   packages/rpmbuild <name> <out>
+set -euo pipefail
+
+readonly NAME="${1:?package name, a directory under packages/}"
+readonly OUT="${2:?output directory}"
+PACKAGES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly PACKAGES
+readonly PKGDIR="${PACKAGES}/${NAME}"
+readonly SPEC="${PKGDIR}/${NAME}.spec"
+readonly TOPDIR="${HOME}/rpmbuild"
+
+install_toolchain() {
+  dnf --assumeyes --quiet --setopt=install_weak_deps=False install \
+    rpm-build rpmdevtools dnf-plugins-core createrepo_c cargo
+  dnf --assumeyes --quiet builddep "${SPEC}"
+}
+
+fetch_sources() {
+  rpmdev-setuptree
+  cp "${SPEC}" "${TOPDIR}/SPECS/"
+  find "${PKGDIR}" -maxdepth 1 -name '*.patch' -exec cp {} "${TOPDIR}/SOURCES/" \;
+  (
+    cd "${TOPDIR}/SOURCES"
+    spectool --get-files "${SPEC}"
+    sha256sum --check --strict "${PKGDIR}/sources"
+  )
+}
+
+# cargo vendor --locked writes exactly the crates Cargo.lock names, each
+# checked against the lockfile's checksum, so the tarball's content is a
+# function of the upstream tag alone.
+vendor_crates() {
+  local version tarball work srcdir
+  version="$(rpmspec --query --queryformat '%{version}\n' "${SPEC}" | head -1)"
+  tarball="${TOPDIR}/SOURCES/${NAME}-${version}.tar.gz"
+  work="$(mktemp --directory)"
+  tar --extract --gzip --file "${tarball}" --directory "${work}"
+  srcdir="$(find "${work}" -mindepth 1 -maxdepth 1 -type d)"
+  if [[ ! -f "${srcdir}/Cargo.lock" ]]; then
+    return
+  fi
+  (cd "${srcdir}" && cargo vendor --locked vendor >/dev/null)
+  tar --create --xz --file "${TOPDIR}/SOURCES/${NAME}-${version}-vendor.tar.xz" \
+    --directory "${srcdir}" vendor
+  rm -rf "${work}"
+}
+
+build() {
+  rpmbuild -ba "${TOPDIR}/SPECS/${NAME}.spec"
+  mkdir -p "${OUT}/RPMS" "${OUT}/SRPMS"
+  find "${TOPDIR}/RPMS" -name '*.rpm' -exec cp {} "${OUT}/RPMS/" \;
+  cp "${TOPDIR}"/SRPMS/*.rpm "${OUT}/SRPMS/"
+  createrepo_c --quiet --update "${OUT}/RPMS"
+  ls -l "${OUT}/RPMS" "${OUT}/SRPMS"
+}
+
+main() {
+  install_toolchain
+  fetch_sources
+  vendor_crates
+  build
+}
+
+main "$@"

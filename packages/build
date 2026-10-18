@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Build one package's RPMs on this host, for a platform, inside a throwaway
+# Fedora 44 container (arm64 runs under qemu on an amd64 host). Output goes
+# to out/packages/<arch>/: RPMS with dnf metadata, and SRPMS.
+#
+#   packages/build <name> [platform]
+set -euo pipefail
+
+readonly NAME="${1:?package name, a directory under packages/}"
+readonly PLATFORM="${2:-linux/arm64}"
+readonly BUILDER="docker.io/library/fedora:44"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly OUT="${ROOT}/out/packages/${PLATFORM##*/}"
+
+main() {
+  mkdir -p "${OUT}"
+  podman run --rm --platform "${PLATFORM}" \
+    --volume "${ROOT}/packages:/packages:ro,z" \
+    --volume "${OUT}:/out:z" \
+    "${BUILDER}" /packages/rpmbuild "${NAME}" /out
+}
+
+main "$@"

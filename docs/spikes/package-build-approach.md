@@ -21,7 +21,7 @@ The deciding property is that a kiln commit describes the whole image, inputs in
 
 What would change the recommendation:
 
-- Build time. ttfx took the time recorded below under qemu. gliff is a 12-crate workspace with Vulkan and VA-API bindings, and quickshell is a Qt build; if the stage for a package like those runs for hours under emulation, build that package on Copr (or on native aarch64 when kiln has it) and keep the small ones in the stage.
+- Build time. ttfx, 29 packages in its `Cargo.lock`, compiles in 16 minutes under qemu against 1 minute natively (see the build record). gliff is a 12-crate workspace with Vulkan and VA-API bindings, and quickshell is a Qt build; if the stage for a package like those runs for hours under emulation, build that package on Copr (or on native aarch64 when kiln has it) and keep the small ones in the stage.
 - A second consumer. If anything other than kiln wants these RPMs, publishing them (a Copr, or a channel like homestead's) beats rebuilding them inside every image.
 - Signing requirements. If kiln's images are to be installed from a registry with `gpgcheck=1` on the packages themselves, Copr's signing is free and (a) would need its own key management.
 
@@ -33,8 +33,99 @@ What would change the recommendation:
 - `docs/spikes/package-build-approach/recipe.yml` is a minimal BlueBuild recipe: a stage `rpms` from `fedora:44` that copies `packages/` in and runs the same script, and one `containerfile` snippet in the image that bind-mounts the stage's `RPMS` directory as a dnf repository for one `dnf5 install`. Nothing of the stage persists in the image.
 - `docs/spikes/package-build-approach/build` is `bin/kiln-build` pointed at that recipe. The real recipe and script are untouched.
 
+## Omarchy's PKGBUILDs are the source of each spec
+
+Every Omarchy-only tool kiln must build has a `pkgbuilds/<name>/PKGBUILD` in [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs), with the upstream tag and its sha256 pinned, and that repository's `bin/build --arch aarch64` builds it in a container under makepkg. Translating each PKGBUILD into a spec is the per-package method under option (a), not a fourth mechanism: makepkg's output is an Arch package, and there is no honest way to turn one into an RPM with its dependencies intact, so the PKGBUILD is read, not run. The spec is written by hand from it (the shapes below are mechanical, but the dependency names are not), and the PKGBUILD's pins are what the spec carries. Of the eighteen, ttfx, gliff, herdr and hyprland-preview-share-picker are `cargo build`; cliamp is `go build`; owe is meson; owe-lockfeed, omasnap and quickshell are cmake; the rest install prebuilt files or scripts.
+
+| PKGBUILD | spec | note |
+|---|---|---|
+| `pkgname`, `pkgver`, `pkgrel`, `pkgdesc`, `url`, `license` | `Name`, `Version`, `Release: N.kiln%{?dist}`, `Summary`, `URL`, `License` | `pkgrel` restarts at 1 in kiln; the changelog names the Omarchy release it mirrors |
+| `source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")` and `sha256sums` | `Source0: %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz` and the same hash in `packages/<name>/sources` | the same bytes; `rpmbuild` verifies the hash before it unpacks |
+| extra `source=` entries (patches, hooks, helper scripts) | `Patch0`, `Source2`...: patches as files in `packages/<name>/`, applied by `%autosetup -p1`; libalpm hooks have no RPM counterpart and become `%post`/`%posttrans` scriptlets or systemd units | owe carries a patch, a pacman hook and a restart helper |
+| `depends=` | `Requires:` only for what rpm's automatic dependency generator cannot see (dlopened libraries, runtime tools such as `socat`, `mpv`); shared libraries are found from the binary | Arch names differ from Fedora's; the package map (kiln#3) is the lookup |
+| `makedepends=`, `checkdepends=` | `BuildRequires:`; a Rust crate needs only `cargo-rpm-macros` and `%cargo_generate_buildrequires` reads the rest from the lockfile; Go uses `go-rpm-macros` | |
+| `prepare()`: `cargo fetch --locked` | `%prep`: `%autosetup -a1` and `%cargo_prep -v vendor`; `packages/rpmbuild` makes the vendor tarball from the lockfile before `rpmbuild` runs | the PKGBUILD downloads at build time; the spec builds offline |
+| `build()`: `cargo build --frozen --release` / `go build` / `meson setup; ninja` / `cmake` | `%cargo_build` / `%gobuild` / `%meson; %meson_build` / `%cmake; %cmake_build` | Fedora's macros set the distro flags and `-j` |
+| `check()` | `%check`, keeping the PKGBUILD's architecture exceptions (owe skips a test under QEMU on aarch64) | |
+| `package()`: `install -Dm755 target/release/x "$pkgdir/usr/bin/x"` | `%cargo_install`, or `install -Dpm0755 ... %{buildroot}%{_bindir}/x`; `%files` lists what landed | ttfx's completion generation is copied line for line |
+| `options=('!debug' '!lto')` | debuginfo is on in RPM and costs nothing to keep; `!lto` becomes `%global _lto_cflags %{nil}` | gliff disables LTO |
+| `arch=('x86_64' 'aarch64')` | nothing: the spec builds for the image's platform; `ExclusiveArch` only for a package the PKGBUILD restricts | |
+
+The aarch64 overlay, [omarchy-mac/omarchy-pkgs-aarch64](https://github.com/omarchy-mac/omarchy-pkgs-aarch64), patches four recipes before build (omarchy, omarchy-settings, hermes-desktop, hyprland-preview-share-picker) and carries its own PKGBUILDs for software upstream does not build on arm64. For the tools kiln builds only hyprland-preview-share-picker is touched, so its patch goes into `packages/hyprland-preview-share-picker/` as a `Patch` when that spec is written.
+
+`packages/ttfx/ttfx.spec` is `pkgbuilds/ttfx/PKGBUILD` under this table: the same tarball and hash, `cargo fetch --locked` replaced by the vendor tarball and `%cargo_prep -v vendor`, `cargo build --frozen --release` by `%cargo_build`, and the four `install` lines by `%cargo_install` plus the two completion files.
+
 ## Not reused: homestead's package channel
 
 homestead's channel (`/var/lib/homestead/channel`, `bin/skift-deploy`, `ansible/roles/skift`) is a directory of RPMs with `createrepo_c` metadata, served to core's own dnf as a `file://` repository. It solves a different problem: putting one host's own service in service from GitHub main, on that host. kiln's packages are consumed inside an image build, for another architecture, and must be rebuildable from the kiln repository alone. What kiln does reuse is the shape: RPMs plus `createrepo_c` metadata in a directory, installed by dnf from a path, with `gpgcheck=0` because the trust is in the build that made them. If a second consumer appears, the stage's output directory is already a channel and could be published to one.
 
 ## Build record
+
+All on core (16 cores, amd64, podman 5.8.9), arm64 under `qemu-user-static` 10.2.2, with `docker.io/library/fedora:44` as the builder; `registry.fedoraproject.org` is rejected by core's `/etc/containers/policy.json`, and the docker.io image is Fedora's official one. The first arm64 RPM build and the first spike image build ran at the same time, so each had half the machine.
+
+```bash
+rsync -a --exclude .git --exclude out ./ core:build/kiln/
+ssh core 'cd ~/build/kiln && time packages/build ttfx linux/arm64'
+ssh core 'cd ~/build/kiln && time docs/spikes/package-build-approach/build linux/arm64'
+```
+
+The RPM on its own, `packages/build ttfx linux/arm64`:
+
+```text
+ttfx-0.5.0.tar.gz: OK
+    Finished `rpm` profile [optimized + debuginfo] target(s) in 16m 24s
+Wrote: /root/rpmbuild/SRPMS/ttfx-0.5.0-1.kiln.fc44.src.rpm
+Wrote: /root/rpmbuild/RPMS/aarch64/ttfx-0.5.0-1.kiln.fc44.aarch64.rpm
+Wrote: /root/rpmbuild/RPMS/aarch64/ttfx-debugsource-0.5.0-1.kiln.fc44.aarch64.rpm
+Wrote: /root/rpmbuild/RPMS/aarch64/ttfx-debuginfo-0.5.0-1.kiln.fc44.aarch64.rpm
+packages/build ttfx linux/arm64  0.55s user 0.33s system 0% cpu 20:56.10 total
+```
+
+The package holds `/usr/bin/ttfx`, the bash and zsh completions, `README.md`, `LICENSE` and `NOTICE`; its requirements are glibc, libm and libgcc_s, found by rpm from the binary. The SRPM holds `ttfx-0.5.0.tar.gz`, `ttfx-0.5.0-vendor.tar.xz` and `ttfx.spec`, which is everything needed to rebuild it with the network off.
+
+The image, `docs/spikes/package-build-approach/build linux/arm64`, which builds the same RPM again in the `rpms` stage:
+
+```text
+[5/6] STEP 9/9: RUN /packages/rpmbuild ttfx /out
+    Finished `rpm` profile [optimized + debuginfo] target(s) in 16m 11s
+[6/6] STEP 13/22: RUN --mount=type=bind,from=rpms,src=/out/RPMS,dst=/tmp/kiln-rpms dnf5 --assumeyes --repofrompath kiln,/tmp/kiln-rpms --setopt=kiln.gpgcheck=0 --repo kiln install ttfx
+ ttfx   aarch64 0:0.5.0-1.kiln.fc44 kiln         2.6 MiB
+[6/6] COMMIT localhost/kiln-spike-packages:latest
+docs/spikes/package-build-approach/build linux/arm64  1576.40s user 44.37s system 126% cpu 21:17.98 total
+```
+
+In the image:
+
+```text
+$ podman run --rm --platform linux/arm64 localhost/kiln-spike-packages:latest bash -c '...'
+ttfx-0.5.0-1.kiln.fc44.aarch64
+Source RPM  : ttfx-0.5.0-1.kiln.fc44.src.rpm
+aarch64
+ttfx 0.5.0
+/usr/share/bash-completion/completions/ttfx
+/usr/share/zsh/site-functions/_ttfx
+ls: cannot access '/tmp/kiln-rpms': No such file or directory
+```
+
+and no `cargo` or `rust` package is installed: the toolchain stayed in the stage.
+
+The first attempt failed at packaging, not building: `%cargo_install` also installs a crate's library target as a registry source under `/usr/share/cargo/registry/`, which a binary-only package does not want. `%global cargo_install_lib 0` turns that off; a Rust spec for any of Omarchy's tools with a `lib.rs` needs the same line.
+
+Native amd64 for comparison, `packages/build ttfx linux/amd64`, with core otherwise idle:
+
+```text
+ttfx-0.5.0.tar.gz: OK
+    Finished `rpm` profile [optimized + debuginfo] target(s) in 1m 07s
+packages/build ttfx linux/amd64  0.07s user 0.14s system 0% cpu 1:43.49 total
+```
+
+Rebuilding the spike image with nothing changed took 7.8 s: every step, the `rpms` stage included, came from podman's layer cache.
+
+| Build | Compile | Total |
+|---|---|---|
+| ttfx RPM, arm64 under qemu (sharing core with the image build) | 16m 24s | 20m 56s |
+| spike image, arm64 under qemu, RPM built in its stage | 16m 11s | 21m 18s |
+| ttfx RPM, amd64 native | 1m 07s | 1m 43s |
+| spike image again, unchanged | cached | 7.8 s |
+
+Emulation costs about fifteen times native for a Rust compile. The stage is cached on its `COPY packages` layer, so a change to any file under `packages/` rebuilds every package in that stage. The real recipe should give each package its own stage, copying only `packages/rpmbuild` and `packages/<name>/`, so a version bump rebuilds one package; the image's install step then bind-mounts each stage's `RPMS`.
