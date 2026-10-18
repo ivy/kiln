@@ -7,7 +7,10 @@ when the guest's network or firewall does not. The password is read from
 
   bin/kiln-console 'systemctl --failed' 'journalctl -b -u ufw --no-pager'
   bin/kiln-console --sudo 'ufw status verbose'
+  bin/kiln-console --put local-file remote-path
 """
+import base64
+import hashlib
 import os
 import re
 import socket
@@ -38,9 +41,30 @@ def read_until(s, patterns, timeout):
     return buf.decode(errors="replace"), None
 
 
+def put(s, local, remote):
+    """Copy a file as base64, a line at a time, paced for the tty's input
+    buffer, and check the copy's sha256 against the original."""
+    data = open(local, "rb").read()
+    digest = hashlib.sha256(data).hexdigest()
+    s.sendall(f"base64 -d > {remote} <<'KILNEOF'\r".encode())
+    encoded = base64.encodebytes(data).decode().splitlines()
+    for i, line in enumerate(encoded):
+        s.sendall(line.encode() + b"\r")
+        if i % 16 == 15:
+            read_until(s, [r"> *$"], 2)
+    s.sendall(b"KILNEOF\r")
+    read_until(s, [r"kiln> *$"], 30)
+    s.sendall(f"sha256sum {remote} | cut -d' ' -f1; echo {MARK} $?\r".encode())
+    out, _ = read_until(s, [rf"{MARK} \d+"], 30)
+    ok = digest in out
+    print(f"put {local} -> {remote}: {'ok' if ok else 'CHECKSUM MISMATCH'} ({len(data)} bytes)")
+    return ok
+
+
 def main(argv):
     sudo = argv[:1] == ["--sudo"]
-    commands = argv[1:] if sudo else argv
+    putting = argv[:1] == ["--put"]
+    commands = argv[1:] if (sudo or putting) else argv
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(SOCK)
     # Any shell prompt: Omarchy's is starship's, ending in a glyph, not "$".
@@ -61,6 +85,11 @@ def main(argv):
     time.sleep(1)
     s.sendall(b"PS1='kiln> '; stty -echo cols 200\r")
     read_until(s, [r"kiln> *$"], 15)
+    if putting:
+        ok = put(s, commands[0], commands[1])
+        s.sendall(b"exit\r")
+        s.close()
+        sys.exit(0 if ok else 1)
     if sudo:
         # The password goes to a shell variable without echo or history, and
         # from there to sudo on stdin, never onto a command line.
