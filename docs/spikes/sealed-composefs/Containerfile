@@ -1,0 +1,103 @@
+# A minimal sealed fedora-bootc image: native composefs backend, systemd-boot
+# and a UKI signed with a Secure Boot db key, the UKI's command line carrying
+# the composefs digest of the root filesystem. The shape follows bootc's
+# docs/src/building/bootc-sealed-images.7.md at v1.17.1.
+#
+# Secrets (podman build --secret): db_key and db_cert sign systemd-boot and
+# the UKI; console_hash is a crypt(3) hash for the spike's console user.
+
+FROM quay.io/fedora/fedora-bootc:latest@sha256:af8c13aa0d365ceb9bc82f0245da840e21efc9c95e9e809c572cf4bdc1d48cb4 AS rootfs
+
+# systemd-boot in place of bootupd, GRUB and shim: the firmware trusts the db
+# key directly, so shim has no place in the chain.
+# dnf's caches, logs and state go to tmpfs so no layer carries them.
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp \
+    --mount=type=tmpfs,target=/var/cache --mount=type=tmpfs,target=/var/log \
+    --mount=type=tmpfs,target=/var/lib/dnf \
+    dnf -y install systemd-boot-unsigned \
+    && rpm -e bootupd shim-x64 \
+    && rm -rf /usr/lib/bootupd/updates
+
+# Mark the image composefs-native: setup-root-conf.toml present and no ostree
+# prepare-root.conf, so bootc install picks the composefs backend. A sealed
+# UKI's command line comes only from kargs.d, and without "rw" the initramfs
+# mounts the root partition read-only, and /etc and /var with it.
+RUN rm -f /usr/lib/ostree/prepare-root.conf \
+    && mkdir -p /usr/lib/composefs \
+    && touch /usr/lib/composefs/setup-root-conf.toml \
+    && mkdir -p /usr/lib/bootc/kargs.d \
+    && printf 'kargs = ["rw"]\n' > /usr/lib/bootc/kargs.d/10-rootfs-rw.toml \
+    && printf '[install]\nbootloader = "systemd"\n\n[install.filesystem.root]\ntype = "btrfs"\n' \
+         > /usr/lib/bootc/install/80-kiln.toml
+
+# Spike only: a wheel user for bin/kiln-console, and the console on serial.
+# sysusers.d and tmpfiles.d declare the user and its home, as bootc lint
+# requires; useradd writes the password hash into /etc/shadow.
+RUN --mount=type=secret,id=console_hash \
+    printf 'u ivy 1000 "kiln spike" /var/home/ivy /bin/bash\nm ivy wheel\n' \
+         > /usr/lib/sysusers.d/kiln-spike.conf \
+    && printf 'd /var/home/ivy 0700 ivy ivy -\n' > /usr/lib/tmpfiles.d/kiln-spike.conf \
+    && useradd -M -u 1000 -G wheel -d /var/home/ivy -s /bin/bash \
+         -p "$(cat /run/secrets/console_hash)" ivy \
+    && printf 'kargs = ["console=tty0", "console=ttyS0,115200n8"]\n' \
+         > /usr/lib/bootc/kargs.d/10-console.toml
+
+# The initramfs picks up setup-root-conf.toml through the 51bootc module.
+RUN kver="$(ls /usr/lib/modules)" \
+    && dracut --force "/usr/lib/modules/${kver}/initramfs.img" "${kver}"
+
+# The signing tools, from the same rootfs so `bootc container ukify` is the
+# image's own bootc.
+FROM rootfs AS tools
+RUN dnf -y install systemd-ukify sbsigntools && dnf clean all
+
+FROM tools AS sdboot-signed
+RUN --network=none \
+    --mount=type=secret,id=db_key --mount=type=secret,id=db_cert \
+    mkdir /out \
+    && sbsign --key /run/secrets/db_key --cert /run/secrets/db_cert \
+         --output /out/systemd-bootx64.efi /usr/lib/systemd/boot/efi/systemd-bootx64.efi
+
+# The kernel and initramfs, for the UKI.
+FROM rootfs AS kernel
+RUN --network=none mkdir /kernel \
+    && bootc container split-kernel-and-rootfs --rootfs / --output /kernel
+
+# The final rootfs: signed systemd-boot, and no kernel or initramfs, which
+# live in the UKI. The split moves them by rename, so its output must be on
+# the rootfs; it is deleted in the same step and never reaches a layer.
+FROM rootfs AS rootfs-split
+COPY --from=sdboot-signed /out/systemd-bootx64.efi /usr/lib/systemd/boot/efi/systemd-bootx64.efi
+RUN --network=none mkdir /var/tmp/kernel \
+    && bootc container split-kernel-and-rootfs --rootfs / --output /var/tmp/kernel \
+    && rm -rf /var/tmp/kernel \
+    && bootc container lint --fatal-warnings
+
+# Flattened into one layer. The digest below is computed from this stage's
+# merged view, but bootc install computes it from the layer tarballs, and a
+# layer omits a directory whose only change is its mtime (a step that creates
+# and deletes a file in it). One layer written from scratch records every
+# directory as it is, so the two agree. bootc's own CI builds this way.
+FROM scratch AS split
+COPY --from=rootfs-split / /
+LABEL containers.bootc="1" ostree.bootable="true"
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
+
+FROM tools AS uki
+RUN --network=none \
+    --mount=type=bind,from=split,target=/target \
+    --mount=type=bind,from=kernel,source=/kernel,target=/kernel \
+    --mount=type=secret,id=db_key --mount=type=secret,id=db_cert \
+    kver="$(ls /kernel)" && mkdir /out \
+    && bootc container ukify --rootfs /target --kernel-dir "/kernel/${kver}" \
+         --write-dumpfile-to "/out/${kver}.dump" -- \
+         --output "/out/${kver}.efi" \
+         --signtool sbsign \
+         --secureboot-private-key /run/secrets/db_key \
+         --secureboot-certificate /run/secrets/db_cert
+
+# /boot is outside the composefs digest; the UKI there is covered by its
+# Secure Boot signature instead.
+FROM split
+COPY --from=uki /out/*.efi /boot/EFI/Linux/
