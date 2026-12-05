@@ -175,7 +175,7 @@ start() {
     -chardev "socket,id=chrtpm,path=${DIR}/swtpm.sock"
     -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0
     -drive "if=none,id=disk0,format=qcow2,file=${DIR}/disk.qcow2"
-    -device virtio-blk-pci,drive=disk0,bootindex=1
+    -device virtio-blk-pci,drive=disk0,bootindex=1,serial=kiln-disk0
     -netdev "${net}" -device "${nic}"
     -device virtio-rng-pci
     -chardev "socket,id=ser0,path=${SERIAL},server=on,wait=off,logfile=${DIR}/serial.log"

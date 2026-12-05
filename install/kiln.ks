@@ -1,0 +1,212 @@
+# Network install of kiln onto a workstation. bin/kiln-kickstart renders it,
+# filling in the placeholders; the rendered file holds no secret.
+#
+# Fedora's installer only boots, brings up the network and reads this file.
+# The %pre script does the install, as docs/spikes/installer.md worked out,
+# because Anaconda can't install a sealed composefs image: it asks at the
+# console for the target disk, the disk passphrase and the owner's password,
+# lays the disk out as docs/reference/disk-layout.md says, pulls the image by
+# digest under kiln's signature policy, runs the image's own bootc, writes the
+# owner's account for first boot, and restarts into the installed system
+# before Anaconda's own storage and payload steps run.
+text
+network --bootproto=dhcp --activate
+rootpw --lock
+
+%pre --interpreter=/usr/bin/bash --erroronfail
+set -Eeuo pipefail
+
+readonly OWNER='__OWNER__'
+readonly IMAGE='__IMAGE__'
+readonly TRACK='__TRACK__'
+readonly BOOTSTRAP_KEY='__BOOTSTRAP_KEY__'
+readonly BOOTSTRAP_EXPIRY='__BOOTSTRAP_EXPIRY__'
+readonly FINISH='__FINISH__'
+readonly REPO="${IMAGE%@*}"
+
+# Anaconda's text interface has the first console. The questions get one of
+# their own, which shows what is typed only where the operator sees it.
+readonly TTY='__TTY__'
+exec <"/dev/${TTY}" >"/dev/${TTY}" 2>&1
+[[ ${TTY} =~ ^tty([0-9]+)$ ]] && chvt "${BASH_REMATCH[1]}"
+
+fail() { echo; echo "kiln: $*"; echo "Press Enter to stop."; read -r _; exit 1; }
+# The installer has no clear(1).
+clear() { printf '\033[H\033[2J'; }
+trap 'fail "the install stopped at line ${LINENO}"' ERR
+
+# The image's rule for its own repository (files/system/etc/containers), in
+# force before the pull, with everything else refused: the image is accepted
+# only with a sigstore signature from kiln's key.
+mkdir -p /etc/kiln /etc/containers/registries.d
+cat >/etc/kiln/image.pub <<'KEY'
+__IMAGE_PUBKEY__
+KEY
+cat >/etc/containers/policy.json <<EOF
+{
+  "default": [{"type": "reject"}],
+  "transports": {
+    "docker": {
+      "${REPO}": [{"type": "sigstoreSigned", "keyPaths": ["/etc/kiln/image.pub"], "signedIdentity": {"type": "matchRepository"}}]
+    },
+    "containers-storage": {"": [{"type": "insecureAcceptAnything"}]}
+  }
+}
+EOF
+printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "${REPO}" >/etc/containers/registries.d/kiln.yaml
+__REGISTRY_CONF__
+
+clear
+echo "kiln: install ${IMAGE}"
+echo "      for ${OWNER}, tracking ${TRACK}"
+echo
+
+# The target disk. Typing its serial number is the confirmation: everything
+# on it is erased.
+disks=()
+while read -r name type removable readonly; do
+  [[ ${type} == disk && ${removable} == 0 && ${readonly} == 0 && ${name} != zram* ]] && disks+=("${name}")
+done < <(lsblk --nodeps --noheadings --output NAME,TYPE,RM,RO)
+((${#disks[@]})) || fail "no disk to install to"
+lsblk --nodeps --output NAME,SIZE,MODEL,SERIAL "${disks[@]/#//dev/}"
+echo
+disk=""
+while [[ -z ${disk} ]]; do
+  read -r -p "Serial number of the disk to erase and install to: " serial
+  [[ -n ${serial} ]] || continue
+  for name in "${disks[@]}"; do
+    [[ "$(lsblk --nodeps --noheadings --output SERIAL "/dev/${name}" | xargs)" == "${serial}" ]] && disk="/dev/${name}"
+  done
+  [[ -n ${disk} ]] || echo "No disk above has serial number ${serial}."
+done
+echo "Installing to ${disk}."
+echo
+
+# Asks twice, without echoing, until both agree and aren't empty.
+ask_secret() {
+  local prompt="$1" first second
+  while :; do
+    read -r -s -p "${prompt}: " first; echo >&2
+    read -r -s -p "${prompt}, again: " second; echo >&2
+    [[ -n ${first} && ${first} == "${second}" ]] && break
+    echo "They differ, or are empty. Again." >&2
+  done
+  printf %s "${first}"
+}
+passphrase="$(ask_secret "Disk passphrase")"
+echo
+password="$(ask_secret "Password for ${OWNER}")"
+hash="$(printf %s "${password}" | openssl passwd -6 -stdin)"
+unset password
+echo
+
+part() { [[ ${disk} == *[0-9] ]] && echo "${disk}p$1" || echo "${disk}$1"; }
+
+echo "Partitioning and encrypting ${disk}..."
+sfdisk --quiet --wipe always --label gpt "${disk}" <<'PT'
+size=4GiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=EFI-SYSTEM
+type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name=root
+PT
+udevadm settle
+mkfs.vfat -F 32 -n EFI-SYSTEM "$(part 1)" >/dev/null
+printf %s "${passphrase}" | cryptsetup luksFormat --type luks2 --batch-mode \
+  --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id --sector-size 4096 \
+  --label root --key-file - "$(part 2)"
+printf %s "${passphrase}" | cryptsetup open --allow-discards --persistent --key-file - "$(part 2)" root
+
+# The recovery key is shown here once and kept nowhere else.
+clear
+echo "kiln: the disk's recovery key. It unlocks the disk if the passphrase is lost."
+echo
+PASSWORD="${passphrase}" systemd-cryptenroll --recovery-key "$(part 2)"
+unset passphrase
+echo
+echo "Store it in the password manager now. It isn't shown again."
+read -r -p "Press Enter once it is stored. " _
+clear
+
+echo "Installing ${IMAGE}..."
+mkfs.btrfs -q -L root /dev/mapper/root
+target=/mnt/kiln-target
+storage="${target}/kiln-install"
+mkdir -p "${target}"
+mount -o compress=zstd:1 /dev/mapper/root "${target}"
+btrfs -q subvolume create "${storage}"
+mount -o subvol=kiln-install /dev/mapper/root "${storage}"
+mkdir -p "${target}/boot"
+mount "$(part 1)" "${target}/boot"
+
+# The installer's root is in RAM, so the image is kept on the target disk, in
+# a subvolume that bootc accepts because it is a mount point, and that is
+# deleted afterwards. bootc inspects the image with the installer's own
+# podman and stages blobs in /var/tmp.
+mkdir -p /var/lib/containers "${storage}/containers" "${storage}/tmp"
+mount --bind "${storage}/containers" /var/lib/containers
+mount --bind "${storage}/tmp" /var/tmp
+podman pull --quiet "${IMAGE}" >/dev/null
+# podman's container networking fails in the installer and the install needs
+# none. bootc's own finalizing would remount the target read-only under the
+# container's storage, so this script trims and unmounts it instead.
+podman run --rm --privileged --pid=host --network=none \
+  -v /var/lib/containers:/var/lib/containers -v /var/tmp:/var/tmp -v /dev:/dev -v "${target}:/target" \
+  --security-opt label=type:unconfined_t "${IMAGE}" \
+  bootc install to-filesystem --root-mount-spec="" --target-imgref "${TRACK}" --skip-finalize /target
+
+# The owner's account, made at first boot by systemd-sysusers from the hash in
+# the credential store, which systemd-tmpfiles then removes; the sysusers unit
+# imports root's password credentials only, so a drop-in names the owner's. The home is a
+# copy of /etc/skel, where Omarchy's user configuration is. SDDM's greeter
+# asks only for a password, for its last user. The build host's bootstrap key
+# lets it in over SSH until the key expires, and the firewall lets SSH in
+# from the LAN until the bootstrap closes it.
+etc="$(echo "${target}"/state/deploy/*/etc)"
+[[ -d ${etc} ]] || fail "no deployment under ${target}/state/deploy"
+# The installer has no install(1).
+mkdir -p "${etc}/sysusers.d" "${etc}/tmpfiles.d" "${etc}/systemd/system/multi-user.target.wants" \
+  "${etc}/systemd/system/systemd-sysusers.service.d"
+mkdir -p -m 0700 "${etc}/credstore"
+printf 'u %s - - /var/home/%s /bin/bash\nm %s wheel\n' "${OWNER}" "${OWNER}" "${OWNER}" >"${etc}/sysusers.d/kiln-owner.conf"
+(umask 077 && printf %s "${hash}" >"${etc}/credstore/passwd.hashed-password.${OWNER}")
+printf '[Service]\nImportCredential=passwd.hashed-password.%s\n' "${OWNER}" \
+  >"${etc}/systemd/system/systemd-sysusers.service.d/kiln-owner.conf"
+unset hash
+cat >"${etc}/tmpfiles.d/kiln-owner.conf" <<EOF
+C /var/home/${OWNER} - - - - /etc/skel
+Z /var/home/${OWNER} - ${OWNER} ${OWNER} -
+z /var/home/${OWNER} 0700 ${OWNER} ${OWNER} -
+d /var/home/${OWNER}/.ssh 0700 ${OWNER} ${OWNER} -
+f /var/home/${OWNER}/.ssh/authorized_keys 0600 ${OWNER} ${OWNER} - expiry-time="${BOOTSTRAP_EXPIRY}" ${BOOTSTRAP_KEY}
+f /var/lib/sddm/state.conf 0600 sddm sddm - [Last]\\nUser=${OWNER}\\n
+r /etc/credstore/passwd.hashed-password.${OWNER}
+EOF
+cat >"${etc}/systemd/system/kiln-bootstrap-ssh.service" <<'EOF'
+[Unit]
+Description=Let SSH in from the LAN until kiln's bootstrap closes it
+After=kiln-omarchy-firewall.service
+Before=ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ufw allow 22/tcp comment kiln-bootstrap
+
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -s ../kiln-bootstrap-ssh.service "${etc}/systemd/system/multi-user.target.wants/kiln-bootstrap-ssh.service"
+
+# podman is still letting go of its storage for a moment after the container
+# exits.
+for dir in /var/lib/containers /var/tmp; do
+  for _ in 1 2 3 4 5 6 7 8 9 10; do umount "${dir}" && break; sleep 1; done
+done
+umount "${storage}"
+btrfs -q subvolume delete "${storage}"
+fstrim "${target}/boot"
+fstrim "${target}"
+umount -R "${target}"
+cryptsetup close root
+sync
+echo "kiln: installed; ${FINISH} follows."
+sleep 3
+"${FINISH}" -f
+%end

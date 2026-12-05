@@ -29,6 +29,8 @@ With `--http-boot`, the firmware tries PXE over IPv4 and IPv6 first and reaches 
 
 `--tap` puts the guest on a network you build, such as a tap in a user and network namespace with your own DHCP server; there's no SSH port forward on it. [The HTTP boot spike](../spikes/http-boot.md) tests dnsmasq that way.
 
+The main disk's serial number is `kiln-disk0`, for an installer that asks which disk to erase by serial ([install/kiln.ks](../../install/kiln.ks)).
+
 `--extra-disk` lets one guest install onto a disk that another guest then boots: `create --disk-image target.qcow2` in a second VM layers a copy-on-write disk over it. [The sealed composefs spike](../spikes/sealed-composefs.md) installs this way. From the guest, the host's loopback is `10.0.2.2`, so serve files on `127.0.0.1` and point the guest at `http://10.0.2.2:PORT/...`.
 
 ## Drive it
