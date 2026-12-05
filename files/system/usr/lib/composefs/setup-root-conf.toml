@@ -1,0 +1,4 @@
+# Present, with ostree's prepare-root.conf absent, this marks the image as
+# composefs-native: bootc install picks the composefs backend, and the
+# initramfs's bootc module mounts the root through composefs. bootc's defaults
+# apply.

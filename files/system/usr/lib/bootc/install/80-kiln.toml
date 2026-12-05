@@ -1,0 +1,7 @@
+# systemd-boot rather than bootupd and GRUB, and a Btrfs root
+# (docs/reference/disk-layout.md).
+[install]
+bootloader = "systemd"
+
+[install.filesystem.root]
+type = "btrfs"

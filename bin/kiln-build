@@ -2,23 +2,57 @@
 # Build kiln's image from the Containerfile with podman, one stage at a time
 # and capped, because the build host is shared.
 #
-#   bin/kiln-build [platform] [tag]
+#   bin/kiln-build --sign test|release|none [platform] [tag]
 #
-# KILN_BUILD_MEMORY and KILN_BUILD_CPUS override the caps. Build arm64 on an
-# arm64 host: under qemu it takes hours.
+# --sign picks the Secure Boot db key that signs systemd-boot and the UKI:
+#   test     ~/.cache/kiln/test-keys (bin/kiln-keys test), for VMs
+#   release  /var/lib/kiln/keys (bin/kiln-keys release), readable only by
+#            root, so run as root: sudo bin/kiln-build --sign release
+#   none     no UKI and no seal: the rootfs stage, for platforms kiln doesn't
+#            seal yet
+#
+# KILN_SB_KEY_SOURCE says how the key is read: "file" (the default), or
+# "provider:NAME" for an OpenSSL provider such as pkcs11, with db.key holding
+# the key's URI instead of the key. KILN_BUILD_MEMORY and KILN_BUILD_CPUS
+# override the caps. Build arm64 on an arm64 host: under qemu it takes hours.
 set -euo pipefail
 
-readonly PLATFORM="${1:-linux/amd64}"
-readonly TAG="${2:-localhost/kiln:latest}"
-readonly MEMORY="${KILN_BUILD_MEMORY:-12g}"
-readonly CPUS="${KILN_BUILD_CPUS:-8}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
+readonly MEMORY="${KILN_BUILD_MEMORY:-12g}"
+readonly CPUS="${KILN_BUILD_CPUS:-8}"
+readonly KEY_SOURCE="${KILN_SB_KEY_SOURCE:-file}"
+
+die() { echo "kiln-build: $*" >&2; exit 1; }
 
 main() {
-  nice podman build --platform "${PLATFORM}" --jobs 1 --memory "${MEMORY}" \
-    --cpu-period 100000 --cpu-quota "$((CPUS * 100000))" \
-    --file "${ROOT}/Containerfile" --tag "${TAG}" "${ROOT}"
+  [[ "${1:-}" == --sign && -n "${2:-}" ]] || die "usage: kiln-build --sign test|release|none [platform] [tag]"
+  local sign="$2"
+  shift 2
+  local platform="${1:-linux/amd64}" tag="${2:-localhost/kiln:latest}"
+
+  local keys="" target=sealed
+  case "${sign}" in
+    test) keys="${HOME}/.cache/kiln/test-keys" ;;
+    release) keys=/var/lib/kiln/keys ;;
+    none) target=rootfs ;;
+    *) die "--sign takes test, release or none, not ${sign}" ;;
+  esac
+
+  local args=(
+    --platform "${platform}" --jobs 1 --memory "${MEMORY}"
+    --cpu-period 100000 --cpu-quota "$((CPUS * 100000))"
+    --file "${ROOT}/Containerfile" --target "${target}" --tag "${tag}"
+  )
+  if [[ -n "${keys}" ]]; then
+    [[ -r "${keys}/db.key" && -r "${keys}/db.pem" ]] ||
+      die "can't read db.key and db.pem in ${keys}$([[ ${sign} == release ]] && echo '; run as root')"
+    args+=(
+      --build-arg "SB_KEY_SOURCE=${KEY_SOURCE}"
+      --secret "id=db_key,src=${keys}/db.key" --secret "id=db_cert,src=${keys}/db.pem"
+    )
+  fi
+  nice podman build "${args[@]}" "${ROOT}"
 }
 
 main "$@"

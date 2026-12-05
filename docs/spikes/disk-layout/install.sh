@@ -5,7 +5,10 @@
 # boot (kiln-swapfile.service). The disk's LUKS passphrase is
 # ~/.cache/kiln/spike/luks-test-passphrase, typed at the VM's console.
 #
-#   docs/spikes/disk-layout/install.sh IMAGE
+#   docs/spikes/disk-layout/install.sh IMAGE [START-OPTION...]
+#
+# START-OPTIONs go to bin/kiln-vm-x86 start for the installed system, such as
+# --credential to give a test image an account.
 #
 # IMAGE is a reference the guest can pull, such as
 # 10.0.2.2:5050/kiln-sealed-spike:20 from the lifecycle spike's registry
@@ -21,7 +24,8 @@ readonly WORK="${CACHE}/spike"
 readonly CLOUD="${CACHE}/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
 readonly TARGET="${WORK}/target-layout.qcow2"
 readonly PASSPHRASE="${WORK}/luks-test-passphrase"
-readonly IMAGE="${1:?usage: install.sh IMAGE}"
+readonly IMAGE="${1:?usage: install.sh IMAGE [START-OPTION...]}"
+shift
 
 log() { echo "install.sh: $*" >&2; }
 
@@ -103,5 +107,5 @@ SCRIPT
 export KILN_VM=kiln-sealed
 "${ROOT}/bin/kiln-vm-x86" destroy >/dev/null
 "${ROOT}/bin/kiln-vm-x86" create --disk-image "${TARGET}" --disk-size 64G >/dev/null
-"${ROOT}/bin/kiln-vm-x86" start >/dev/null
+"${ROOT}/bin/kiln-vm-x86" start "$@" >/dev/null
 log "booting; type the passphrase at the console (KILN_VM=kiln-sealed)"

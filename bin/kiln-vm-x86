@@ -7,9 +7,14 @@
 #
 #   bin/kiln-vm-x86 create [--keys DIR | --setup-mode] [--disk-size SIZE] [--disk-image IMG]
 #   bin/kiln-vm-x86 start [--cdrom ISO] [--seed DIR] [--http-boot URL | --boot-uri URL]
-#                         [--extra-disk QCOW2]
+#                         [--extra-disk QCOW2] [--credential NAME=FILE]...
 #   bin/kiln-vm-x86 status | stop | destroy
 #   bin/kiln-vm-x86 screenshot FILE.png
+#   bin/kiln-vm-x86 type FILE
+#
+# type presses the keys for FILE's first line, then Enter, at the guest's
+# display, as at a greeter's password field; the text never reaches a command
+# line or the output.
 #
 # --http-boot hands the URL out over DHCP, as a LAN's DHCP server would; the
 # firmware tries PXE first and reaches HTTP boot after about two minutes.
@@ -22,6 +27,10 @@
 #
 # --extra-disk attaches a second virtio disk, /dev/disk/by-id/virtio-kiln-extra
 # in the guest, for installing onto a disk another guest will boot.
+#
+# --credential hands the guest a systemd credential through SMBIOS, which
+# systemd reads in a VM: an account for testing (sysusers.extra and
+# passwd.hashed-password.USER), or a unit drop-in.
 #
 # KILN_VM names the guest (default kiln-x86). Only one kiln VM runs at a time:
 # the build host is shared, so start refuses while another is running.
@@ -108,7 +117,7 @@ seed_iso() {
 }
 
 start() {
-  local cdrom="" seed="" url="" uri="" extra=""
+  local cdrom="" seed="" url="" uri="" extra="" creds=()
   while (($#)); do
     case "$1" in
       --cdrom) cdrom="$(realpath "$2")"; shift 2 ;;
@@ -116,6 +125,10 @@ start() {
       --http-boot) url="$2"; shift 2 ;;
       --boot-uri) uri="$2"; shift 2 ;;
       --extra-disk) extra="$(realpath "$2")"; shift 2 ;;
+      --credential)
+        [[ "$2" == *=* && -r "${2#*=}" ]] || die "start: --credential takes NAME=FILE, not $2"
+        creds+=(-smbios "type=11,value=io.systemd.credential.binary:${2%%=*}=$(base64 -w0 <"${2#*=}")")
+        shift 2 ;;
       *) die "start: unknown option $1" ;;
     esac
   done
@@ -174,6 +187,7 @@ start() {
     args+=(-drive "if=none,id=seed,media=cdrom,readonly=on,file=${DIR}/seed.iso"
       -device ide-cd,drive=seed)
   fi
+  args+=("${creds[@]}")
   : >"${DIR}/serial.log"
   nice -n 10 qemu-system-x86_64 "${args[@]}"
   echo "kiln-vm-x86: started ${NAME}; serial ${SERIAL}, log ${DIR}/serial.log, ssh 127.0.0.1:${SSH_PORT}"
@@ -206,6 +220,50 @@ stop() {
   rm -f "${DIR}/qemu.pid" "${DIR}/swtpm.pid" "${SERIAL}"
 }
 
+type_line() {
+  # US layout; a character with no key here stops before anything is typed.
+  python3 - "${DIR}/qmp.sock" "$1" <<'PY'
+import json, socket, sys, time
+text = open(sys.argv[2]).read().splitlines()[0]
+plain = {"-": "minus", "=": "equal", "[": "bracket_left", "]": "bracket_right", ";": "semicolon",
+         "'": "apostrophe", ",": "comma", ".": "dot", "/": "slash", "`": "grave_accent",
+         "\\": "backslash", " ": "spc"}
+shifted = dict(zip("!@#$%^&*()", "1234567890"))
+shifted.update({"_": "minus", "+": "equal", "{": "bracket_left", "}": "bracket_right", ":": "semicolon",
+                '"': "apostrophe", "<": "comma", ">": "dot", "?": "slash", "~": "grave_accent", "|": "backslash"})
+presses = []
+for ch in text:
+    if ch.isascii() and ch.isalpha():
+        presses.append((["shift"] if ch.isupper() else []) + [ch.lower()])
+    elif ch.isascii() and ch.isdigit():
+        presses.append([ch])
+    elif ch in plain:
+        presses.append([plain[ch]])
+    elif ch in shifted:
+        presses.append(["shift", shifted[ch]])
+    else:
+        sys.exit("kiln-vm-x86: type: a character in the file has no key on a US layout")
+presses.append(["ret"])
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+f = s.makefile("rw")
+f.readline()
+def send(cmd):
+    f.write(json.dumps(cmd) + "\n")
+    f.flush()
+    while True:
+        r = json.loads(f.readline())
+        if "return" in r:
+            return
+        if "error" in r:
+            sys.exit("kiln-vm-x86: " + r["error"]["desc"])
+send({"execute": "qmp_capabilities"})
+for keys in presses:
+    send({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": k} for k in keys]}})
+    time.sleep(0.05)
+PY
+}
+
 case "${1:-}" in
   create) shift; create "$@" ;;
   start) shift; start "$@" ;;
@@ -217,5 +275,6 @@ case "${1:-}" in
   screenshot)
     qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"png\"}}" >/dev/null
     ;;
-  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot" ;;
+  type) type_line "${2:?usage: kiln-vm-x86 type FILE}" ;;
+  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot|type" ;;
 esac

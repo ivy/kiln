@@ -1,0 +1,3 @@
+# A sealed UKI's command line comes only from kargs.d. Without "rw" the
+# initramfs mounts the root partition read-only, and /etc and /var with it.
+kargs = ["rw"]
