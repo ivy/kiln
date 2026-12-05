@@ -1,0 +1,237 @@
+# Packages the image installs from Fedora, the COPRs and Tailscale's
+# repository, one per line; Containerfile installs them in one transaction.
+#
+# The first sections are Omarchy v4.0.4's install/omarchy-base.packages, as
+# mapped to Fedora in docs/omarchy-packages.md, plus the hardware-independent
+# entries of install/omarchy-other.packages. Packages kiln builds itself come
+# from the package stages, not from here.
+
+# Hyprland stack (COPR lionheartp/Hyprland)
+hyprland
+hyprland-guiutils
+hyprpicker
+hyprsunset
+uwsm
+xdg-desktop-portal-hyprland
+quickshell
+gpu-screen-recorder
+
+# Session, login, desktop plumbing
+sddm
+foot
+xdg-desktop-portal-gtk
+xdg-terminal-exec
+# Arch always has it; Omarchy's user setup runs xdg-user-dirs-update.
+xdg-user-dirs
+# Also in Arch's base, and split out on Fedora: script (omarchy-update,
+# Omarchy's tty helpers) and xkbcli (the bar's keyboard-layout widget).
+util-linux-script
+libxkbcommon-utils
+gnome-keyring
+libsecret
+plymouth
+power-profiles-daemon
+fcitx5
+fcitx5-gtk
+fcitx5-qt
+qt6-qtwayland
+qt6-qtimageformats
+gtk4-layer-shell
+glycin-loaders
+adw-gtk3-theme
+yaru-icon-theme
+fontconfig
+google-noto-sans-fonts
+google-noto-serif-fonts
+google-noto-sans-cjk-fonts
+google-noto-serif-cjk-fonts
+google-noto-color-emoji-fonts
+fontawesome-fonts-web
+
+# Audio
+pipewire
+pipewire-alsa
+pipewire-jack-audio-connection-kit
+pipewire-pulseaudio
+pipewire-gstreamer
+pulseaudio-libs
+# Arch's libpulse also ships pactl, which Omarchy's audio scripts call; Fedora
+# splits it out.
+pulseaudio-utils
+wireplumber
+alsa-utils
+pamixer
+
+# Network, printing, devices
+NetworkManager
+avahi
+nss-mdns
+cups
+cups-filters
+cups-pk-helper
+system-config-printer
+bluez
+bluez-deprecated
+bluez-tools
+bolt
+brightnessctl
+ddcutil
+wireless-regdb
+ufw
+iptables-nft
+udiskie
+gvfs-mtp
+gvfs-nfs
+gvfs-smb
+dosfstools
+exfatprogs
+btrfs-progs
+zram-generator
+
+# Containers
+moby-engine
+docker-buildx
+docker-compose
+qemu-user-static
+qemu-user-binfmt
+
+# Apps
+chromium
+nautilus
+nautilus-python
+sushi
+evince
+imv
+mpv
+mpv-mpris
+gnome-disk-utility
+libreoffice
+kdenlive
+obs-studio
+xournalpp
+
+# Command line
+bash-completion
+bat
+btop
+dua-cli
+eza
+fastfetch
+fd-find
+fzf
+git
+gum
+hostname
+telnet
+inotify-tools
+inxi
+jq
+lazydocker
+lazygit
+less
+man-db
+mise
+neovim
+plocate
+qrencode
+ripgrep
+socat
+starship
+tldr
+tmux
+tree-sitter-cli
+unzip
+whois
+wl-clipboard
+wtype
+grim
+slurp
+yt-dlp
+zbar
+zoxide
+ImageMagick
+ffmpegthumbnailer
+tesseract
+tesseract-langpack-eng
+
+# Toolchains and libraries Omarchy's dev setup expects
+clang
+llvm
+ruby
+compat-lua
+luarocks
+dotnet-runtime-10.0
+fakeroot
+libyaml
+vips
+mariadb-connector-c
+libpq
+python3-gobject
+python3-poetry-core
+perl
+
+# kiln
+tailscale
+
+# Desktop plumbing that quay.io/fedora-ostree-desktops/base-atomic carried and
+# fedora-bootc lacks. Omarchy's lists assume Arch's base and a desktop's
+# hardware support; these supply them on a server-shaped base.
+#
+# Drivers Fedora keeps out of kernel-modules (more USB, input and network
+# devices)
+kernel-modules-extra
+# Graphics, video decode, X clients under Hyprland
+mesa-dri-drivers
+mesa-vulkan-drivers
+libva-intel-media-driver
+xorg-x11-server-Xwayland
+# Wireless, audio and camera firmware not in linux-firmware itself
+iwlwifi-mld-firmware
+iwlwifi-mvm-firmware
+iwlbluetooth-firmware
+alsa-sof-firmware
+intel-vsc-firmware
+# Intel power and thermal daemons
+thermald
+intel-lpmd
+# NetworkManager's Wi-Fi, Bluetooth tethering, Fedora's captive-portal check
+NetworkManager-wifi
+NetworkManager-bluetooth
+NetworkManager-config-connectivity-fedora
+wireguard-tools
+# Media playback in the file manager, previews and browser
+gstreamer1-plugins-good
+gstreamer1-plugins-bad-free
+gstreamer1-plugins-ugly-free
+gstreamer1-plugin-libav
+gstreamer1-plugin-dav1d
+pipewire-utils
+# Fonts Fedora's fontconfig falls back to
+default-fonts-core-mono
+default-fonts-core-serif
+default-fonts-core-emoji
+default-fonts-core-math
+langpacks-en
+hunspell-en
+plymouth-system-theme
+# Flathub apps (kiln-flatpaks.service)
+flatpak
+# Smart cards and hardware keys (GnuPG's scdaemon, PKCS#11)
+gnupg2-scdaemon
+opensc
+# Memory pressure: oomd's slice policy and zram's default device
+systemd-oomd-defaults
+zram-generator-defaults
+# dnf copr and the other dnf5 subcommands, for transient installs
+dnf5-plugins
+# Small tools a desktop base has and Arch's base or Omarchy's setup assumes
+bc
+cifs-utils
+compsize
+man-pages
+rootfiles
+rsync
+time
+tree
+wget2-wget
+zip

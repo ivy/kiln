@@ -35,7 +35,7 @@ browser_policy() {
 # install/config/increase-lockout-limit.sh and the nsswitch.conf override,
 # the Fedora way.
 pam() {
-  authselect select local with-faillock with-silent-lastlog with-mdns4 --force
+  authselect select local with-faillock with-silent-lastlog with-mdns4 --force --nobackup
 }
 
 # install/config/lockscreen-pam.sh. omarchy-apply-lock writes PAM services

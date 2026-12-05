@@ -1,0 +1,6 @@
+# Omarchy's packages Fedora has no current build of, installed from Flathub
+# system-wide by kiln-flatpaks.service (docs/omarchy-packages.md: substitute).
+org.localsend.localsend_app
+com.moonlight_stream.Moonlight
+md.obsidian.Obsidian
+com.github.PintaProject.Pinta

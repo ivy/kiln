@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Install every app /usr/share/kiln/flatpaks lists from Flathub, system-wide.
+# Runs at every boot, so an app added to the list in a new image arrives after
+# the upgrade; apps already installed are brought up to date.
+set -euo pipefail
+
+readonly LIST=/usr/share/kiln/flatpaks
+
+mapfile -t apps < <(grep -v -e '^#' -e '^$' "${LIST}")
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system --noninteractive --or-update flathub "${apps[@]}"

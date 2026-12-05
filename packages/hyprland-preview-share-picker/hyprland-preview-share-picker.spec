@@ -49,7 +49,12 @@ BUILDRS
 %install
 %cargo_install
 install -dm0755 %{buildroot}%{_datadir}/%{name}
-%{buildroot}%{_bindir}/%{name} schema > %{buildroot}%{_datadir}/%{name}/schema.json
+# The schema comes from a copy: after the multi-threaded binary exits, the
+# file it ran from stays write-denied for a moment, and find-debuginfo, which
+# rewrites the installed binary next, would fail with "Text file busy".
+cp -p %{buildroot}%{_bindir}/%{name} %{_builddir}/%{name}-schema
+%{_builddir}/%{name}-schema schema > %{buildroot}%{_datadir}/%{name}/schema.json
+rm -f %{_builddir}/%{name}-schema
 
 %check
 %{buildroot}%{_bindir}/%{name} --version

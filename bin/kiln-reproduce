@@ -51,9 +51,9 @@ build_on_host() {
   keys="$(ssh-add -L | grep -v 'Commit Signing Key')"
   [[ -n "${keys}" ]] || die "no login key in the SSH agent"
   [[ -s "${CACHE}/console-password" ]] || die "no console password at ${CACHE}/console-password"
-  rsync -a --delete --exclude .git --exclude Containerfile --exclude '.bluebuild-scripts_*' --exclude out --exclude build.log \
+  rsync -a --delete --exclude .git --exclude out --exclude build.log \
     "${ROOT}/" "${BUILD_HOST}:build/kiln/"
-  ssh "${BUILD_HOST}" 'cd ~/build/kiln && bin/kiln-build > build.log 2>&1 || { tail -20 build.log; exit 1; }'
+  ssh "${BUILD_HOST}" 'cd ~/build/kiln && bin/kiln-build linux/arm64 > build.log 2>&1 || { tail -20 build.log; exit 1; }'
   # shellcheck disable=SC2029 # the hash and keys are expanded here on purpose
   ssh "${BUILD_HOST}" "cd ~/build/kiln && mkdir -p out && openssl passwd -6 -stdin > out/password-hash" \
     <"${CACHE}/console-password"

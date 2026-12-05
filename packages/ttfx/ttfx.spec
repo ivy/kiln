@@ -34,9 +34,14 @@ its greeters and prompts.
 
 %install
 %cargo_install
+# The completions come from a copy: find-debuginfo rewrites the installed
+# binary next, and a file that has just run can stay write-denied for a moment
+# ("Text file busy"; docs/upstream-issues.md).
+cp -p %{buildroot}%{_bindir}/ttfx ttfx-completions
 for shell in bash zsh; do
-    %{buildroot}%{_bindir}/ttfx --print-completion "${shell}" > "ttfx.${shell}"
+    ./ttfx-completions --print-completion "${shell}" > "ttfx.${shell}"
 done
+rm -f ttfx-completions
 install -Dpm0644 ttfx.bash %{buildroot}%{bash_completions_dir}/ttfx
 install -Dpm0644 ttfx.zsh %{buildroot}%{zsh_completions_dir}/_ttfx
 

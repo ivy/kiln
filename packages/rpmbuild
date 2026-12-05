@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build one package's RPMs from its spec, inside a Fedora container: the one
-# packages/build starts, or a BlueBuild stage. The upstream tarball is fetched
+# packages/build starts, or a Containerfile stage. The upstream tarball is fetched
 # from the spec's Source URL and checked against packages/<name>/sources; a
 # Rust package then gets its crates vendored from the lockfile so rpmbuild
 # runs offline. Binary RPMs land in <out>/RPMS with dnf metadata beside them,
@@ -24,7 +24,7 @@ install_toolchain() {
   dnf --assumeyes --quiet builddep "${SPEC}"
 }
 
-# In a BlueBuild stage this script is one RUN, so what it removes before it
+# In a Containerfile stage this script is one RUN, so what it removes before it
 # exits never reaches the stage's layer: the layer keeps the RPMs, not the
 # toolchain and build tree that made them. The stage only carries RPMs, so
 # its package database need not stay consistent: rpm removes what was added

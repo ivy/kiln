@@ -1,4 +1,2 @@
-/Containerfile
 /out/
-/.bluebuild-scripts_*
 bin/__pycache__/

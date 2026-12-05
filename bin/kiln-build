@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Generate the Containerfile from the recipe and build the image with podman.
-# The checkout is bound into the BlueBuild CLI container with the shared
-# label (:z), because the build that follows binds it into other containers.
+# Build kiln's image from the Containerfile with podman, one stage at a time
+# and capped, because the build host is shared.
 #
 #   bin/kiln-build [platform] [tag]
+#
+# KILN_BUILD_MEMORY and KILN_BUILD_CPUS override the caps. Build arm64 on an
+# arm64 host: under qemu it takes hours.
 set -euo pipefail
 
-readonly PLATFORM="${1:-linux/arm64}"
+readonly PLATFORM="${1:-linux/amd64}"
 readonly TAG="${2:-localhost/kiln:latest}"
-readonly BLUEBUILD_CLI="ghcr.io/blue-build/cli:v0.9.37"
+readonly MEMORY="${KILN_BUILD_MEMORY:-12g}"
+readonly CPUS="${KILN_BUILD_CPUS:-8}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 
 main() {
-  cd "${ROOT}"
-  rm -rf .bluebuild-scripts_*
-  podman run --rm --volume "${ROOT}:/bluebuild:z" --workdir /bluebuild "${BLUEBUILD_CLI}" \
-    bluebuild generate --output Containerfile recipes/recipe.yml
-  podman build --platform "${PLATFORM}" --file Containerfile --tag "${TAG}" .
+  nice podman build --platform "${PLATFORM}" --jobs 1 --memory "${MEMORY}" \
+    --cpu-period 100000 --cpu-quota "$((CPUS * 100000))" \
+    --file "${ROOT}/Containerfile" --tag "${TAG}" "${ROOT}"
 }
 
 main "$@"

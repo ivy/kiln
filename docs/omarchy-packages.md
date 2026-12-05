@@ -189,7 +189,7 @@ These are installed by `install/hardware/*.sh` on matching hardware, or by the I
 | `egl-wayland` | arch extra | `egl-wayland` 1.1.23 (Fedora; x86_64, aarch64) | install |  |
 | `gst-plugin-pipewire` | arch extra | `pipewire-gstreamer` 1.6.9 (Fedora; x86_64, aarch64) | install |  |
 | `gtk4-layer-shell` | arch extra | `gtk4-layer-shell` 1.3.0 (Fedora; x86_64, aarch64) | install |  |
-| `libpulse` | arch extra | `pulseaudio-libs` 17.0 (Fedora; x86_64, aarch64) | install |  |
+| `libpulse` | arch extra | `pulseaudio-libs` 17.0 and `pulseaudio-utils` (Fedora; x86_64, aarch64) | install | Arch's package also ships `pactl`, which Omarchy's audio scripts call; Fedora splits it into `pulseaudio-utils`. |
 | `intel-ipu7-camera` | omarchy repo (x86_64 only) | none | build | Omarchy-repo package for Lunar Lake/Panther Lake MIPI cameras; Fedora has libcamera but not the IPU7 HAL bundle. kiln#31. x86_64 only. |
 | `intel-lpmd` | arch extra (also omarchy repo) | `intel-lpmd` 0.1.0^git20260608.40d18a6 (Fedora; x86_64) | install | x86_64 only. |
 | `intel-media-driver` | arch extra | `libva-intel-media-driver` 26.3.5 (Fedora; x86_64) | install | Fedora's free build (RPM Fusion's `intel-media-driver` adds the non-free kernels). x86_64 only. |

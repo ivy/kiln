@@ -1,0 +1,16 @@
+[Unit]
+Description=Install kiln's Flathub apps
+Documentation=file:///usr/share/kiln/flatpaks
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/install-flatpaks
+# network-online.target does not wait for a connection, because Omarchy masks
+# NetworkManager-wait-online.service: retry until Flathub answers.
+Restart=on-failure
+RestartSec=1min
+
+[Install]
+WantedBy=multi-user.target

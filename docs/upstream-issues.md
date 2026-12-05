@@ -54,6 +54,14 @@ Upstream fix: for container payloads Anaconda should leave the image's default t
 
 Upstream fix: BlueBuild's docs for running the CLI from its container on an SELinux host should say `:z`, or the CLI should relabel its generated scripts.
 
+## Linux 7.3: a multi-threaded program's executable stays write-denied for a moment after it exits
+
+In a Fedora 45 build container on a 7.3.6 host kernel, `hyprland-preview-share-picker` (a tokio program, so it starts worker threads before parsing its arguments) runs and exits, and then opening its file for writing fails with `ETXTBSY` ("Text file busy"). Three seconds later the same open succeeds. No process in the container is executing the file by then: `/proc/*/exe` names none. A single-threaded `true` copied and run the same way can be opened for writing at once. RPM's `find-debuginfo` rewrites binaries right after `%install`, so a spec that runs its freshly installed binary there fails at `debugedit`. The Fedora 44 builds, on an older kernel, did not hit it. Whether the cause is the kernel's deferred teardown of the exiting process's memory map hasn't been confirmed.
+
+Workaround: `packages/hyprland-preview-share-picker` runs a copy of the binary to generate its schema.
+
+Upstream fix: the write denial an executable holds should end when its last user has exited and been reaped.
+
 ## Parallels Desktop 27: `--isolate-vm` leaves the Mac's microphone in the guest
 
 With `prlctl set <vm> --isolate-vm on` and camera, clipboard, folders, profile, apps and smart mounts off, the guest's PipeWire still sees a "Built-in Audio Analog Stereo" source that is the Mac's microphone through the virtual sound card, and discovers the Mac as an AirPlay sink over mDNS on the shared network.

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Build one package's RPMs on this host, for a platform, inside a throwaway
-# Fedora 44 container (arm64 runs under qemu on an amd64 host). Output goes
-# to out/packages/<arch>/: RPMS with dnf metadata, and SRPMS.
+# Fedora 45 container, the release the image is (arm64 runs under qemu on an
+# amd64 host). Output goes to out/packages/<arch>/: RPMS with dnf metadata,
+# and SRPMS.
 #
 #   packages/build <name> [platform]
 set -euo pipefail
 
 readonly NAME="${1:?package name, a directory under packages/}"
-readonly PLATFORM="${2:-linux/arm64}"
-readonly BUILDER="docker.io/library/fedora:44"
+readonly PLATFORM="${2:-linux/amd64}"
+readonly BUILDER="quay.io/fedora/fedora:45"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 readonly OUT="${ROOT}/out/packages/${PLATFORM##*/}"
