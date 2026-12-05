@@ -1,0 +1,72 @@
+// Renovate configuration: keeps kiln's pinned inputs current by proposing
+// pull requests. Reference: https://docs.renovatebot.com/configuration-options/
+//
+// Tracked:
+// - FROM digests: Containerfile's BASE (fedora-bootc) and BUILDER (fedora),
+//   both under the latest tag, so a new Fedora release arrives as a digest
+//   bump; and tools/Containerfile's images.
+// - Omarchy's release: the commit in files/scripts/omarchy.sh and the tag in
+//   bin/kiln-omarchy-tests, together.
+//
+// Not tracked, on purpose:
+// - packages/*.spec. Each is translated from Omarchy's PKGBUILD at the
+//   release kiln pins, with that PKGBUILD's source pin kept
+//   (docs/differences-from-omarchy.md), and several carry a vendor tarball
+//   made from that exact version. They move when the Omarchy pin moves, by
+//   re-translating, not one by one. The same holds for the omarchy-pkgs
+//   commit in bin/kiln-omarchy-tests and the specs, and for pins inside the
+//   specs (herdr's zig, hyprland-protocols, the LazyVim starter).
+// - packages/quickshell: no stage of the Containerfile builds it.
+//
+// Nothing merges itself. kiln has no CI: an update is built and checked in
+// the Secure Boot VM on the build host before it goes into a release.
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+
+  "extends": ["github>ivy/renovate-config"],
+
+  "automerge": false,
+
+  "enabledManagers": ["dockerfile", "custom.regex"],
+
+  "customManagers": [
+    {
+      // A tag and the commit it resolves to:
+      //   # renovate: datasource=github-tags depName=OWNER/REPO
+      //   readonly NAME_REF="<40 hex>" # TAG
+      "customType": "regex",
+      "description": "Omarchy's release, pinned by commit",
+      "managerFilePatterns": ["/^files/scripts/omarchy\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nreadonly \\w+_REF=\"(?<currentDigest>[0-9a-f]{40})\" # (?<currentValue>\\S+)"
+      ]
+    },
+    {
+      // A tag alone:
+      //   # renovate: datasource=github-tags depName=OWNER/REPO
+      //   readonly NAME_REF="TAG"
+      "customType": "regex",
+      "description": "Omarchy's release, pinned by tag",
+      "managerFilePatterns": ["/^bin/kiln-omarchy-tests$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nreadonly \\w+_REF=\"(?<currentValue>[^\"]+)\""
+      ]
+    }
+  ],
+
+  "packageRules": [
+    // BASE and BUILDER are one Fedora release: the package stages link
+    // against the libraries the image runs with, so they move together.
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["quay.io/fedora/fedora", "quay.io/fedora/fedora-bootc"],
+      "matchFileNames": ["Containerfile"],
+      "groupName": "Fedora base images"
+    },
+    // Omarchy moves as one change: the image's install and its tests.
+    {
+      "matchPackageNames": ["basecamp/omarchy"],
+      "groupName": "Omarchy"
+    }
+  ]
+}

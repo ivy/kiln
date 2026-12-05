@@ -10,6 +10,7 @@ set -euo pipefail
 
 readonly OMARCHY="${1:-${HOME}/src/github.com/basecamp/omarchy}"
 readonly OMARCHY_PKGS="${2:-${HOME}/src/github.com/omacom/omarchy-pkgs}"
+# renovate: datasource=github-tags depName=basecamp/omarchy
 readonly OMARCHY_REF="v4.0.4"
 readonly PKGS_REF="5fe23673" # omarchy-pkgs at the 4.0.4 release
 readonly KNOWN_HOSTS="${HOME}/.cache/kiln/known_hosts"

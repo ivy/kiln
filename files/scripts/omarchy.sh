@@ -15,6 +15,7 @@
 set -euo pipefail
 
 readonly OMARCHY_REPO="https://github.com/basecamp/omarchy"
+# renovate: datasource=github-tags depName=basecamp/omarchy
 readonly OMARCHY_REF="c668141e9c42b13c80c9ca4ea108e11708c5e8a5" # v4.0.4
 CARCH="$(uname -m)"
 readonly CARCH
