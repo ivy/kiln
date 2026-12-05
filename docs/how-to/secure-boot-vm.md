@@ -1,0 +1,46 @@
+# Run kiln's x86_64 Secure Boot VM
+
+`bin/kiln-vm-x86` runs an x86_64 UEFI guest on the build host with Secure Boot enforced. Its firmware trusts a key hierarchy you choose, alongside Microsoft's certificates. The guest has a TPM 2.0, a serial console that `bin/kiln-console` drives, and user-mode networking that can HTTP-boot from a URL. It needs only podman, qemu and swtpm on the host. Everything else runs in kiln's tools container (`tools/Containerfile`, through `bin/kiln-tools`).
+
+## Make test keys
+
+```bash
+bin/kiln-keys test            # PK, KEK and db in ~/.cache/kiln/test-keys
+```
+
+These are throwaway keys for VMs. Never use them for anything a real device trusts.
+
+## Create and boot a guest
+
+```bash
+bin/kiln-vm-x86 create --disk-size 64G                 # blank disk
+bin/kiln-vm-x86 create --disk-image fedora-cloud.qcow2  # disk backed by an image
+bin/kiln-vm-x86 start --cdrom installer.iso
+bin/kiln-vm-x86 start --seed DIR       # cloud-init NoCloud seed from DIR/user-data and DIR/meta-data
+bin/kiln-vm-x86 start --http-boot URL  # the URL handed out over DHCP, as a LAN's DHCP server would
+bin/kiln-vm-x86 start --boot-uri URL   # the URL written into the firmware, as typed into firmware setup
+```
+
+`--keys DIR` on `create` enrolls a different hierarchy. The firmware's KEK holds DIR's KEK and Microsoft's KEKs; its db holds Microsoft's Windows, UEFI and Option ROM CAs and DIR's db.
+
+With `--http-boot`, the firmware tries PXE over IPv4 and IPv6 first and reaches HTTP boot after about two minutes. `--boot-uri` goes straight to the URL. From the guest, the host's loopback is `10.0.2.2`, so serve files on `127.0.0.1` and point the guest at `http://10.0.2.2:PORT/...`.
+
+## Drive it
+
+```bash
+KILN_VM=kiln-x86 bin/kiln-console 'mokutil --sb-state' 'mokutil --db | grep Subject:'
+bin/kiln-vm-x86 screenshot screen.png
+tail -f ~/.cache/kiln/vm/kiln-x86/serial.log
+ssh -p 2222 127.0.0.1
+```
+
+`bin/kiln-console` logs in with the password in `~/.cache/kiln/console-password`.
+
+## Stop and clean up
+
+```bash
+bin/kiln-vm-x86 stop
+bin/kiln-vm-x86 destroy   # removes ~/.cache/kiln/vm/kiln-x86 and its serial socket
+```
+
+The build host is shared, so `start` refuses while any other kiln VM is running. Each guest is capped at 4 vCPUs and 8 GiB and runs at lower CPU priority.

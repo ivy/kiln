@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Generate a Secure Boot key hierarchy (PK, KEK, db) as PEM certificates and
+# keys, plus an EFI signature-owner GUID, in a directory of their own.
+#
+#   bin/kiln-keys test [dir]    throwaway keys for VMs (default ~/.cache/kiln/test-keys)
+#
+# KILN_KEY_BITS sets the RSA size (default 4096). Keys are never written inside
+# the checkout.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly BITS="${KILN_KEY_BITS:-4096}"
+
+die() {
+  echo "kiln-keys: $*" >&2
+  exit 1
+}
+
+generate() {
+  local dir="$1" label="$2"
+  case "$(realpath -m "${dir}")" in
+    "${ROOT}" | "${ROOT}"/*) die "refusing to write keys inside the checkout: ${dir}" ;;
+  esac
+  [[ -e "${dir}/db.key" ]] && die "keys already exist in ${dir}"
+  mkdir -p "${dir}"
+  chmod 700 "${dir}"
+  uuidgen >"${dir}/owner.guid"
+  for name in PK KEK db; do
+    local lower="${name,,}"
+    "${ROOT}/bin/kiln-tools" openssl req -quiet -new -x509 -sha256 -days 3650 \
+      -newkey "rsa:${BITS}" -nodes \
+      -subj "/CN=${label} ${name}/" \
+      -keyout "${dir}/${lower}.key" -out "${dir}/${lower}.pem"
+  done
+  chmod 600 "${dir}"/*.key
+  echo "kiln-keys: ${label} PK, KEK and db (RSA ${BITS}) in ${dir}"
+}
+
+case "${1:-}" in
+  test) generate "${2:-${HOME}/.cache/kiln/test-keys}" "kiln test" ;;
+  *) die "usage: kiln-keys test [dir]" ;;
+esac

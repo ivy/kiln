@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Run a command in kiln's tools container (tools/Containerfile), building it
+# first when the Containerfile has changed. The checkout, kiln's cache and the
+# host's OVMF firmware are mounted at the same paths, and files are written as
+# the calling user.
+#
+#   bin/kiln-tools virt-fw-vars --help
+#   KILN_TOOLS_INTERACTIVE=1 bin/kiln-tools bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly CACHE="${HOME}/.cache/kiln"
+TAG="$(sha256sum "${ROOT}/tools/Containerfile" | cut -c1-12)"
+readonly IMAGE="localhost/kiln-tools:${TAG}"
+
+if ! podman image exists "${IMAGE}"; then
+  mkdir -p "${CACHE}"
+  nice podman build --quiet --jobs 1 --memory 4g -t "${IMAGE}" "${ROOT}/tools" \
+    >/dev/null 2>"${CACHE}/kiln-tools-build.log" || {
+    cat "${CACHE}/kiln-tools-build.log" >&2
+    exit 1
+  }
+fi
+
+mkdir -p "${CACHE}"
+tty=()
+[[ -n "${KILN_TOOLS_INTERACTIVE:-}" ]] && tty=(--tty)
+exec podman run --rm --interactive "${tty[@]}" \
+  --userns=keep-id --security-opt label=disable \
+  --volume "${ROOT}:${ROOT}" --volume "${CACHE}:${CACHE}" \
+  --volume /usr/share/edk2:/usr/share/edk2:ro \
+  --workdir "${PWD}" \
+  "${IMAGE}" "$@"

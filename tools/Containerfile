@@ -1,0 +1,18 @@
+# The tools kiln's scripts run, so a build host needs only podman, qemu and
+# swtpm of its own: virt-firmware to write UEFI variable stores, sbsigntools
+# and systemd-ukify to sign EFI binaries, and the ISO and GPG tools that
+# verify Fedora's downloads and make cloud-init seeds.
+FROM quay.io/fedora/fedora:44@sha256:c305de00719d6355ab6478392e5780eaa8c29c34607d98b77be85688dad6a561
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+      python3-virt-firmware \
+      sbsigntools \
+      systemd-ukify \
+      systemd-boot-unsigned \
+      openssl \
+      gnupg2 \
+      xorriso \
+      fedora-gpg-keys \
+      mokutil \
+      qemu-img \
+    && dnf clean all

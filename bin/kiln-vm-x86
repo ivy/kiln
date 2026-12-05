@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# An x86_64 UEFI guest for kiln on the build host, with Secure Boot enforced,
+# a chosen key hierarchy enrolled next to Microsoft's certificates, a TPM 2.0,
+# a serial console bin/kiln-console can drive, and user-mode networking that
+# can hand the firmware an HTTP boot URL. Plain qemu, run as the calling user;
+# state lives in ~/.cache/kiln/vm/<name> and nothing else.
+#
+#   bin/kiln-vm-x86 create [--keys DIR] [--disk-size SIZE] [--disk-image IMG]
+#   bin/kiln-vm-x86 start [--cdrom ISO] [--seed DIR] [--http-boot URL | --boot-uri URL]
+#   bin/kiln-vm-x86 status | stop | destroy
+#   bin/kiln-vm-x86 screenshot FILE.png
+#
+# --http-boot hands the URL out over DHCP, as a LAN's DHCP server would; the
+# firmware tries PXE first and reaches HTTP boot after about two minutes.
+# --boot-uri writes the URL into the firmware as the next boot, as typing it
+# into firmware setup would.
+#
+# KILN_VM names the guest (default kiln-x86). Only one kiln VM runs at a time:
+# the build host is shared, so start refuses while another is running.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly NAME="${KILN_VM:-kiln-x86}"
+readonly CACHE="${HOME}/.cache/kiln"
+readonly VMS="${CACHE}/vm"
+readonly DIR="${VMS}/${NAME}"
+readonly SERIAL="${CACHE}/${NAME}-serial.sock"
+readonly OVMF=/usr/share/edk2/ovmf
+readonly CPUS=4 MEMORY=8G
+readonly SSH_PORT="${KILN_VM_SSH_PORT:-2222}"
+
+die() {
+  echo "kiln-vm-x86: $*" >&2
+  exit 1
+}
+
+alive() { [[ -f "$1" ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
+
+running_vm() {
+  local pid
+  for pid in "${VMS}"/*/qemu.pid; do
+    if alive "${pid}"; then
+      basename "$(dirname "${pid}")"
+      return 0
+    fi
+  done
+  return 1
+}
+
+create() {
+  local keys="${CACHE}/test-keys" size=64G image=""
+  while (($#)); do
+    case "$1" in
+      --keys) keys="$2"; shift 2 ;;
+      --disk-size) size="$2"; shift 2 ;;
+      --disk-image) image="$(realpath "$2")"; shift 2 ;;
+      *) die "create: unknown option $1" ;;
+    esac
+  done
+  [[ -e "${DIR}" ]] && die "${NAME} exists; destroy it first"
+  [[ -f "${keys}/pk.pem" && -f "${keys}/kek.pem" && -f "${keys}/db.pem" ]] ||
+    die "no PK/KEK/db certificates in ${keys} (bin/kiln-keys test makes them)"
+  mkdir -p "${DIR}/tpm"
+
+  # KEK: the given KEK and Microsoft's; db: Microsoft's and the given db; PK
+  # replaced last with the given PK. Secure Boot on.
+  "${ROOT}/bin/kiln-tools" virt-fw-vars --input "${OVMF}/OVMF_VARS_4M.qcow2" \
+    --output "${DIR}/vars.qcow2" \
+    --enroll-cert "${keys}/kek.pem" \
+    --set-pk "$(cat "${keys}/owner.guid")" "${keys}/pk.pem" \
+    --add-db "$(cat "${keys}/owner.guid")" "${keys}/db.pem" \
+    --sb 2>/dev/null
+
+  if [[ -n "${image}" ]]; then
+    qemu-img create -q -f qcow2 -F "$(qemu-img info --output=json "${image}" | jq -r .format)" \
+      -b "${image}" "${DIR}/disk.qcow2" "${size}"
+  else
+    qemu-img create -q -f qcow2 "${DIR}/disk.qcow2" "${size}"
+  fi
+  # No EK certificates: issuing them needs the system local CA, which is
+  # root-owned, and nothing kiln tests reads them.
+  swtpm_setup --tpm2 --tpmstate "${DIR}/tpm" \
+    --overwrite >"${DIR}/swtpm-setup.log" 2>&1 || die "swtpm_setup failed: ${DIR}/swtpm-setup.log"
+  echo "kiln-vm-x86: created ${NAME} (keys from ${keys})"
+}
+
+seed_iso() {
+  # A cloud-init NoCloud seed from DIR's user-data and meta-data.
+  local src="$1"
+  "${ROOT}/bin/kiln-tools" xorriso -as mkisofs -quiet -volid cidata -joliet -rock \
+    -output "${DIR}/seed.iso" "${src}/user-data" "${src}/meta-data"
+}
+
+start() {
+  local cdrom="" seed="" url="" uri=""
+  while (($#)); do
+    case "$1" in
+      --cdrom) cdrom="$(realpath "$2")"; shift 2 ;;
+      --seed) seed="$(realpath "$2")"; shift 2 ;;
+      --http-boot) url="$2"; shift 2 ;;
+      --boot-uri) uri="$2"; shift 2 ;;
+      *) die "start: unknown option $1" ;;
+    esac
+  done
+  [[ -d "${DIR}" ]] || die "${NAME} does not exist; create it first"
+  local other
+  if other="$(running_vm)"; then
+    die "kiln VM ${other} is running; one at a time on a shared build host"
+  fi
+
+  if [[ -n "${uri}" ]]; then
+    "${ROOT}/bin/kiln-tools" virt-fw-vars --input "${DIR}/vars.qcow2" \
+      --output "${DIR}/vars.next.qcow2" --set-boot-uri "${uri}" 2>/dev/null
+    mv "${DIR}/vars.next.qcow2" "${DIR}/vars.qcow2"
+  fi
+
+  swtpm socket --tpm2 --tpmstate "dir=${DIR}/tpm" \
+    --ctrl "type=unixio,path=${DIR}/swtpm.sock" \
+    --log "file=${DIR}/swtpm.log" --pid "file=${DIR}/swtpm.pid" \
+    --terminate --daemon
+
+  local net="user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22"
+  local nic="virtio-net-pci,netdev=net0"
+  if [[ -n "${url}" ]]; then
+    net+=",bootfile=${url}"
+    nic+=",bootindex=0"
+  fi
+
+  local args=(
+    -name "kiln-${NAME}" -machine q35,smm=on,accel=kvm -cpu host
+    -smp "${CPUS}" -m "${MEMORY}"
+    -global driver=cfi.pflash01,property=secure,value=on
+    -drive "if=pflash,format=qcow2,unit=0,readonly=on,file=${OVMF}/OVMF_CODE_4M.secboot.qcow2"
+    -drive "if=pflash,format=qcow2,unit=1,file=${DIR}/vars.qcow2"
+    -chardev "socket,id=chrtpm,path=${DIR}/swtpm.sock"
+    -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0
+    -drive "if=none,id=disk0,format=qcow2,file=${DIR}/disk.qcow2"
+    -device virtio-blk-pci,drive=disk0,bootindex=1
+    -netdev "${net}" -device "${nic}"
+    -device virtio-rng-pci
+    -chardev "socket,id=ser0,path=${SERIAL},server=on,wait=off,logfile=${DIR}/serial.log"
+    -serial chardev:ser0
+    -device virtio-vga -display none
+    -qmp "unix:${DIR}/qmp.sock,server=on,wait=off"
+    -pidfile "${DIR}/qemu.pid" -daemonize
+  )
+  if [[ -n "${cdrom}" ]]; then
+    args+=(-drive "if=none,id=cd0,media=cdrom,readonly=on,file=${cdrom}"
+      -device ide-cd,drive=cd0,bootindex=0)
+  fi
+  if [[ -n "${seed}" ]]; then
+    seed_iso "${seed}"
+    args+=(-drive "if=none,id=seed,media=cdrom,readonly=on,file=${DIR}/seed.iso"
+      -device ide-cd,drive=seed)
+  fi
+  : >"${DIR}/serial.log"
+  nice -n 10 qemu-system-x86_64 "${args[@]}"
+  echo "kiln-vm-x86: started ${NAME}; serial ${SERIAL}, log ${DIR}/serial.log, ssh 127.0.0.1:${SSH_PORT}"
+}
+
+qmp() {
+  # One QMP command, after the capabilities handshake.
+  python3 - "${DIR}/qmp.sock" "$1" <<'EOF'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+f = s.makefile("rw")
+f.readline()
+for cmd in ({"execute": "qmp_capabilities"}, json.loads(sys.argv[2])):
+    f.write(json.dumps(cmd) + "\n"); f.flush()
+    while True:
+        reply = json.loads(f.readline())
+        if "return" in reply or "error" in reply:
+            break
+print(json.dumps(reply))
+EOF
+}
+
+stop() {
+  if alive "${DIR}/qemu.pid"; then
+    qmp '{"execute": "quit"}' >/dev/null || kill "$(cat "${DIR}/qemu.pid")"
+    for _ in $(seq 50); do alive "${DIR}/qemu.pid" || break; sleep 0.2; done
+  fi
+  if alive "${DIR}/swtpm.pid"; then kill "$(cat "${DIR}/swtpm.pid")"; fi
+  rm -f "${DIR}/qemu.pid" "${DIR}/swtpm.pid" "${SERIAL}"
+}
+
+case "${1:-}" in
+  create) shift; create "$@" ;;
+  start) shift; start "$@" ;;
+  stop) stop ;;
+  destroy) stop; rm -rf "${DIR}"; echo "kiln-vm-x86: destroyed ${NAME}" ;;
+  status)
+    if alive "${DIR}/qemu.pid"; then echo running; elif [[ -d "${DIR}" ]]; then echo stopped; else echo absent; fi
+    ;;
+  screenshot)
+    qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"png\"}}" >/dev/null
+    ;;
+  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot" ;;
+esac

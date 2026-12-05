@@ -83,8 +83,11 @@ def main(argv):
     # user's prompt theme.
     s.sendall(b"exec env TERM=dumb PAGER=cat SYSTEMD_PAGER=cat SYSTEMD_COLORS=0 bash --norc --noprofile\r")
     time.sleep(1)
-    s.sendall(b"PS1='kiln> '; stty -echo cols 200\r")
-    read_until(s, [r"kiln> *$"], 15)
+    # Wait for a marker the shell prints, not for the prompt: the echo of this
+    # very line contains "kiln> " and would end the wait early.
+    s.sendall(b"PS1='kiln> '; stty -echo cols 200; printf '%s_%s\\n' __KILN READY__\r")
+    read_until(s, [r"__KILN_READY__"], 15)
+    read_until(s, [r"kiln> *$"], 5)
     if putting:
         ok = put(s, commands[0], commands[1])
         s.sendall(b"exit\r")
