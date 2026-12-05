@@ -156,6 +156,10 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && rm -f /usr/lib/ostree/prepare-root.conf
 
 COPY files/system/ /
+# The keys /etc/containers/policy.json accepts kiln's images from. A list, so
+# a new key can be trusted before releases are signed with it
+# (docs/how-to/rotate-keys.md).
+COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 
 # Omarchy itself, and the root-side half of its installer.
 RUN --mount=type=tmpfs,target=/run \

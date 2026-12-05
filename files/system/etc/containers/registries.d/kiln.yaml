@@ -1,0 +1,6 @@
+# kiln's images carry their signatures as sigstore attachments in the
+# registry, next to the image, which /etc/containers/policy.json verifies
+# against kiln's image keys.
+docker:
+  ghcr.io/ivy/kiln:
+    use-sigstore-attachments: true

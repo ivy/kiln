@@ -40,6 +40,13 @@ The Secure Boot key type is `KILN_SB_KEY` (an `openssl req -newkey` spec, defaul
 | Base image | Pinned by manifest digest (SHA-256) in the `Containerfile` | podman at build | Change the pin | Hash-based |
 | Firmware updates | Dell capsules signed by Dell; LVFS metadata signed by LVFS | Firmware, and fwupd | Dell's and LVFS's | Theirs |
 
+**The image trust policy.** kiln's `/etc/containers/policy.json` is Fedora's default with one scope added: `ghcr.io/ivy/kiln` requires `sigstoreSigned` with `keyPaths` listing the keys in `/usr/share/kiln/keys/`, and `/etc/containers/registries.d/kiln.yaml` reads the signatures as sigstore attachments in the registry. Every other registry keeps Fedora's defaults, which accept anything. `bootc switch` and `bootc upgrade` pull through containers/image, which applies the policy: in the VM, an unsigned image under a scope shaped like kiln's was refused ("A signature was required, but no signature exists"), an image signed by an unlisted key was refused, and images signed by either of two listed keys were accepted ([trust-policy/run.sh](../spikes/trust-policy/run.sh)).
+
+Two properties follow from how sigstore attaches signatures, and the release process relies on both:
+
+- **A signature belongs to a manifest digest, not a tag.** Every tag that points at a signed digest verifies, which is how `stable` verifies once it points at a signed release. Signing a digest therefore approves it under every tag, so only what is meant to be released gets signed.
+- **`signedIdentity` is `matchRepository`.** A signature made for any tag of `ghcr.io/ivy/kiln` is accepted under every tag of it, because releases are signed under their immutable tags and devices pull `stable`. So every image kiln has ever signed stays acceptable: the policy doesn't stop a downgrade to an older release. Retiring an image key is what retires everything it signed.
+
 ## Data and access
 
 | Point | Algorithm | Verifier | Rotation | Post-quantum |
