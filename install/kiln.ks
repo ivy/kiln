@@ -155,8 +155,10 @@ podman run --rm --privileged --pid=host --network=none \
 # The owner's account, made at first boot by systemd-sysusers from the hash in
 # the credential store, which systemd-tmpfiles then removes; the sysusers unit
 # imports root's password credentials only, so a drop-in names the owner's. The home is a
-# copy of /etc/skel, where Omarchy's user configuration is. SDDM's greeter
-# asks only for a password, for its last user. The build host's bootstrap key
+# copy of /etc/skel, where Omarchy's user configuration is. SDDM logs the
+# owner in at boot, because unlocking the disk already took the passphrase;
+# the session locks when idle, before sleep, and on Super+Ctrl+L. After a
+# logout, the greeter asks only for a password, for its last user. The build host's bootstrap key
 # lets it in over SSH until the key expires, and the firewall lets SSH in
 # from the LAN until the bootstrap closes it.
 etc="$(echo "${target}"/state/deploy/*/etc)"
@@ -165,6 +167,8 @@ etc="$(echo "${target}"/state/deploy/*/etc)"
 mkdir -p "${etc}/sysusers.d" "${etc}/tmpfiles.d" "${etc}/systemd/system/multi-user.target.wants" \
   "${etc}/systemd/system/systemd-sysusers.service.d"
 mkdir -p -m 0700 "${etc}/credstore"
+mkdir -p "${etc}/sddm.conf.d"
+printf '[Autologin]\nUser=%s\nSession=omarchy.desktop\n' "${OWNER}" >"${etc}/sddm.conf.d/kiln-autologin.conf"
 printf 'u %s - - /var/home/%s /bin/bash\nm %s wheel\n' "${OWNER}" "${OWNER}" "${OWNER}" >"${etc}/sysusers.d/kiln-owner.conf"
 (umask 077 && printf %s "${hash}" >"${etc}/credstore/passwd.hashed-password.${OWNER}")
 printf '[Service]\nImportCredential=passwd.hashed-password.%s\n' "${OWNER}" \

@@ -281,6 +281,8 @@ def verify(manifest, track, recovery):
                   "echo credstore-files=$(ls /etc/credstore/ | wc -l)",
                   "test -f /var/home/ivy/.config/hypr/hyprland.lua && echo skel-copied",
                   "stat -c '%U %a' /var/lib/sddm/state.conf; cat /var/lib/sddm/state.conf",
+                  "cat /etc/sddm.conf.d/kiln-autologin.conf",
+                  "loginctl list-sessions --no-legend | awk '{print \"session=\" $3 \"@\" $4 \"/\" $6}'",
                   "ufw status | grep -E '^22/tcp .*kiln-bootstrap'",
                   "cat /var/home/ivy/.ssh/authorized_keys | cut -c1-40",
                   f"printf %s '{recovery}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root && echo recovery-unlocks",
@@ -295,7 +297,9 @@ def verify(manifest, track, recovery):
     check("the owner is in wheel", re.search(r"uid=\d+\(ivy\).*\(wheel\)", out) is not None)
     check("the password credential is removed", "credstore-files=0" in out)
     check("the home is a copy of /etc/skel", "skel-copied" in out)
-    check("SDDM's last user is the owner", "User=ivy" in out and "sddm 600" in out)
+    check("SDDM's last user is the owner", "[Last]" in out and "sddm 600" in out)
+    check("SDDM logs the owner in to Omarchy at boot", "[Autologin]" in out and "Session=omarchy.desktop" in out)
+    check("the owner has a session on the seat", "session=ivy@seat0/user" in out)
     check("SSH is open from the LAN", "kiln-bootstrap" in out)
     check("the recovery key unlocks the root", "recovery-unlocks" in out)
     check("a wrong key doesn't", "wrong-refused" in out)
