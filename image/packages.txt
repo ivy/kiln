@@ -170,8 +170,11 @@ python3-gobject
 python3-poetry-core
 perl
 
-# kiln
+# kiln: remote access over the tailnet. Tailscale's own repository, since
+# Fedora doesn't package it; sshd is in fedora-bootc already.
 tailscale
+openssh-server
+mosh
 
 # Desktop plumbing that quay.io/fedora-ostree-desktops/base-atomic carried and
 # fedora-bootc lacks. Omarchy's lists assume Arch's base and a desktop's

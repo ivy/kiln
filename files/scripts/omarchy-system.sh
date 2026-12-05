@@ -88,6 +88,10 @@ firewall() {
   for rules in user.rules user6.rules; do
     sed '/^### RULES ###$/,/^### END RULES ###$/{//!d}' "/usr/share/ufw/iptables/${rules}" >"/usr/share/kiln/ufw/${rules}"
   done
+  # The package's own copies, with Fedora's rules in them, would reach the
+  # disk at install, since an image's /var is copied once then, and tmpfiles'
+  # C never overwrites.
+  rm -rf /var/lib/ufw
 }
 
 # install/login/sddm.sh

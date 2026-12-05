@@ -2,7 +2,7 @@
 # Omarchy's firewall policy, install/config/firewall.sh at v4.0.4, applied on
 # the installed system: ufw has to probe the running kernel's netfilter, which
 # an image build has none of. ufw-docker's rules are installed with Omarchy's
-# own function, unchanged.
+# own function, unchanged. kiln's own rules for remote access come last.
 set -euo pipefail
 
 ufw default deny incoming
@@ -44,3 +44,8 @@ EOF
 }
 
 install_ufw_docker_rules
+
+# kiln's own: SSH and mosh, on the Tailscale interface only. The rules name
+# the interface, so they hold before tailscaled has created it.
+ufw allow in on tailscale0 to any port 22 proto tcp comment 'kiln: ssh over the tailnet'
+ufw allow in on tailscale0 to any port 60000:61000 proto udp comment 'kiln: mosh over the tailnet'

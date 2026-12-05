@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply Omarchy's firewall policy
+Description=Apply Omarchy's firewall policy and kiln's SSH and mosh rules
 ConditionPathExists=!/var/lib/kiln/omarchy-firewall.done
 After=systemd-tmpfiles-setup.service
 Before=ufw.service
