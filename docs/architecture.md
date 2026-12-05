@@ -114,4 +114,4 @@ Firmware updates come from Linux, through fwupd and LVFS, or through the firmwar
 | How large an ESP, which subvolumes, how much swap? | `docs/reference/disk-layout.md` |
 | Which rechunking keeps updates smallest without breaking the seal? | `docs/spikes/rechunking.md` |
 | What does the first laptop's firmware support, and how well does Fedora drive its hardware? | `docs/hardware/dell-xps-13-dx13260.md` |
-| Can kdump work under lockdown with UKIs? | the diagnostics work, recorded here when known |
+| Can kdump work under lockdown with UKIs? | `docs/spikes/kdump.md` |
