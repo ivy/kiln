@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install kiln with install/kiln.ks in the Secure Boot VM and check the result.
 
-  install/test-in-vm IMAGE@DIGEST TRACK
+  install/test-in-vm [--bootstrap] IMAGE@DIGEST TRACK
 
 IMAGE and TRACK are as the guest reaches them, such as
 10.0.2.2:5050/kiln-rehearsal@sha256:... and 10.0.2.2:5050/kiln-rehearsal:stable,
@@ -17,6 +17,10 @@ disk serial, a random disk passphrase and the console password as the
 owner's. Then it boots the installed disk, types the passphrase at the
 unlock prompt, and checks the installed system, the recovery key and the
 bootstrap key, which it tries again once the key has expired.
+
+With --bootstrap, it runs bin/kiln-bootstrap instead of waiting for the key
+to expire, with Tailscale in dry-run and a test key pinned as the owner's, and
+checks the device afterwards, again after a reboot.
 
 The VM is kiln-sealed. Its disk keeps the install for inspection afterwards.
 """
@@ -265,6 +269,8 @@ def boot(passphrase):
     s.expect(r"login: ", 600)
     s.close()
     time.sleep(30)
+    # Kernel and audit messages on the serial console would split the output.
+    console("dmesg --console-level emerg")
 
 
 def verify(manifest, track, recovery):
@@ -309,14 +315,109 @@ def expiry():
           r.stderr.strip())
 
 
+def run_bootstrap(config, password):
+    """Runs bin/kiln-bootstrap against the VM, typing the owner's password at
+    sudo's prompt, and returns its exit status and output."""
+    pid, fd = os.forkpty()
+    if pid == 0:
+        os.environ["KILN_CONFIG_DIR"] = os.path.join(config, "kiln")
+        os.execv(os.path.join(ROOT, "bin/kiln-bootstrap"),
+                 ["kiln-bootstrap", "127.0.0.1", "--port", "2222", "--hostname", "kiln-test",
+                  "--bootstrap-key", SSH_KEY, "--tailscale-dry-run"])
+    out, typed = b"", False
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out += chunk
+        if not typed and b"password for" in out:
+            os.write(fd, password.encode() + b"\n")
+            typed = True
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status), out.decode(errors="replace").replace(password, "<password>")
+
+
+def bootstrap_device(passphrase):
+    password = open(os.path.join(CACHE, "console-password")).read().strip()
+    config = os.path.join(WORK, "config")
+    owner_key = os.path.join(WORK, "owner-key")
+    if not os.path.exists(owner_key):
+        run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kiln-test-owner", "-f", owner_key)
+    os.makedirs(os.path.join(config, "kiln"), mode=0o700, exist_ok=True)
+    # A new install has new host keys.
+    if os.path.exists(os.path.join(config, "kiln", "known_hosts")):
+        os.remove(os.path.join(config, "kiln", "known_hosts"))
+    pinned = os.path.join(config, "kiln", "ivy.keys")
+    with open(owner_key + ".pub") as src, open(pinned, "w") as dst:
+        dst.write(src.read())
+    want = subprocess.run(["sha256sum", pinned], text=True, capture_output=True).stdout.split()[0]
+
+    status, out = run_bootstrap(config, password)
+    with open(os.path.join(WORK, "bootstrap.log"), "w") as f:
+        f.write(out)
+    print(out)
+    check("kiln-bootstrap succeeds", status == 0, f"exit {status}")
+    check("it would enroll the device in Tailscale under its hostname",
+          "dry run: tailscale up --hostname=kiln-test --netfilter-mode=on" in out)
+    check("it prints the host keys' fingerprints", "SSH host keys of kiln-test:" in out and "SHA256:" in out)
+
+    def device():
+        return console("echo hostname=$(hostnamectl hostname)",
+                       "sha256sum </var/home/ivy/.ssh/authorized_keys",
+                       # The image's own rules let SSH in on tailscale0 alone.
+                       "echo lan-rules=$(ufw status | grep -E -c '^22/tcp( [(]v6[)])? +ALLOW')",
+                       "systemctl is-enabled kiln-bootstrap-ssh.service 2>&1 | tail -1",
+                       "echo tmpfiles-keys=$(grep -c authorized_keys /etc/tmpfiles.d/kiln-owner.conf)")
+
+    def owner_ssh():
+        return subprocess.run(
+            ["ssh", "-i", owner_key, "-p", "2222", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+             "-o", "ConnectTimeout=15", "ivy@127.0.0.1", "echo owner-in"],
+            text=True, capture_output=True, timeout=30)
+
+    def closed(when):
+        out = device()
+        check(f"{when}: the hostname is set", "hostname=kiln-test" in out)
+        check(f"{when}: authorized_keys is the pinned keys exactly", want in out)
+        check(f"{when}: no firewall rule lets SSH in from the LAN", "lan-rules=0" in out)
+        check(f"{when}: the unit that opened it is gone", "not-found" in out or "No such file" in out)
+        check(f"{when}: no tmpfiles line plants the bootstrap key", "tmpfiles-keys=0" in out)
+        r = ssh("echo bootstrap-in", timeout=15)
+        check(f"{when}: the bootstrap key is refused", "bootstrap-in" not in r.stdout)
+        r = owner_ssh()
+        # Permission denied would mean the port is still open from the LAN.
+        check(f"{when}: SSH from the LAN can't connect, even with the owner's key",
+              "owner-in" not in r.stdout and "Permission denied" not in r.stderr, r.stderr.strip())
+        return out
+
+    first = closed("after the bootstrap")
+    status, out = run_bootstrap(config, password)
+    check("a second run stops and says why", status != 0 and "bootstrapped already" in out, out.strip()[-200:])
+    again = device()
+    check("a second run changes nothing", all(
+        (x in again) == (x in first) for x in (want, "lan-rules=0", "tmpfiles-keys=0", "hostname=kiln-test")))
+    boot(passphrase)
+    closed("after a reboot")
+
+
 def main():
-    if len(sys.argv) != 3:
+    args = sys.argv[1:]
+    bootstrap = "--bootstrap" in args
+    args = [a for a in args if a != "--bootstrap"]
+    if len(args) != 2:
         sys.exit(__doc__)
-    image, track = sys.argv[1:]
+    image, track = args
     manifest, passphrase, recovery = install(image, track)
     boot(passphrase)
     verify(manifest, track, recovery)
-    expiry()
+    if bootstrap:
+        bootstrap_device(passphrase)
+    else:
+        expiry()
     if failures:
         sys.exit(f"test-in-vm: {len(failures)} failed: {failures}")
     log("all passed")

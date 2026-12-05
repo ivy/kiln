@@ -48,6 +48,21 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
 
    This stops the tunnel and the server, checks that the gateway no longer listens on the port, and deletes the served tree. The verified ISO stays in `~/.cache/kiln/images` for the next install.
 
+5. **Bootstrap the device** within the bootstrap key's lifetime (three days by default), at the address the gateway's DHCP gave it:
+
+   ```bash
+   bin/kiln-bootstrap DEVICE_ADDR --hostname NAME
+   ```
+
+   The first time, it shows the fingerprints of the SSH keys GitHub lists for the owner and asks before pinning them. On the device, `sudo` asks for the owner's password. It then:
+   - sets the hostname
+   - runs `tailscale up`, which prints a login URL to approve as the owner's device
+   - replaces the bootstrap key with the pinned keys
+   - stops letting SSH in from the LAN
+   - prints the SSH host keys' fingerprints to record
+
+   From then on, the device is reached over the tailnet with the owner's own keys.
+
 ## Test the endpoint
 
 `install/test-provision` runs `bin/kiln-provision` against a stand-in gateway in containers, with a LAN of its own, and checks:
@@ -56,4 +71,4 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
 - that `down` closes the port
 - that an unsigned CHECKSUM and a loopback-only forward are refused
 
-`install/test-in-vm` tests the Kickstart itself in kiln's Secure Boot VM.
+`install/test-in-vm` tests the Kickstart itself in kiln's Secure Boot VM, and with `--bootstrap`, `bin/kiln-bootstrap` after it.
