@@ -59,7 +59,7 @@ Omarchy v4.0.4 supports x86_64 only; its aarch64 package lists exist only on the
 
 ## The Parallels guest
 
-These are policy for the virtual machine on an encrypted, locked Mac, set by the VM's kickstart (`install/kiln.ks`) and `bin/kiln-vm`, not by the image; a laptop install leaves them out:
+These are policy for the virtual machine on an encrypted, locked Mac, set by the VM's kickstart (`install/parallels.ks`) and `bin/kiln-vm`, not by the image; a laptop install leaves them out:
 
 - **No login prompt**: SDDM logs `ivy` in, with the `autologin.conf` Omarchy's own installer writes for an encrypted install.
 - **No idle lock**: Omarchy's "Stay Awake" marker is set.

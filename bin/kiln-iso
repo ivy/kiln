@@ -23,7 +23,7 @@ render_kickstart() {
     { gsub(/__PASSWORD_HASH__/, hash) }
     /^__SSHKEYS__$/ { print keys; next }
     { print }
-  ' "${ROOT}/install/kiln.ks"
+  ' "${ROOT}/install/parallels.ks"
 }
 
 main() {

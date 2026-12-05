@@ -34,7 +34,7 @@ Upstream fix: mount `stage-files` only into the modules that read it (`files`, `
 
 ## Anaconda: `ostreecontainer` installs leave `/` in fstab, and `systemd-remount-fs` fails every boot
 
-An unattended kickstart install (`install/kiln.ks`: `autopart --type=btrfs`, `ostreecontainer --transport=oci`) writes `UUID=… / btrfs subvol=root,compress=zstd:1,ro 0 0` to `/etc/fstab`. On the deployed system the root is composefs mounted from the kernel command line, and `systemd-remount-fs.service` fails with `mount: /: fsconfig() failed: overlay: No changes allowed in reconfigure`. Harmless but it is a failed unit on every boot. Seen with Fedora 44's netinst (`Fedora-Everything-netinst-aarch64-44-1.7.iso`) installing `quay.io/fedora-ostree-desktops/base-atomic:44`.
+An unattended kickstart install (`install/parallels.ks`: `autopart --type=btrfs`, `ostreecontainer --transport=oci`) writes `UUID=… / btrfs subvol=root,compress=zstd:1,ro 0 0` to `/etc/fstab`. On the deployed system the root is composefs mounted from the kernel command line, and `systemd-remount-fs.service` fails with `mount: /: fsconfig() failed: overlay: No changes allowed in reconfigure`. Harmless but it is a failed unit on every boot. Seen with Fedora 44's netinst (`Fedora-Everything-netinst-aarch64-44-1.7.iso`) installing `quay.io/fedora-ostree-desktops/base-atomic:44`.
 
 Workaround: the kickstart's `%post` deletes the root line from fstab.
 

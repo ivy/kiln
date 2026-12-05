@@ -1,6 +1,7 @@
-# Unattended install of the kiln image. bin/kiln-iso puts this file, with its
-# placeholders filled, on a volume labelled OEMDRV beside an OCI layout of the
-# image; Anaconda reads ks.cfg from an OEMDRV volume without being asked.
+# Unattended install of the kiln image as a Parallels guest. bin/kiln-iso puts
+# this file, with its placeholders filled, on a volume labelled OEMDRV beside
+# an OCI layout of the image; Anaconda reads ks.cfg from an OEMDRV volume
+# without being asked. The laptop's install is install/kiln.ks.
 text
 lang en_US.UTF-8
 keyboard us
