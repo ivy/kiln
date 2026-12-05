@@ -1,6 +1,6 @@
 # Handoff: picking kiln back up
 
-Where kiln stands and what to do next, for whoever continues it. The plan lives in skift project `kiln` on core (`ssh core skift ready --project kiln`); this page says what the graph cannot.
+Where kiln stands and what to do next, for whoever continues it. The plan lives in skift project `kiln` on core (`ssh core skift ready --project kiln`); this page says what the graph cannot. The design kiln is moving to, a sealed, network-installed workstation, is in [architecture.md](architecture.md).
 
 ## State as of 2026-10-18 03:55 PDT
 
