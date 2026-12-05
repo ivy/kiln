@@ -7,6 +7,7 @@
 #
 #   bin/kiln-vm-x86 create [--keys DIR] [--disk-size SIZE] [--disk-image IMG]
 #   bin/kiln-vm-x86 start [--cdrom ISO] [--seed DIR] [--http-boot URL | --boot-uri URL]
+#                         [--extra-disk QCOW2]
 #   bin/kiln-vm-x86 status | stop | destroy
 #   bin/kiln-vm-x86 screenshot FILE.png
 #
@@ -14,6 +15,9 @@
 # firmware tries PXE first and reaches HTTP boot after about two minutes.
 # --boot-uri writes the URL into the firmware as the next boot, as typing it
 # into firmware setup would.
+#
+# --extra-disk attaches a second virtio disk, /dev/disk/by-id/virtio-kiln-extra
+# in the guest, for installing onto a disk another guest will boot.
 #
 # KILN_VM names the guest (default kiln-x86). Only one kiln VM runs at a time:
 # the build host is shared, so start refuses while another is running.
@@ -93,13 +97,14 @@ seed_iso() {
 }
 
 start() {
-  local cdrom="" seed="" url="" uri=""
+  local cdrom="" seed="" url="" uri="" extra=""
   while (($#)); do
     case "$1" in
       --cdrom) cdrom="$(realpath "$2")"; shift 2 ;;
       --seed) seed="$(realpath "$2")"; shift 2 ;;
       --http-boot) url="$2"; shift 2 ;;
       --boot-uri) uri="$2"; shift 2 ;;
+      --extra-disk) extra="$(realpath "$2")"; shift 2 ;;
       *) die "start: unknown option $1" ;;
     esac
   done
@@ -148,6 +153,10 @@ start() {
   if [[ -n "${cdrom}" ]]; then
     args+=(-drive "if=none,id=cd0,media=cdrom,readonly=on,file=${cdrom}"
       -device ide-cd,drive=cd0,bootindex=0)
+  fi
+  if [[ -n "${extra}" ]]; then
+    args+=(-drive "if=none,id=disk1,format=qcow2,file=${extra}"
+      -device virtio-blk-pci,drive=disk1,serial=kiln-extra)
   fi
   if [[ -n "${seed}" ]]; then
     seed_iso "${seed}"
