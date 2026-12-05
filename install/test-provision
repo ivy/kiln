@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Test bin/kiln-provision against a stand-in gateway: a container running
+# OpenSSH's sshd, reached from this host on a published port, with a second
+# interface on an internal network that stands in for the gateway's LAN. A
+# client container on that network fetches what the gateway serves.
+#
+#   install/test-provision
+#
+# Checks: a LAN client fetches the shim and the Kickstart; the forward
+# listens on the LAN address only; no file on the gateway's filesystem
+# changes while it serves, besides sshd's login records and what lives in
+# /run, /tmp and /var/log; after down, the port is closed and the server
+# stopped; a CHECKSUM not signed by Fedora's key is refused before anything is
+# served; and a gateway whose sshd keeps forwards on loopback is refused.
+# Work and logs go to ~/.cache/kiln/provision-test.
+# shellcheck disable=SC2016,SC2034 # check evaluates its single-quoted condition
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly WORK="${HOME}/.cache/kiln/provision-test"
+readonly FEDORA="quay.io/fedora/fedora:44@sha256:c305de00719d6355ab6478392e5780eaa8c29c34607d98b77be85688dad6a561"
+readonly NET=kiln-provision-lan LAN=192.0.2.10 GW=kiln-provision-gw IMAGE=localhost/kiln-provision-gw
+readonly SSH_PORT=2224 PORT=8088
+export KILN_PROVISION_DIR="${WORK}/state"
+
+failures=0
+check() {
+  if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failures=$((failures + 1)); fi
+}
+lan_get() {
+  podman run --rm --network "${NET}" "${FEDORA}" curl --fail --silent --max-time 10 "http://${LAN}:${PORT}/$1"
+}
+
+cleanup() {
+  "${ROOT}/bin/kiln-provision" down >/dev/null 2>&1 || true
+  podman rm -f -t 0 "${GW}" >/dev/null 2>&1 || true
+  podman network rm "${NET}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+gateway() {
+  podman rm -f -t 0 "${GW}" >/dev/null 2>&1 || true
+  podman run -d --name "${GW}" --network podman --network "${NET}:ip=${LAN}" \
+    -p "127.0.0.1:${SSH_PORT}:22" -v "${WORK}/key.pub:/home/provisioner/.ssh/authorized_keys:ro,Z" \
+    "${IMAGE}" /usr/sbin/sshd -D -e -o "GatewayPorts=$1" >/dev/null
+  for _ in $(seq 30); do ssh -F "${WORK}/ssh_config" gw true 2>/dev/null && return; sleep 1; done
+  echo "the stand-in gateway's sshd didn't come up" >&2
+  podman logs "${GW}" >&2
+  exit 1
+}
+
+provision() {
+  "${ROOT}/bin/kiln-provision" "$@" --gateway gw --lan "${LAN}" --port "${PORT}" \
+    --kickstart "${WORK}/ks.cfg" --ssh-config "${WORK}/ssh_config"
+}
+
+rm -rf "${WORK}"
+mkdir -p "${WORK}"
+ssh-keygen -q -t ed25519 -N "" -C kiln-provision-test -f "${WORK}/key"
+cat >"${WORK}/ssh_config" <<EOF
+Host gw
+  HostName 127.0.0.1
+  Port ${SSH_PORT}
+  User provisioner
+  IdentityFile ${WORK}/key
+  IdentitiesOnly yes
+  UserKnownHostsFile /dev/null
+  StrictHostKeyChecking no
+  LogLevel ERROR
+EOF
+printf '# kiln-provision test Kickstart\n' >"${WORK}/ks.cfg"
+cat >"${WORK}/Containerfile" <<EOF
+FROM ${FEDORA}
+RUN dnf -y install --setopt=install_weak_deps=False openssh-server iproute && dnf clean all \\
+    && ssh-keygen -A && useradd -m provisioner && install -d -m 0700 -o provisioner -g provisioner /home/provisioner/.ssh
+EOF
+podman build -q -t "${IMAGE}" "${WORK}" >/dev/null
+podman network rm "${NET}" >/dev/null 2>&1 || true
+podman network create --internal --subnet 192.0.2.0/24 "${NET}" >/dev/null
+
+echo "== a gateway that allows forwards to its LAN address"
+gateway clientspecified
+podman exec "${GW}" touch /run/kiln-provision-test.mark
+provision up
+shim="$(sha256sum <"${KILN_PROVISION_DIR}/srv/f45/EFI/BOOT/BOOTX64.EFI" | cut -d' ' -f1)"
+check "a LAN client fetches the shim" '[[ "$(lan_get f45/EFI/BOOT/BOOTX64.EFI | sha256sum | cut -d" " -f1)" == "${shim}" ]]'
+check "a LAN client fetches the Kickstart" '[[ "$(lan_get ks.cfg)" == "# kiln-provision test Kickstart" ]]'
+check "the GRUB menu points at the LAN address" 'lan_get f45/EFI/BOOT/grub.cfg | grep -q "inst.ks=http://${LAN}:${PORT}/ks.cfg"'
+check "the forward listens on the LAN address only" '[[ "$(ssh -F "${WORK}/ssh_config" gw ss -Htln "sport = :${PORT}" | awk "{print \$4}")" == "${LAN}:${PORT}" ]]'
+podman exec "${GW}" find / -xdev \( -path /run -o -path /tmp -o -path /var/log -o -path /proc -o -path /sys -o -path /dev \
+  -o -path /var/lib/lastlog \) \
+  -prune -o -newer /run/kiln-provision-test.mark -print >"${WORK}/gateway-changes"
+check "nothing is written to the gateway's storage but login records" '[[ ! -s "${WORK}/gateway-changes" ]]'
+provision status
+provision down
+check "after down the server has stopped" '! pgrep -f "http.server --bind 127.0.0.1 ${PORT}" >/dev/null'
+check "after down the gateway's port is closed" '[[ -z "$(ssh -F "${WORK}/ssh_config" gw ss -Htln "sport = :${PORT}")" ]]'
+check "after down a LAN client gets nothing" '! lan_get ks.cfg >/dev/null 2>&1'
+
+echo "== a CHECKSUM that Fedora's key didn't sign"
+mkdir -p "${WORK}/images"
+iso="Fedora-Everything-netinst-x86_64-45-1.4.iso" sums="Fedora-Everything-45-1.4-x86_64-CHECKSUM"
+ln -s "${HOME}/.cache/kiln/images/${iso}" "${WORK}/images/${iso}"
+sed 's/^SHA256 (Fedora-Everything-netinst/SHA256 (Fedora-Everything-NETINST/' \
+  "${HOME}/.cache/kiln/images/${sums}" >"${WORK}/images/${sums}"
+check "an altered CHECKSUM is refused before serving" \
+  '! KILN_PROVISION_IMAGES="${WORK}/images" provision up 2>"${WORK}/tampered.log" && grep -q "isn.t signed" "${WORK}/tampered.log" && [[ ! -d "${KILN_PROVISION_DIR}/srv" ]]'
+
+echo "== a gateway whose sshd keeps forwards on loopback"
+gateway no
+check "a loopback-only forward is refused and torn down" \
+  '! provision up 2>"${WORK}/loopback.log" && grep -q "GatewayPorts clientspecified" "${WORK}/loopback.log" && [[ ! -d "${KILN_PROVISION_DIR}" ]]'
+sed 's/^/  /' "${WORK}/loopback.log"
+
+((failures == 0)) || { echo "${failures} failed"; exit 1; }
+echo "all passed"

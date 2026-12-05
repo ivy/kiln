@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Serve Fedora's installer and a kiln Kickstart on a gateway's LAN, from
+# this host, for a network install (docs/how-to/provision-over-the-network.md).
+#
+#   bin/kiln-provision up --gateway DEST --lan ADDR [options]
+#   bin/kiln-provision status
+#   bin/kiln-provision down
+#
+#   --gateway DEST     the gateway, as ssh(1) names it
+#   --lan ADDR         the gateway's address on the LAN the target boots on
+#   --port PORT        the port the artifacts are served on (default 8088)
+#   --kickstart FILE   the Kickstart to serve (default: bin/kiln-kickstart's
+#                      rendering with its defaults)
+#   --ssh-config FILE  an ssh_config(5) for reaching the gateway
+#
+# up checks Fedora's netinstall ISO against the CHECKSUM file Fedora's key
+# signed, extracts it, and serves the tree with a GRUB menu that installs with
+# the Kickstart. The HTTP server listens on 127.0.0.1 here; a reverse SSH
+# tunnel exposes it as http://ADDR:PORT/ on the gateway, which stores nothing.
+# The target boots http://ADDR:PORT/f45/EFI/BOOT/BOOTX64.EFI. down stops the
+# tunnel and the server and deletes what up served.
+#
+# The gateway's sshd must let a client bind a remote forward to an address
+# (GatewayPorts clientspecified), and its firewall must accept PORT from the
+# LAN. up fails if the forward isn't listening on ADDR.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly CACHE="${HOME}/.cache/kiln"
+readonly STATE="${KILN_PROVISION_DIR:-${CACHE}/provision}"
+readonly IMAGES="${KILN_PROVISION_IMAGES:-${CACHE}/images}"
+readonly FEDORA_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/iso"
+readonly NETINST="Fedora-Everything-netinst-x86_64-45-1.4.iso"
+readonly CHECKSUM="Fedora-Everything-45-1.4-x86_64-CHECKSUM"
+# From fedora-gpg-keys, installed and verified by this host's package manager.
+readonly FEDORA_KEY="${KILN_PROVISION_FEDORA_KEY:-/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary}"
+
+log() { echo "kiln-provision: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+
+gw() {
+  local config=()
+  [[ -n "${SSH_CONFIG}" ]] && config=(-F "${SSH_CONFIG}")
+  ssh "${config[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$@"
+}
+
+# Fetches the ISO and its CHECKSUM, then checks the CHECKSUM's signature and
+# the ISO's SHA-256 against it. Run before anything is served.
+fetch() {
+  mkdir -p "${IMAGES}"
+  if [[ ! -s "${IMAGES}/${NETINST}" ]]; then
+    curl --fail --location --silent --show-error --output "${IMAGES}/${NETINST}.part" "${FEDORA_URL}/${NETINST}"
+    mv "${IMAGES}/${NETINST}.part" "${IMAGES}/${NETINST}"
+  fi
+  [[ -s "${IMAGES}/${CHECKSUM}" ]] || curl --fail --location --silent --show-error \
+    --output "${IMAGES}/${CHECKSUM}" "${FEDORA_URL}/${CHECKSUM}"
+
+  [[ -r "${FEDORA_KEY}" ]] || die "no ${FEDORA_KEY}: install fedora-gpg-keys"
+  local gnupg
+  gnupg="$(mktemp -d)"
+  gpg --quiet --homedir "${gnupg}" --dearmor --output "${gnupg}/fedora.gpg" "${FEDORA_KEY}"
+  if ! gpgv --quiet --keyring "${gnupg}/fedora.gpg" "${IMAGES}/${CHECKSUM}" 2>/dev/null; then
+    rm -rf "${gnupg}"
+    die "${CHECKSUM} isn't signed by ${FEDORA_KEY}"
+  fi
+  rm -rf "${gnupg}"
+
+  local want got
+  want="$(awk -v f="(${NETINST})" '$1 == "SHA256" && $2 == f {print $4}' "${IMAGES}/${CHECKSUM}")"
+  got="$(sha256sum "${IMAGES}/${NETINST}" | awk '{print $1}')"
+  [[ -n "${want}" && "${want}" == "${got}" ]] || die "${NETINST} doesn't match ${CHECKSUM}"
+  echo "${got}"
+}
+
+# Extracts the ISO into srv/f45 and writes a GRUB menu for BASE. Booted over
+# HTTP, GRUB's root is the server the shim came from, so the menu's paths are
+# the server's; stage2 and the Kickstart are fetched by the installer by URL.
+serve_tree() {
+  local sum="$1" base="$2" kickstart="$3" tree="${STATE}/srv/f45"
+  if [[ "$(cat "${STATE}/srv/.iso" 2>/dev/null)" != "${sum}" ]]; then
+    rm -rf "${STATE}/srv"
+    mkdir -p "${STATE}/srv"
+    KILN_TOOLS_VOLUMES="${STATE} ${IMAGES}" "${ROOT}/bin/kiln-tools" \
+      xorriso -osirrox on -indev "${IMAGES}/${NETINST}" -extract / "${tree}" 2>/dev/null
+    chmod -R u+w "${tree}"
+    echo "${sum}" >"${STATE}/srv/.iso"
+  fi
+  cat >"${tree}/EFI/BOOT/grub.cfg" <<EOF
+set default="0"
+set timeout=5
+menuentry 'Install kiln' --class fedora --class gnu-linux --class gnu --class os {
+	linux /f45/images/pxeboot/vmlinuz inst.stage2=${base}/f45 inst.ks=${base}/ks.cfg inst.text
+	initrd /f45/images/pxeboot/initrd.img
+}
+EOF
+  install -m 0644 "${kickstart}" "${STATE}/srv/ks.cfg"
+}
+
+alive() { [[ -f "${STATE}/$1.pid" ]] && kill -0 "$(cat "${STATE}/$1.pid")" 2>/dev/null; }
+
+stop() {
+  local name="$1"
+  if alive "${name}"; then
+    kill "$(cat "${STATE}/${name}.pid")"
+    for _ in $(seq 50); do alive "${name}" || break; sleep 0.1; done
+  fi
+  rm -f "${STATE}/${name}.pid"
+}
+
+# Lists the gateway's sockets listening on PORT, as ADDRESS:PORT.
+listening() {
+  gw "${GATEWAY}" ss -Htln "sport = :${PORT}" | awk '{print $4}'
+}
+
+up() {
+  [[ -n "${GATEWAY}" && -n "${LAN}" ]] || usage
+  alive http || alive tunnel && die "already up: run down first"
+  mkdir -p "${STATE}"
+  local kickstart="${KICKSTART}" sum
+  if [[ -z "${kickstart}" ]]; then
+    kickstart="${STATE}/ks.rendered"
+    "${ROOT}/bin/kiln-kickstart" >"${kickstart}"
+  fi
+  sum="$(fetch)"
+  serve_tree "${sum}" "http://${LAN}:${PORT}" "${kickstart}"
+
+  (cd "${STATE}/srv" && exec python3 -m http.server --bind 127.0.0.1 "${PORT}") \
+    >"${STATE}/http.log" 2>&1 &
+  echo $! >"${STATE}/http.pid"
+
+  local config=()
+  [[ -n "${SSH_CONFIG}" ]] && config=(-F "${SSH_CONFIG}")
+  ssh "${config[@]}" -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+    -R "${LAN}:${PORT}:127.0.0.1:${PORT}" "${GATEWAY}" >"${STATE}/tunnel.log" 2>&1 &
+  echo $! >"${STATE}/tunnel.pid"
+  printf 'GATEWAY=%q\nLAN=%q\nPORT=%q\nSSH_CONFIG=%q\n' "${GATEWAY}" "${LAN}" "${PORT}" "${SSH_CONFIG}" \
+    >"${STATE}/env"
+
+  local bound=""
+  for _ in $(seq 30); do
+    alive tunnel || break
+    bound="$(listening)" && [[ -n "${bound}" ]] && break
+    sleep 1
+  done
+  if [[ "${bound}" != "${LAN}:${PORT}" ]]; then
+    local why="${bound:-nothing}"
+    alive tunnel || why="$(tail -1 "${STATE}/tunnel.log")"
+    down
+    die "the gateway isn't listening on ${LAN}:${PORT} (${why}); its sshd needs GatewayPorts clientspecified"
+  fi
+  log "serving http://${LAN}:${PORT}/ ; boot http://${LAN}:${PORT}/f45/EFI/BOOT/BOOTX64.EFI"
+}
+
+status() {
+  [[ -f "${STATE}/env" ]] || { echo "down"; return; }
+  # shellcheck source=/dev/null
+  source "${STATE}/env"
+  alive http && echo "server: running on 127.0.0.1:${PORT}" || echo "server: stopped"
+  alive tunnel && echo "tunnel: running to ${GATEWAY}" || echo "tunnel: stopped"
+  echo "gateway listening: $(listening | tr '\n' ' ')"
+}
+
+down() {
+  if [[ -f "${STATE}/env" ]]; then
+    # shellcheck source=/dev/null
+    source "${STATE}/env"
+  fi
+  stop tunnel
+  stop http
+  if [[ -n "${GATEWAY}" ]]; then
+    local left=""
+    for _ in $(seq 10); do left="$(listening)" && [[ -z "${left}" ]] && break; sleep 1; done
+    [[ -z "${left}" ]] || die "the gateway still listens on ${left}"
+  fi
+  rm -rf "${STATE}"
+  log "down"
+}
+
+GATEWAY="" LAN="" PORT=8088 KICKSTART="" SSH_CONFIG=""
+cmd="${1:-}"
+shift || true
+while (($#)); do
+  case "$1" in
+    --gateway) GATEWAY="$2"; shift 2 ;;
+    --lan) LAN="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    --kickstart) KICKSTART="$(realpath "$2")"; shift 2 ;;
+    --ssh-config) SSH_CONFIG="$(realpath "$2")"; shift 2 ;;
+    *) usage ;;
+  esac
+done
+case "${cmd}" in
+  up) up ;;
+  status) status ;;
+  down) down ;;
+  *) usage ;;
+esac
