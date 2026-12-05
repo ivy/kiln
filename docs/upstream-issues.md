@@ -66,7 +66,7 @@ Upstream fix: `--isolate-vm` should cover the sound card's input, and `--input` 
 
 ## skift: `-o json` emits raw control characters, so `jq` rejects it
 
-`skift claim --project kiln --assignee-kind agent -o json` returned a document that `jq` refused: `Invalid string: control characters from U+0000 through U+001F must be escaped at line 19, column 223`. The node body (Markdown with tabs or similar) is written into the JSON string unescaped. Every consumer that pipes skift's JSON into `jq` breaks on such a node. Hit 2026-10-17 on core's skift.
+`skift claim --project kiln --assignee-kind agent -o json` returned a document that `jq` refused: `Invalid string: control characters from U+0000 through U+001F must be escaped at line 19, column 223`. The node body (Markdown with tabs or similar) is written into the JSON string unescaped. Every consumer that pipes skift's JSON into `jq` breaks on such a node. Hit 2026-10-17 on the operator's skift server.
 
 Workaround: strip control characters before parsing (`tr -d '\000-\037'`), which also mangles the body, or parse `-o text`.
 

@@ -303,7 +303,7 @@ done
 exit "$status"
 ```
 
-Availability: every Fedora name in the tables was resolved with `dnf repoquery` in a `fedora:44` container on core, once per architecture, against Fedora 44 plus the COPRs and RPM Fusion. `names.txt` holds one candidate name per line:
+Availability: every Fedora name in the tables was resolved with `dnf repoquery` in a `fedora:44` container on the build host, once per architecture, against Fedora 44 plus the COPRs and RPM Fusion. `names.txt` holds one candidate name per line:
 
 ```bash
 #!/usr/bin/env bash

@@ -4,7 +4,7 @@
 text
 lang en_US.UTF-8
 keyboard us
-timezone America/Los_Angeles --utc
+timezone Etc/UTC --utc
 network --bootproto=dhcp --device=link --activate --hostname=kiln
 
 zerombr

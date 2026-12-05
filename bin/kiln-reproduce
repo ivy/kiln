@@ -4,14 +4,14 @@
 # replace the Parallels VM, wait for the unattended install, and check every
 # policy the kickstart sets. Runs on the Mac that hosts the VM.
 #
-#   KILN_BUILD_HOST=core bin/kiln-reproduce
+#   KILN_BUILD_HOST=<ssh host> bin/kiln-reproduce
 #   bin/kiln-reproduce --verify     check the running VM only
 #   KILN_ISO=path bin/kiln-reproduce  use an install volume built elsewhere
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-readonly BUILD_HOST="${KILN_BUILD_HOST:-core}"
+readonly BUILD_HOST="${KILN_BUILD_HOST:-}"
 readonly CACHE="${HOME}/.cache/kiln"
 readonly ISO_DIR="${CACHE}/iso"
 readonly KNOWN_HOSTS="${CACHE}/known_hosts"
@@ -46,6 +46,7 @@ fetch_installer() {
 }
 
 build_on_host() {
+  [[ -n "${BUILD_HOST}" ]] || die "set KILN_BUILD_HOST to the build host's SSH name, or KILN_ISO to a built volume"
   local keys
   keys="$(ssh-add -L | grep -v 'Commit Signing Key')"
   [[ -n "${keys}" ]] || die "no login key in the SSH agent"
