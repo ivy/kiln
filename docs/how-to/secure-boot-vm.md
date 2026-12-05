@@ -20,11 +20,14 @@ bin/kiln-vm-x86 start --seed DIR       # cloud-init NoCloud seed from DIR/user-d
 bin/kiln-vm-x86 start --http-boot URL  # the URL handed out over DHCP, as a LAN's DHCP server would
 bin/kiln-vm-x86 start --boot-uri URL   # the URL written into the firmware, as typed into firmware setup
 bin/kiln-vm-x86 start --extra-disk target.qcow2  # a second disk, /dev/disk/by-id/virtio-kiln-extra in the guest
+bin/kiln-vm-x86 start --tap tap0      # an existing tap interface instead of qemu's own network
 ```
 
 `--keys DIR` on `create` enrolls a different hierarchy. The firmware's KEK holds DIR's KEK and Microsoft's KEKs; its db holds Microsoft's Windows, UEFI and Option ROM CAs and DIR's db.
 
 With `--http-boot`, the firmware tries PXE over IPv4 and IPv6 first and reaches HTTP boot after about two minutes. `--boot-uri` goes straight to the URL.
+
+`--tap` puts the guest on a network you build, such as a tap in a user and network namespace with your own DHCP server; there's no SSH port forward on it. [The HTTP boot spike](../spikes/http-boot.md) tests dnsmasq that way.
 
 `--extra-disk` lets one guest install onto a disk that another guest then boots: `create --disk-image target.qcow2` in a second VM layers a copy-on-write disk over it. [The sealed composefs spike](../spikes/sealed-composefs.md) installs this way. From the guest, the host's loopback is `10.0.2.2`, so serve files on `127.0.0.1` and point the guest at `http://10.0.2.2:PORT/...`.
 
