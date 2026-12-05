@@ -46,6 +46,13 @@ RUN --mount=type=secret,id=console_hash \
 RUN kver="$(ls /usr/lib/modules)" \
     && dracut --force "/usr/lib/modules/${kver}/initramfs.img" "${kver}"
 
+# Spike only: a generation number, so successive builds differ for the
+# lifecycle tests in docs/spikes/composefs-lifecycle.md. Each /etc file
+# exercises one side of the /etc merge: one is edited locally, one isn't.
+ARG generation=0
+RUN printf '%s\n' "${generation}" | tee /usr/lib/kiln-spike-generation \
+      /etc/kiln-spike-edited.conf /etc/kiln-spike-untouched.conf >/dev/null
+
 # The signing tools, from the same rootfs so `bootc container ukify` is the
 # image's own bootc.
 FROM rootfs AS tools
