@@ -2,7 +2,8 @@
 # composefs digest of its root filesystem is on the command line of a UKI
 # signed for Secure Boot, so the firmware verifies the boot loader and the
 # UKI, and the kernel verifies every file of /usr against the digest.
-# bin/kiln-build builds it.
+# bin/kiln-build builds the root filesystem here, rechunks it and seals it
+# with Containerfile.seal.
 #
 # Each package kiln builds from a spec under packages/ has its own stage, so a
 # change to one spec rebuilds only that package, and only its RPMs reach the
@@ -237,26 +238,3 @@ LABEL containers.bootc="1" ostree.bootable="true" \
       org.opencontainers.image.licenses="ISC"
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
-
-# The UKI's signature covers everything in it. The kernel inside keeps
-# Fedora's own signature and isn't signed again (--no-sign-kernel: ukify can't
-# ask systemd-sbsign whether a binary is already signed).
-FROM tools AS uki
-ARG SB_KEY_SOURCE
-RUN --network=none \
-    --mount=type=bind,from=split,target=/target \
-    --mount=type=bind,from=kernel,source=/kernel,target=/kernel \
-    --mount=type=secret,id=db_key --mount=type=secret,id=db_cert \
-    key=/run/secrets/db_key provider= \
-    && if [ "${SB_KEY_SOURCE}" != file ]; then \
-         key="$(cat /run/secrets/db_key)"; provider="--signing-provider=${SB_KEY_SOURCE#provider:}"; \
-       fi \
-    && kver="$(ls /kernel)" && mkdir /out \
-    && bootc container ukify --rootfs /target --kernel-dir "/kernel/${kver}" -- \
-         --output "/out/${kver}.efi" --signtool systemd-sbsign ${provider} --no-sign-kernel \
-         --secureboot-private-key "${key}" --secureboot-certificate /run/secrets/db_cert
-
-# /boot is outside the composefs digest; the UKI there is covered by its
-# Secure Boot signature instead.
-FROM split AS sealed
-COPY --from=uki /out/*.efi /boot/EFI/Linux/

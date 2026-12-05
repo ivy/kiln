@@ -1,0 +1,42 @@
+# Seals a kiln image: makes the UKI whose command line carries the composefs
+# digest of SPLIT, signs it for Secure Boot, and adds it to SPLIT.
+# bin/kiln-build builds it after the Containerfile, with every argument an
+# image ID: SPLIT the rechunked root filesystem, KERNEL and TOOLS the
+# Containerfile's kernel and tools stages.
+#
+# It is always built with --no-cache. podman's build cache leaves the content
+# of a from= mount out of a step's cache key, so a cached UKI step could seal
+# one image with another's digest (kiln#105).
+ARG SPLIT
+ARG KERNEL
+ARG TOOLS
+# How the db key (secret db_key) with its certificate (secret db_cert) is
+# read: "file", the key itself, or "provider:NAME", an OpenSSL provider such
+# as pkcs11, with db_key holding the key's URI.
+ARG SB_KEY_SOURCE=file
+
+FROM ${SPLIT} AS split
+FROM ${KERNEL} AS kernel
+
+# The UKI's signature covers everything in it. The kernel inside keeps
+# Fedora's own signature and isn't signed again (--no-sign-kernel: ukify can't
+# ask systemd-sbsign whether a binary is already signed).
+FROM ${TOOLS} AS uki
+ARG SB_KEY_SOURCE
+RUN --network=none \
+    --mount=type=bind,from=split,target=/target \
+    --mount=type=bind,from=kernel,source=/kernel,target=/kernel \
+    --mount=type=secret,id=db_key --mount=type=secret,id=db_cert \
+    key=/run/secrets/db_key provider= \
+    && if [ "${SB_KEY_SOURCE}" != file ]; then \
+         key="$(cat /run/secrets/db_key)"; provider="--signing-provider=${SB_KEY_SOURCE#provider:}"; \
+       fi \
+    && kver="$(ls /kernel)" && mkdir /out \
+    && bootc container ukify --rootfs /target --kernel-dir "/kernel/${kver}" -- \
+         --output "/out/${kver}.efi" --signtool systemd-sbsign ${provider} --no-sign-kernel \
+         --secureboot-private-key "${key}" --secureboot-certificate /run/secrets/db_cert
+
+# /boot is outside the composefs digest; the UKI there is covered by its
+# Secure Boot signature instead.
+FROM split AS sealed
+COPY --from=uki /out/*.efi /boot/EFI/Linux/

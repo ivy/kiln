@@ -11,6 +11,13 @@
 #   none     no UKI and no seal: the rootfs stage, for platforms kiln doesn't
 #            seal yet
 #
+# A sealed build takes three steps. podman builds the Containerfile's split
+# stage, the root filesystem as it ships, with its kernel and tools stages.
+# The image's own chunkah splits that into layers by package, so an update
+# downloads only the layers it changes (docs/spikes/rechunking.md). podman
+# then builds Containerfile.seal, uncached, which makes the UKI from the
+# chunked image and adds it, so the composefs digest is the chunked image's.
+#
 # KILN_SB_KEY_SOURCE says how the key is read: "file" (the default), or
 # "provider:NAME" for an OpenSSL provider such as pkcs11, with db.key holding
 # the key's URI instead of the key. KILN_BUILD_MEMORY and KILN_BUILD_CPUS
@@ -31,28 +38,85 @@ main() {
   shift 2
   local platform="${1:-linux/amd64}" tag="${2:-localhost/kiln:latest}"
 
-  local keys="" target=sealed
+  local keys=""
   case "${sign}" in
     test) keys="${HOME}/.cache/kiln/test-keys" ;;
     release) keys=/var/lib/kiln/keys ;;
-    none) target=rootfs ;;
+    none) ;;
     *) die "--sign takes test, release or none, not ${sign}" ;;
   esac
 
   local args=(
     --platform "${platform}" --jobs 1 --memory "${MEMORY}"
     --cpu-period 100000 --cpu-quota "$((CPUS * 100000))"
-    --file "${ROOT}/Containerfile" --target "${target}" --tag "${tag}"
   )
-  if [[ -n "${keys}" ]]; then
-    [[ -r "${keys}/db.key" && -r "${keys}/db.pem" ]] ||
-      die "can't read db.key and db.pem in ${keys}$([[ ${sign} == release ]] && echo '; run as root')"
-    args+=(
-      --build-arg "SB_KEY_SOURCE=${KEY_SOURCE}"
-      --secret "id=db_key,src=${keys}/db.key" --secret "id=db_cert,src=${keys}/db.pem"
-    )
+  if [[ -z "${keys}" ]]; then
+    nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target rootfs --tag "${tag}" "${ROOT}"
+    return
   fi
-  nice podman build "${args[@]}" "${ROOT}"
+  [[ -r "${keys}/db.key" && -r "${keys}/db.pem" ]] ||
+    die "can't read db.key and db.pem in ${keys}$([[ ${sign} == release ]] && echo '; run as root')"
+  args+=(
+    --build-arg "SB_KEY_SOURCE=${KEY_SOURCE}"
+    --secret "id=db_key,src=${keys}/db.key" --secret "id=db_cert,src=${keys}/db.pem"
+  )
+
+  work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-build.XXXXXX")"
+  readonly work
+  trap 'rm -rf "${work}"' EXIT
+  local stage
+  for stage in split tools kernel; do
+    nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target "${stage}" \
+      --iidfile "${work}/${stage}" "${ROOT}" >&2
+  done
+  local chunked
+  chunked="$(rechunk "$(cat "${work}/split")" "$(cat "${work}/tools")")"
+  mkdir "${work}/context"
+  nice podman build "${args[@]}" --no-cache --file "${ROOT}/Containerfile.seal" \
+    --build-arg "SPLIT=${chunked}" --build-arg "KERNEL=$(cat "${work}/kernel")" \
+    --build-arg "TOOLS=$(cat "${work}/tools")" --tag "${tag}" "${work}/context"
+  verify_seal "${tag}" "${chunked}" "$(cat "${work}/tools")"
+}
+
+# Fails unless the UKI in image SEALED carries the composefs digest of image
+# SPLIT, computed again here by the bootc in image TOOLS.
+verify_seal() {
+  local sealed="$1" split="$2" tools="$3" computed carried
+  computed="$(podman run --rm --network=none --security-opt label=disable \
+    --mount "type=image,src=${split},dst=/target" "${tools}" \
+    bootc container compute-composefs-digest /target)"
+  carried="$(podman run --rm --network=none --security-opt label=disable \
+    --mount "type=image,src=${sealed},dst=/sealed" "${tools}" python3 -c '
+import glob, pefile
+(uki,) = glob.glob("/sealed/boot/EFI/Linux/*.efi")
+pe = pefile.PE(uki)
+(cmdline,) = [s.get_data().rstrip(b"\0").decode() for s in pe.sections if s.Name.rstrip(b"\0") == b".cmdline"]
+print(*[w.split("=", 1)[1] for w in cmdline.split() if w.startswith("composefs.digest=")])')"
+  # The command line names the digest's format before it (v1-sha512-12:).
+  [[ -n "${computed}" && "${carried#*:}" == "${computed}" ]] ||
+    die "the UKI carries composefs digest '${carried}', but the image's is '${computed}'"
+  echo "kiln-build: ${sealed} carries composefs digest ${carried}" >&2
+}
+
+# Splits image SPLIT into layers with the chunkah in image TOOLS, and prints
+# the ID of the result. chunkah sets the mtime of each file it can't date from
+# a package to SOURCE_DATE_EPOCH or earlier; kiln's build writes those files
+# after the base image was made, so the base image's creation time gives a
+# file the same mtime in every build, and unchanged files make identical
+# layers. /sysroot holds the base image's OSTree repository, which a composefs
+# system doesn't use.
+rechunk() {
+  local split="$1" tools="$2" base epoch
+  base="$(sed -n 's/^ARG BASE=//p' "${ROOT}/Containerfile")"
+  epoch="$(podman image inspect --format '{{.Created.Unix}}' "${base}")"
+  nice podman run --rm --network=none --memory "${MEMORY}" --cpus "${CPUS}" --security-opt label=disable \
+    --mount "type=image,src=${split},dst=/chunkah" --volume "${work}:/work" \
+    --env "CHUNKAH_CONFIG_STR=$(podman image inspect "${split}")" --env "SOURCE_DATE_EPOCH=${epoch}" \
+    "${tools}" chunkah build --rootfs /chunkah --prune /sysroot/ --output oci:/work/chunked >&2
+  # The OCI layout is this build's own output, which the host's trust policy
+  # has no rule for.
+  echo '{"default": [{"type": "insecureAcceptAnything"}]}' >"${work}/accept.json"
+  podman pull --quiet --signature-policy "${work}/accept.json" "oci:${work}/chunked"
 }
 
 main "$@"
