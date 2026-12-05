@@ -1,0 +1,3 @@
+# Mount options for the root Btrfs, on the command line every device shares
+# (docs/reference/disk-layout.md).
+kargs = ["rootflags=compress=zstd:1"]

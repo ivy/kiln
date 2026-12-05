@@ -4,7 +4,9 @@
 # docs/src/building/bootc-sealed-images.7.md at v1.17.1.
 #
 # Secrets (podman build --secret): db_key and db_cert sign systemd-boot and
-# the UKI; console_hash is a crypt(3) hash for the spike's console user.
+# the UKI; console_hash is a crypt(3) hash for the spike's console user. The
+# build context "system" (podman build --build-context) is kiln's
+# files/system.
 
 FROM quay.io/fedora/fedora-bootc:latest@sha256:af8c13aa0d365ceb9bc82f0245da840e21efc9c95e9e809c572cf4bdc1d48cb4 AS rootfs
 
@@ -14,7 +16,7 @@ FROM quay.io/fedora/fedora-bootc:latest@sha256:af8c13aa0d365ceb9bc82f0245da840e2
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp \
     --mount=type=tmpfs,target=/var/cache --mount=type=tmpfs,target=/var/log \
     --mount=type=tmpfs,target=/var/lib/dnf \
-    dnf -y install systemd-boot-unsigned \
+    dnf -y install systemd-boot-unsigned zram-generator-defaults \
     && rpm -e bootupd shim-x64 \
     && rm -rf /usr/lib/bootupd/updates
 
@@ -41,6 +43,15 @@ RUN --mount=type=secret,id=console_hash \
          -p "$(cat /run/secrets/console_hash)" ivy \
     && printf 'kargs = ["console=tty0", "console=ttyS0,115200n8"]\n' \
          > /usr/lib/bootc/kargs.d/10-console.toml
+
+# kiln's disk layout, from kiln's own files/system (the build context named
+# "system"): kernel arguments for Btrfs and LUKS, and the overflow swapfile.
+# zram comes from zram-generator-defaults above. docs/reference/disk-layout.md.
+COPY --from=system usr/lib/bootc/kargs.d/20-kiln-disk.toml /usr/lib/bootc/kargs.d/
+COPY --from=system usr/lib/systemd/system/kiln-swapfile.service \
+     usr/lib/systemd/system/var-swap-swapfile.swap /usr/lib/systemd/system/
+COPY --from=system usr/libexec/kiln/make-swapfile /usr/libexec/kiln/
+RUN systemctl enable var-swap-swapfile.swap
 
 # The initramfs picks up setup-root-conf.toml through the 51bootc module.
 RUN kver="$(ls /usr/lib/modules)" \

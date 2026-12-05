@@ -1,0 +1,13 @@
+[Unit]
+Description=kiln's overflow swapfile
+Documentation=file:/usr/libexec/kiln/make-swapfile
+Wants=kiln-swapfile.service
+After=kiln-swapfile.service
+
+# Below zram's 100, so the kernel uses it only once zram is full.
+[Swap]
+What=/var/swap/swapfile
+Priority=10
+
+[Install]
+WantedBy=swap.target

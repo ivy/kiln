@@ -69,6 +69,7 @@ build() {
   nice podman build --jobs 1 --memory 6g \
     --secret "id=db_key,src=${KEYS}/db.key" --secret "id=db_cert,src=${KEYS}/db.pem" \
     --secret "id=console_hash,src=${CACHE}/console-hash" \
+    --build-context "system=${ROOT}/files/system" \
     -t "${IMAGE}" "${HERE}" >"${WORK}/build.log" 2>&1 || {
     tail -30 "${WORK}/build.log" >&2
     exit 1

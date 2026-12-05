@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Make kiln's overflow swapfile, /var/swap/swapfile, in a Btrfs subvolume of
+# its own (docs/reference/disk-layout.md). Does nothing when the file exists
+# or /var isn't Btrfs.
+set -euo pipefail
+
+readonly DIR=/var/swap
+readonly FILE="${DIR}/swapfile"
+readonly SIZE=8g
+
+[[ -e "${FILE}" ]] && exit 0
+if [[ "$(stat --file-system --format=%T /var)" != btrfs ]]; then
+  echo "make-swapfile: /var is not Btrfs; no swapfile"
+  exit 0
+fi
+[[ -d "${DIR}" ]] || btrfs subvolume create "${DIR}"
+# Made under another name and renamed, so a file cut short by a crash is
+# never taken for the swapfile.
+rm -f "${FILE}.new"
+btrfs filesystem mkswapfile --size "${SIZE}" "${FILE}.new"
+mv "${FILE}.new" "${FILE}"

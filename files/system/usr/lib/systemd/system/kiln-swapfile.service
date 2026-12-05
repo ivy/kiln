@@ -1,0 +1,14 @@
+[Unit]
+Description=Make kiln's overflow swapfile
+Documentation=file:/usr/libexec/kiln/make-swapfile
+# Runs before swap.target, which sysinit.target pulls in, so it can't have
+# the default dependencies on sysinit.target.
+DefaultDependencies=no
+RequiresMountsFor=/var
+ConditionPathExists=!/var/swap/swapfile
+Before=var-swap-swapfile.swap shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/make-swapfile

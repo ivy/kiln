@@ -149,11 +149,12 @@ RUN --mount=type=tmpfs,target=/run \
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
 # kernel-modules-hook and has no counterpart. kiln adds its first-boot
-# firewall rules, its Flathub apps and Tailscale.
+# firewall rules, its Flathub apps, Tailscale and its overflow swapfile.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
+      var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
     && systemctl --global enable kiln-omarchy-provision.service
 
