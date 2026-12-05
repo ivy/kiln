@@ -5,7 +5,7 @@
 # can hand the firmware an HTTP boot URL. Plain qemu, run as the calling user;
 # state lives in ~/.cache/kiln/vm/<name> and nothing else.
 #
-#   bin/kiln-vm-x86 create [--keys DIR] [--disk-size SIZE] [--disk-image IMG]
+#   bin/kiln-vm-x86 create [--keys DIR | --setup-mode] [--disk-size SIZE] [--disk-image IMG]
 #   bin/kiln-vm-x86 start [--cdrom ISO] [--seed DIR] [--http-boot URL | --boot-uri URL]
 #                         [--extra-disk QCOW2]
 #   bin/kiln-vm-x86 status | stop | destroy
@@ -15,6 +15,10 @@
 # firmware tries PXE first and reaches HTTP boot after about two minutes.
 # --boot-uri writes the URL into the firmware as the next boot, as typing it
 # into firmware setup would.
+#
+# --setup-mode leaves the firmware's key store empty and Secure Boot off, as
+# on a device whose keys were cleared in firmware setup, for testing how keys
+# are enrolled.
 #
 # --extra-disk attaches a second virtio disk, /dev/disk/by-id/virtio-kiln-extra
 # in the guest, for installing onto a disk another guest will boot.
@@ -53,28 +57,35 @@ running_vm() {
 }
 
 create() {
-  local keys="${CACHE}/test-keys" size=64G image=""
+  local keys="${CACHE}/test-keys" size=64G image="" setup=""
   while (($#)); do
     case "$1" in
       --keys) keys="$2"; shift 2 ;;
+      --setup-mode) setup=1; shift ;;
       --disk-size) size="$2"; shift 2 ;;
       --disk-image) image="$(realpath "$2")"; shift 2 ;;
       *) die "create: unknown option $1" ;;
     esac
   done
   [[ -e "${DIR}" ]] && die "${NAME} exists; destroy it first"
-  [[ -f "${keys}/pk.pem" && -f "${keys}/kek.pem" && -f "${keys}/db.pem" ]] ||
-    die "no PK/KEK/db certificates in ${keys} (bin/kiln-keys test makes them)"
-  mkdir -p "${DIR}/tpm"
+  if [[ -n "${setup}" ]]; then
+    mkdir -p "${DIR}/tpm"
+    cp "${OVMF}/OVMF_VARS_4M.qcow2" "${DIR}/vars.qcow2"
+    keys="none: setup mode"
+  else
+    [[ -f "${keys}/pk.pem" && -f "${keys}/kek.pem" && -f "${keys}/db.pem" ]] ||
+      die "no PK/KEK/db certificates in ${keys} (bin/kiln-keys test makes them)"
+    mkdir -p "${DIR}/tpm"
 
-  # KEK: the given KEK and Microsoft's; db: Microsoft's and the given db; PK
-  # replaced last with the given PK. Secure Boot on.
-  "${ROOT}/bin/kiln-tools" virt-fw-vars --input "${OVMF}/OVMF_VARS_4M.qcow2" \
-    --output "${DIR}/vars.qcow2" \
-    --enroll-cert "${keys}/kek.pem" \
-    --set-pk "$(cat "${keys}/owner.guid")" "${keys}/pk.pem" \
-    --add-db "$(cat "${keys}/owner.guid")" "${keys}/db.pem" \
-    --sb 2>/dev/null
+    # KEK: the given KEK and Microsoft's; db: Microsoft's and the given db; PK
+    # replaced last with the given PK. Secure Boot on.
+    "${ROOT}/bin/kiln-tools" virt-fw-vars --input "${OVMF}/OVMF_VARS_4M.qcow2" \
+      --output "${DIR}/vars.qcow2" \
+      --enroll-cert "${keys}/kek.pem" \
+      --set-pk "$(cat "${keys}/owner.guid")" "${keys}/pk.pem" \
+      --add-db "$(cat "${keys}/owner.guid")" "${keys}/db.pem" \
+      --sb 2>/dev/null
+  fi
 
   if [[ -n "${image}" ]]; then
     qemu-img create -q -f qcow2 -F "$(qemu-img info --output=json "${image}" | jq -r .format)" \

@@ -1,43 +1,129 @@
 #!/usr/bin/env bash
-# Generate a Secure Boot key hierarchy (PK, KEK, db) as PEM certificates and
-# keys, plus an EFI signature-owner GUID, in a directory of their own.
+# Generate kiln's keys in a directory of their own:
+# - a Secure Boot hierarchy (PK, KEK, db) as PEM certificates and keys, with
+#   an EFI signature-owner GUID;
+# - signed EFI variable updates (auth/PK.auth, KEK.auth, db.auth) that enroll
+#   it next to Microsoft's certificates in keys/microsoft/;
+# - a sigstore key pair that signs images (image.private, image.pub), with
+#   the private key's passphrase (image.passphrase).
+# What already exists is kept, so a rerun only fills in what is missing; the
+# .auth files are remade each run, since they carry a timestamp.
 #
 #   bin/kiln-keys test [dir]    throwaway keys for VMs (default ~/.cache/kiln/test-keys)
+#   sudo bin/kiln-keys release  release keys in /var/lib/kiln/keys, readable only
+#                               by root; their public halves are copied to keys/release/
 #
-# KILN_KEY_BITS sets the RSA size (default 4096). Keys are never written inside
-# the checkout.
+# KILN_SB_KEY is the Secure Boot keys' type, as openssl req -newkey takes it
+# (default rsa:4096: firmware verifies RSA, and how large varies by firmware).
+# Private keys are never written inside the checkout. The tools run in
+# bin/kiln-tools.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-readonly BITS="${KILN_KEY_BITS:-4096}"
+readonly SB_KEY="${KILN_SB_KEY:-rsa:4096}"
+readonly RELEASE_DIR=/var/lib/kiln/keys
+# The owner GUID Microsoft's certificates carry in signature lists.
+readonly MICROSOFT_OWNER=77fa9abd-0359-4d32-bd60-28f4e78f784b
+# Firmware writes these, without APPEND_WRITE: each update replaces the whole
+# variable, so what is enrolled is exactly the list in the file.
+readonly ATTRS=NON_VOLATILE,BOOTSERVICE_ACCESS,RUNTIME_ACCESS
+# Microsoft's KEKs, then their db certificates: Windows, third-party UEFI and
+# option ROMs, 2011 and 2023 generations.
+readonly MICROSOFT_KEK=(ms-kek-2011 ms-kek-2023)
+readonly MICROSOFT_DB=(windows-2011 windows-2023 ms-uefi-2011 ms-uefi-2023 ms-uefi-rom-2023)
 
 die() {
   echo "kiln-keys: $*" >&2
   exit 1
 }
 
+# In the tools container, as the caller: everything below writes to ${dir}.
 generate() {
+  local dir="$1" label="$2" name lower
+  umask 077
+  [[ -s "${dir}/owner.guid" ]] || cat /proc/sys/kernel/random/uuid >"${dir}/owner.guid"
+  for name in PK KEK db; do
+    lower="${name,,}"
+    [[ -s "${dir}/${lower}.key" ]] && continue
+    openssl req -quiet -new -x509 -sha256 -days 3650 \
+      -newkey "${SB_KEY}" -nodes -subj "/CN=${label} ${name}/" \
+      -keyout "${dir}/${lower}.key" -out "${dir}/${lower}.pem"
+    chmod 644 "${dir}/${lower}.pem"
+  done
+  if [[ ! -s "${dir}/image.private" ]]; then
+    openssl rand -base64 32 >"${dir}/image.passphrase"
+    skopeo generate-sigstore-key --output-prefix "${dir}/image" \
+      --passphrase-file "${dir}/image.passphrase" >/dev/null
+    chmod 644 "${dir}/image.pub"
+  fi
+  sign_updates "${dir}"
+}
+
+# One EFI_SIGNATURE_LIST per certificate, concatenated: a variable may hold
+# several lists.
+# sbsiglist truncates its output file, so it writes to a file of its own.
+esl() {
+  local owner="$1" pem="$2" work
+  work="$(mktemp -d)"
+  openssl x509 -in "${pem}" -outform DER -out "${work}/cert.der"
+  sbsiglist --owner "${owner}" --type x509 --output "${work}/cert.esl" "${work}/cert.der"
+  cat "${work}/cert.esl"
+  rm -rf "${work}"
+}
+
+sign_updates() {
+  local dir="$1" auth="$1/auth" owner cert
+  owner="$(cat "${dir}/owner.guid")"
+  mkdir -p "${auth}"
+  esl "${owner}" "${dir}/pk.pem" >"${auth}/PK.esl"
+  {
+    esl "${owner}" "${dir}/kek.pem"
+    for cert in "${MICROSOFT_KEK[@]}"; do esl "${MICROSOFT_OWNER}" "${ROOT}/keys/microsoft/${cert}.pem"; done
+  } >"${auth}/KEK.esl"
+  {
+    esl "${owner}" "${dir}/db.pem"
+    for cert in "${MICROSOFT_DB[@]}"; do esl "${MICROSOFT_OWNER}" "${ROOT}/keys/microsoft/${cert}.pem"; done
+  } >"${auth}/db.esl"
+  # The PK signs itself and the KEK; the KEK signs db.
+  sbvarsign --attr "${ATTRS}" --key "${dir}/pk.key" --cert "${dir}/pk.pem" \
+    --output "${auth}/PK.auth" PK "${auth}/PK.esl" >/dev/null
+  sbvarsign --attr "${ATTRS}" --key "${dir}/pk.key" --cert "${dir}/pk.pem" \
+    --output "${auth}/KEK.auth" KEK "${auth}/KEK.esl" >/dev/null
+  sbvarsign --attr "${ATTRS}" --key "${dir}/kek.key" --cert "${dir}/kek.pem" \
+    --output "${auth}/db.auth" db "${auth}/db.esl" >/dev/null
+  chmod 644 "${auth}"/*
+  chmod 755 "${auth}"
+}
+
+in_tools() {
   local dir="$1" label="$2"
   case "$(realpath -m "${dir}")" in
     "${ROOT}" | "${ROOT}"/*) die "refusing to write keys inside the checkout: ${dir}" ;;
   esac
-  [[ -e "${dir}/db.key" ]] && die "keys already exist in ${dir}"
   mkdir -p "${dir}"
   chmod 700 "${dir}"
-  uuidgen >"${dir}/owner.guid"
-  for name in PK KEK db; do
-    local lower="${name,,}"
-    "${ROOT}/bin/kiln-tools" openssl req -quiet -new -x509 -sha256 -days 3650 \
-      -newkey "rsa:${BITS}" -nodes \
-      -subj "/CN=${label} ${name}/" \
-      -keyout "${dir}/${lower}.key" -out "${dir}/${lower}.pem"
-  done
-  chmod 600 "${dir}"/*.key
-  echo "kiln-keys: ${label} PK, KEK and db (RSA ${BITS}) in ${dir}"
+  KILN_TOOLS_VOLUMES="${dir}" "${ROOT}/bin/kiln-tools" \
+    env KILN_SB_KEY="${SB_KEY}" "${ROOT}/bin/kiln-keys" _generate "${dir}" "${label}"
+  echo "kiln-keys: ${label} keys (${SB_KEY}, sigstore) and enrollment updates in ${dir}"
+}
+
+release() {
+  [[ ${EUID} -eq 0 ]] || die "release keys are root's: run it with sudo"
+  install -d -m 0700 -o root -g root "$(dirname "${RELEASE_DIR}")" "${RELEASE_DIR}"
+  in_tools "${RELEASE_DIR}" "kiln release"
+  local public="${ROOT}/keys/release" owner
+  owner="$(stat -c %u:%g "${ROOT}")"
+  install -d -m 0755 -o "${owner%:*}" -g "${owner#*:}" "${public}" "${public}/auth"
+  install -m 0644 -o "${owner%:*}" -g "${owner#*:}" \
+    "${RELEASE_DIR}"/{owner.guid,pk.pem,kek.pem,db.pem,image.pub} "${public}/"
+  install -m 0644 -o "${owner%:*}" -g "${owner#*:}" "${RELEASE_DIR}"/auth/*.auth "${public}/auth/"
+  echo "kiln-keys: public halves in ${public}"
 }
 
 case "${1:-}" in
-  test) generate "${2:-${HOME}/.cache/kiln/test-keys}" "kiln test" ;;
-  *) die "usage: kiln-keys test [dir]" ;;
+  test) in_tools "${2:-${HOME}/.cache/kiln/test-keys}" "kiln test" ;;
+  release) release ;;
+  _generate) generate "$2" "$3" ;;
+  *) die "usage: kiln-keys test [dir] | sudo kiln-keys release" ;;
 esac

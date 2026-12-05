@@ -2,7 +2,8 @@
 # Run a command in kiln's tools container (tools/Containerfile), building it
 # first when the Containerfile has changed. The checkout, kiln's cache and the
 # host's OVMF firmware are mounted at the same paths, and files are written as
-# the calling user.
+# the calling user. KILN_TOOLS_VOLUMES names more directories to mount the same
+# way, separated by spaces. Run as root, it uses root's own image store.
 #
 #   bin/kiln-tools virt-fw-vars --help
 #   KILN_TOOLS_INTERACTIVE=1 bin/kiln-tools bash
@@ -24,10 +25,16 @@ if ! podman image exists "${IMAGE}"; then
 fi
 
 mkdir -p "${CACHE}"
-tty=()
-[[ -n "${KILN_TOOLS_INTERACTIVE:-}" ]] && tty=(--tty)
-exec podman run --rm --interactive "${tty[@]}" \
-  --userns=keep-id --security-opt label=disable \
+args=()
+[[ -n "${KILN_TOOLS_INTERACTIVE:-}" ]] && args+=(--tty)
+# keep-id maps the caller to the same uid inside; rootful podman has no such
+# mode and needs none.
+[[ ${EUID} -eq 0 ]] || args+=(--userns=keep-id)
+for dir in ${KILN_TOOLS_VOLUMES:-}; do
+  args+=(--volume "${dir}:${dir}")
+done
+exec podman run --rm --interactive "${args[@]}" \
+  --security-opt label=disable \
   --volume "${ROOT}:${ROOT}" --volume "${CACHE}:${CACHE}" \
   --volume /usr/share/edk2:/usr/share/edk2:ro \
   --workdir "${PWD}" \
