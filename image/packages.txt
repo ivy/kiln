@@ -176,6 +176,12 @@ tailscale
 openssh-server
 mosh
 
+# kiln: diagnostics. Disk health, NVMe tools and firmware updates;
+# fedora-bootc carries the last two already.
+smartmontools
+nvme-cli
+fwupd
+
 # Desktop plumbing that quay.io/fedora-ostree-desktops/base-atomic carried and
 # fedora-bootc lacks. Omarchy's lists assume Arch's base and a desktop's
 # hardware support; these supply them on a server-shaped base.

@@ -28,7 +28,7 @@ The chain of trust runs from UEFI Secure Boot through systemd-boot and a signed 
 - **A sealed UKI.** The composefs digest of the image is part of the UKI's kernel command line, and the UKI is signed, so the firmware's signature check covers the whole OS. Fedora has published [sealed test images](https://fedoramagazine.org/sealed-atomic-desktops-test-images/) built this way.
 - **systemd-boot** loads the UKIs ([bootc: bootloaders](https://bootc.dev/bootc/bootloaders.html)).
 - **Secure Boot with kiln's own keys.** kiln enrolls its own PK, KEK and db and keeps Microsoft's KEK and db certificates. Keeping them lets option ROMs, firmware updates and Fedora's stock installer keep working, at the cost of trusting anything Microsoft's third-party CA signs. Whether to drop that CA is a later discussion.
-- **Kernel lockdown stays on.** Fedora's kernel enables it under Secure Boot (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Lockdown refuses hibernation, because a hibernation image is kernel memory read back from disk with no signature, so kiln has no hibernation for now. Suspend works.
+- **Kernel lockdown stays on.** Fedora's kernel enables it under Secure Boot (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Lockdown refuses hibernation, because a hibernation image is kernel memory read back from disk with no signature, so kiln has no hibernation for now. Suspend works. kdump is off: lockdown would load a kernel signed with kiln's db key, but the crash kernel can't unlock the encrypted root ([kdump.md](spikes/kdump.md)).
 
 A sealed UKI's command line is the same on every device, so it cannot carry per-device identifiers such as a LUKS or filesystem UUID. Devices find their root through systemd's discoverable-partitions conventions.
 
