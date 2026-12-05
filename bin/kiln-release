@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# Build, push, sign and attest a kiln release.
+#
+#   sudo bin/kiln-release                ghcr.io/ivy/kiln, signed with the release keys
+#   bin/kiln-release --rehearse [IMAGE]  the local test registry, signed with the test keys
+#
+# A release is an OCI index holding kiln's sealed amd64 image, pushed by
+# digest and then tagged:
+#   FEDORA.YYYYMMDD.N  immutable; N counts that day's releases from 0
+#   git-SHA            immutable; one release per commit
+#   candidate          the newest release, moved last, once everything verifies
+# The index and each image in it are signed with the image key as sigstore
+# attachments, the format /etc/containers/policy.json verifies on a device.
+# Each image also carries a CycloneDX SBOM and SLSA provenance as cosign
+# attestations, signed with the same key and recorded in no transparency log.
+# arm64 isn't sealed yet, so it isn't released.
+#
+# A release builds from a clean checkout, as root: the release keys in
+# /var/lib/kiln/keys are root's alone. Pushing to ghcr.io uses root's registry
+# login (sudo podman login ghcr.io).
+#
+# --rehearse runs the same steps against KILN_RELEASE_REPO (default
+# 127.0.0.1:5050/kiln-rehearsal) over plain HTTP, as the calling user with
+# ~/.cache/kiln/test-keys. Given IMAGE, a local image built with
+# bin/kiln-build --sign test, it releases that instead of building.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly UPSTREAM=https://github.com/ivy/kiln
+
+log() { echo "kiln-release: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+# Runs a command in bin/kiln-tools with the work and key directories mounted
+# and the registry login, if there is one, readable.
+tools() {
+  local volumes="${work} ${keys}" env=(env)
+  if [[ -r "${auth}" ]]; then
+    volumes+=" $(dirname "${auth}")"
+    env+=("REGISTRY_AUTH_FILE=${auth}")
+  fi
+  # syft downloads each image's layers to read them: into work, not the
+  # container's own storage.
+  env+=("TMPDIR=${work}")
+  [[ -n "${insecure}" ]] && env+=(SYFT_REGISTRY_INSECURE_USE_HTTP=true)
+  KILN_TOOLS_VOLUMES="${volumes}" "${ROOT}/bin/kiln-tools" "${env[@]}" "$@"
+}
+
+# Signs DIGEST in REPO in place, as a sigstore attachment naming TAG.
+sign() {
+  local digest="$1" tag="$2"
+  tools skopeo --policy "${work}/accept.json" copy --quiet --preserve-digests \
+    --multi-arch index-only "${tls[@]}" --registries.d "${work}/registries.d" \
+    --sign-by-sigstore-private-key "${keys}/image.private" \
+    --sign-passphrase-file "${keys}/image.passphrase" --sign-identity "${repo}:${tag}" \
+    "docker://${repo}@${digest}" "docker://${repo}@${digest}"
+}
+
+# Attaches PREDICATE of TYPE to DIGEST. The passphrase is read inside the
+# container, so it is in no command line.
+attest() {
+  local digest="$1" type="$2" predicate="$3"
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  tools bash -c 'COSIGN_PASSWORD="$(cat "$1")"; export COSIGN_PASSWORD; shift; exec "$@"' bash "${keys}/image.passphrase" \
+    cosign attest --yes --key "${keys}/image.private" --signing-config "${work}/signing-config.json" \
+    ${insecure:+--allow-http-registry} --type "${type}" --predicate "${predicate}" "${repo}@${digest}" \
+    >/dev/null
+}
+
+# Verifies DIGEST's signature, or with TYPE its attestation of that type,
+# against image.pub. Prints cosign's reason when it doesn't verify.
+verify() {
+  local digest="$1" type="${2:-}" what="signature" out
+  local args=(verify)
+  [[ -n "${type}" ]] && args=(verify-attestation --type "${type}") && what="${type} attestation"
+  out="$(tools cosign "${args[@]}" --key "${keys}/image.pub" --insecure-ignore-tlog=true \
+    ${insecure:+--allow-http-registry} "${repo}@${digest}" 2>&1 >/dev/null)" || {
+    grep -v WARNING <<<"${out}" >&2
+    die "the ${what} on ${repo}@${digest} doesn't verify"
+  }
+}
+
+# Copies the index at DIGEST to TAG, unchanged.
+tag() {
+  local digest="$1" tag="$2"
+  tools skopeo --policy "${work}/accept.json" copy --quiet --preserve-digests \
+    --multi-arch index-only "${tls[@]}" "docker://${repo}@${digest}" "docker://${repo}:${tag}"
+}
+
+# Prints a SLSA v1 provenance predicate: this commit, the pinned base images,
+# and the builder.
+provenance() {
+  local sha="$1" platform="$2"
+  local pins
+  pins="$(grep -oE '^ARG [A-Z]+=[^ ]+@sha256:[0-9a-f]{64}' "${ROOT}/Containerfile" | cut -d= -f2-)"
+  # shellcheck disable=SC2016 # jq's own interpolation
+  tools jq --null-input \
+    --arg upstream "${UPSTREAM}" --arg sha "${sha}" --arg platform "${platform}" \
+    --arg pins "${pins}" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{
+      buildDefinition: {
+        buildType: "\($upstream)/blob/\($sha)/docs/reference/sealed-build.md",
+        externalParameters: {repository: $upstream, commit: $sha, platform: $platform, target: "sealed"},
+        resolvedDependencies: (
+          [{uri: "git+\($upstream)@\($sha)", digest: {gitCommit: $sha}}]
+          + [$pins | split("\n")[] | select(. != "") | split("@sha256:") as [$ref, $digest]
+              | {uri: "docker://\($ref)", digest: {sha256: $digest}}]
+        )
+      },
+      runDetails: {
+        builder: {id: "\($upstream)/blob/\($sha)/bin/kiln-release"},
+        metadata: {finishedOn: $finished}
+      }
+    }'
+}
+
+main() {
+  local rehearse="" image=""
+  if [[ "${1:-}" == --rehearse ]]; then
+    rehearse=1
+    image="${2:-}"
+  elif [[ $# -gt 0 ]]; then
+    die "usage: kiln-release [--rehearse [IMAGE]]"
+  fi
+
+  local sign platform=linux/amd64
+  insecure=""
+  tls=()
+  if [[ -n "${rehearse}" ]]; then
+    repo="${KILN_RELEASE_REPO:-127.0.0.1:5050/kiln-rehearsal}"
+    keys="${HOME}/.cache/kiln/test-keys"
+    sign="test"
+    insecure=1
+    tls=(--src-tls-verify=false --dest-tls-verify=false)
+  else
+    repo=ghcr.io/ivy/kiln
+    keys=/var/lib/kiln/keys
+    sign="release"
+    [[ ${EUID} -eq 0 ]] || die "a release signs with root's keys: run it with sudo"
+    [[ -z "$(git -C "${ROOT}" status --porcelain)" ]] || die "the checkout has uncommitted changes"
+  fi
+  readonly repo keys insecure
+  [[ -r "${keys}/image.private" && -r "${keys}/image.pub" ]] || die "can't read the image key in ${keys}"
+  auth="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/${EUID}}/containers/auth.json}"
+  readonly auth
+
+  local sha
+  sha="$(git -C "${ROOT}" rev-parse HEAD)"
+  work="$(mktemp -d "${HOME}/.cache/kiln/release.XXXXXX")"
+  readonly work
+  trap 'rm -rf "${work}"' EXIT
+
+  # skopeo reads and writes sigstore attachments where registries.d says so,
+  # and must be free to read what it just pushed.
+  mkdir -p "${work}/registries.d"
+  printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "${repo}" >"${work}/registries.d/release.yaml"
+  echo '{"default": [{"type": "insecureAcceptAnything"}]}' >"${work}/accept.json"
+  # A signing configuration with no services: nothing goes to Fulcio or Rekor.
+  tools cosign signing-config create --out "${work}/signing-config.json" >/dev/null
+
+  # The immutable tags this release takes, refused if any is taken already.
+  local existing date serial=0 dated gittag="git-${sha:0:12}"
+  existing="$(tools skopeo list-tags ${insecure:+--tls-verify=false} "docker://${repo}" 2>/dev/null |
+    tools jq -r '.Tags[]' || true)"
+  grep -qxF "${gittag}" <<<"${existing}" && die "${sha:0:12} is released already, as ${repo}:${gittag}"
+
+  if [[ -z "${image}" ]]; then
+    image="localhost/kiln:release-${sha:0:12}"
+    log "building ${image}, signed with the ${sign} db key"
+    "${ROOT}/bin/kiln-build" --sign "${sign}" "${platform}" "${image}"
+  fi
+  local fedora
+  fedora="$(podman run --rm --entrypoint rpm "${image}" -E %fedora)"
+  date="$(date -u +%Y%m%d)"
+  while grep -qxF "${fedora}.${date}.${serial}" <<<"${existing}"; do
+    serial=$((serial + 1))
+  done
+  dated="${fedora}.${date}.${serial}"
+
+  # Pushes the image by digest and the index under its dated tag.
+  log "pushing ${repo}:${dated}"
+  local list="localhost/kiln-release-index:${dated}"
+  podman manifest rm "${list}" >/dev/null 2>&1 || true
+  podman manifest create "${list}" >/dev/null
+  podman manifest add "${list}" "containers-storage:${image}" >/dev/null
+  podman manifest push --quiet --all ${insecure:+--tls-verify=false} \
+    --digestfile "${work}/index.digest" "${list}" "docker://${repo}:${dated}"
+  podman manifest rm "${list}" >/dev/null
+  local index images
+  index="$(<"${work}/index.digest")"
+  images="$(tools skopeo inspect --raw ${insecure:+--tls-verify=false} "docker://${repo}@${index}" |
+    tools jq -r '.manifests[].digest')"
+
+  log "signing and attesting ${repo}@${index}"
+  sign "${index}" "${dated}"
+  local digest
+  for digest in ${images}; do
+    sign "${digest}" "${dated}"
+    # Without the file catalogers: per-file entries make kiln's SBOM bigger
+    # than cosign will read back (COSIGN_MAX_ATTACHMENT_SIZE, 128 MiB). SPDX
+    # lists every file a package owns regardless, so the SBOM is CycloneDX.
+    tools syft scan --quiet --select-catalogers=-file \
+      --output "cyclonedx-json=${work}/sbom.cdx.json" "registry:${repo}@${digest}"
+    provenance "${sha}" "${platform}" >"${work}/provenance.json"
+    attest "${digest}" cyclonedx "${work}/sbom.cdx.json"
+    attest "${digest}" slsaprovenance1 "${work}/provenance.json"
+  done
+
+  log "verifying"
+  verify "${index}"
+  for digest in ${images}; do
+    verify "${digest}"
+    verify "${digest}" cyclonedx
+    verify "${digest}" slsaprovenance1
+  done
+
+  tag "${index}" "${gittag}"
+  tag "${index}" candidate
+  log "released ${repo}@${index} as ${dated}, ${gittag} and candidate"
+}
+
+main "$@"

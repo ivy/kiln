@@ -228,7 +228,9 @@ RUN --network=none mkdir /var/tmp/kernel \
 # directory as it is, so the two agree (docs/spikes/sealed-composefs.md).
 FROM scratch AS split
 COPY --from=rootfs-split / /
-LABEL containers.bootc="1" ostree.bootable="true"
+LABEL containers.bootc="1" ostree.bootable="true" \
+      org.opencontainers.image.source="https://github.com/ivy/kiln" \
+      org.opencontainers.image.licenses="ISC"
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 

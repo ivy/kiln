@@ -1,8 +1,13 @@
 # The tools kiln's scripts run, so a build host needs only podman, qemu and
 # swtpm of its own: virt-firmware to write UEFI variable stores, sbsigntools
 # and systemd-ukify to sign EFI binaries, skopeo for sigstore keys and
-# signatures, and the ISO and GPG tools that verify Fedora's downloads and
-# make cloud-init seeds.
+# signatures, cosign and syft for release attestations and SBOMs, and the ISO
+# and GPG tools that verify Fedora's downloads and make cloud-init seeds.
+# Fedora packages neither cosign nor syft, so they come from their projects'
+# images.
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
+FROM docker.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a AS syft
+
 FROM quay.io/fedora/fedora:44@sha256:c305de00719d6355ab6478392e5780eaa8c29c34607d98b77be85688dad6a561
 
 RUN dnf install -y --setopt=install_weak_deps=False \
@@ -17,4 +22,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       mokutil \
       qemu-img \
       skopeo \
+      jq \
     && dnf clean all
+COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
+COPY --from=syft /syft /usr/local/bin/syft
