@@ -96,12 +96,29 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/usage /packages/usage
 RUN /packages/rpmbuild usage /out
 
-# The build inputs the final stage reads but doesn't keep. Bound from a stage,
-# not from the build context, so SELinux lets the build's containers read
-# them without relabelling the checkout.
-FROM scratch AS inputs
-COPY image/packages.txt /packages.txt
-COPY files/scripts/ /scripts/
+# Every package the stages built, gathered for one transaction. The build
+# inputs the root filesystem reads but doesn't keep are copied in and deleted
+# again, not bound with a mount: podman 5.8's build cache keys a step on what
+# it copies, but not on what a stage mount holds, so a mounted input that
+# changed back could bring a stale layer back with it (kiln#105). The image
+# that ships is flattened, so nothing deleted reaches it.
+FROM scratch AS rpms
+COPY --from=pkg-aether /out/RPMS/ /aether/
+COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
+COPY --from=pkg-herdr /out/RPMS/ /herdr/
+COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
+COPY --from=pkg-omacalc /out/RPMS/ /omacalc/
+COPY --from=pkg-omacut /out/RPMS/ /omacut/
+COPY --from=pkg-omarchy-nvim /out/RPMS/ /omarchy-nvim/
+COPY --from=pkg-omawrite /out/RPMS/ /omawrite/
+COPY --from=pkg-tensaku /out/RPMS/ /tensaku/
+COPY --from=pkg-tobi-try /out/RPMS/ /tobi-try/
+COPY --from=pkg-ttf-ia-writer /out/RPMS/ /ttf-ia-writer/
+COPY --from=pkg-ttf-jetbrains-mono-nerd-basic /out/RPMS/ /ttf-jetbrains-mono-nerd-basic/
+COPY --from=pkg-ttfx /out/RPMS/ /ttfx/
+COPY --from=pkg-tzupdate /out/RPMS/ /tzupdate/
+COPY --from=pkg-ufw-docker /out/RPMS/ /ufw-docker/
+COPY --from=pkg-usage /out/RPMS/ /usage/
 
 FROM ${BASE} AS rootfs
 
@@ -110,8 +127,8 @@ FROM ${BASE} AS rootfs
 # of update, and nothing on the device installs from them. dnf's caches, logs
 # and state, and what packages put in /run, go to tmpfs so no layer carries
 # them.
+COPY image/packages.txt /var/tmp/kiln-packages.txt
 RUN --mount=type=tmpfs,target=/run \
-    --mount=type=bind,from=inputs,source=/packages.txt,target=/run/kiln-packages.txt \
     --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     dnf -y install dnf5-plugins \
@@ -119,30 +136,16 @@ RUN --mount=type=tmpfs,target=/run \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
-    && grep -v -e '^#' -e '^$' /run/kiln-packages.txt | xargs dnf -y install \
-    && rm -f /etc/yum.repos.d/_copr:*.repo /etc/yum.repos.d/tailscale.repo
+    && grep -v -e '^#' -e '^$' /var/tmp/kiln-packages.txt | xargs dnf -y install \
+    && rm -f /etc/yum.repos.d/_copr:*.repo /etc/yum.repos.d/tailscale.repo /var/tmp/kiln-packages.txt
 
 # Every package the stages built, in one transaction. Debug packages and
 # SRPMs stay behind.
+COPY --from=rpms / /var/tmp/kiln-rpms/
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
-    --mount=type=bind,from=pkg-aether,source=/out/RPMS,target=/run/kiln-rpms/aether \
-    --mount=type=bind,from=pkg-cliamp,source=/out/RPMS,target=/run/kiln-rpms/cliamp \
-    --mount=type=bind,from=pkg-herdr,source=/out/RPMS,target=/run/kiln-rpms/herdr \
-    --mount=type=bind,from=pkg-hyprland-preview-share-picker,source=/out/RPMS,target=/run/kiln-rpms/hyprland-preview-share-picker \
-    --mount=type=bind,from=pkg-omacalc,source=/out/RPMS,target=/run/kiln-rpms/omacalc \
-    --mount=type=bind,from=pkg-omacut,source=/out/RPMS,target=/run/kiln-rpms/omacut \
-    --mount=type=bind,from=pkg-omarchy-nvim,source=/out/RPMS,target=/run/kiln-rpms/omarchy-nvim \
-    --mount=type=bind,from=pkg-omawrite,source=/out/RPMS,target=/run/kiln-rpms/omawrite \
-    --mount=type=bind,from=pkg-tensaku,source=/out/RPMS,target=/run/kiln-rpms/tensaku \
-    --mount=type=bind,from=pkg-tobi-try,source=/out/RPMS,target=/run/kiln-rpms/tobi-try \
-    --mount=type=bind,from=pkg-ttf-ia-writer,source=/out/RPMS,target=/run/kiln-rpms/ttf-ia-writer \
-    --mount=type=bind,from=pkg-ttf-jetbrains-mono-nerd-basic,source=/out/RPMS,target=/run/kiln-rpms/ttf-jetbrains-mono-nerd-basic \
-    --mount=type=bind,from=pkg-ttfx,source=/out/RPMS,target=/run/kiln-rpms/ttfx \
-    --mount=type=bind,from=pkg-tzupdate,source=/out/RPMS,target=/run/kiln-rpms/tzupdate \
-    --mount=type=bind,from=pkg-ufw-docker,source=/out/RPMS,target=/run/kiln-rpms/ufw-docker \
-    --mount=type=bind,from=pkg-usage,source=/out/RPMS,target=/run/kiln-rpms/usage \
-    dnf -y install $(find /run/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm')
+    dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \
+    && rm -rf /var/tmp/kiln-rpms
 
 # systemd-boot in place of bootupd, GRUB and shim: the firmware trusts kiln's
 # db key directly, so shim has no place in the chain. Without ostree's
@@ -162,11 +165,12 @@ COPY files/system/ /
 COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 
 # Omarchy itself, and the root-side half of its installer.
+COPY files/scripts/ /var/tmp/kiln-scripts/
 RUN --mount=type=tmpfs,target=/run \
-    --mount=type=bind,from=inputs,source=/scripts,target=/run/kiln-scripts \
     --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
-    bash /run/kiln-scripts/omarchy.sh \
-    && bash /run/kiln-scripts/omarchy-system.sh
+    bash /var/tmp/kiln-scripts/omarchy.sh \
+    && bash /var/tmp/kiln-scripts/omarchy-system.sh \
+    && rm -rf /var/tmp/kiln-scripts
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
