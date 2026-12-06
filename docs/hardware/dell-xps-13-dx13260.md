@@ -1,6 +1,6 @@
 # Dell XPS 13 DX13260 (Panther Lake)
 
-This page records what the DX13260's firmware supports and how well Fedora 45 drives its hardware, for one configuration: Core Ultra 7 355 (Panther Lake), 32 GB LPDDR5x, 1 TB NVMe, Intel graphics, 13.4" 2560×1600 30–120 Hz panel, Intel BE211 Wi-Fi 7, Thunderbolt 4. It is the evidence behind kiln's install and Secure Boot plans, and it lists every open question as a check to run on the hardware.
+This page records what the DX13260's firmware supports and how well Fedora 45 drives its hardware, for one configuration: Core Ultra 7 355 (Panther Lake), 32 GB LPDDR5x, 1 TB NVMe, Intel graphics, 13.4" 2560×1600 30–120 Hz panel, Intel BE211 Wi-Fi 7, Thunderbolt 4. It is the evidence behind kiln's install and Secure Boot plans, and it lists every open question as a check to run on the hardware. What is wrong with the hardware on Linux, where the fixes live, who maintains them and where kiln could source its kernel are in [dell-xps-13-dx13260-kernel.md](dell-xps-13-dx13260-kernel.md).
 
 Research date: 2026-12-05. Firmware analysed: BIOS 1.6.0, the latest Dell publishes for the model on that date. Measured on a Panther Lake unit (SKU `0E54`, BIOS 1.6.0) running kiln on Fedora's kernel `7.3.7-300.fc45` with `linux-firmware` 20261124, on 2026-12-06.
 
