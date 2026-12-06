@@ -163,7 +163,14 @@ Kernel work waits until a patch is needed; firmware and configuration carry this
    - Report the refused charge-mode calls and the missing keyboard-backlight tokens to platform-driver-x86@ and Dell.Client.Kernel@dell.com, with the token dump.
    - Check BIOS releases after 1.6.0 for changes.
 6. **Codecs.** kiln installs RPM Fusion's `intel-media-driver` and full `ffmpeg` ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)). Check `vainfo` for H.264 and HEVC entry points and a VA-API encode of each.
-7. **A kiln kernel, when warranted.** Only when a fix kiln needs isn't in Fedora's kernel:
+7. **User space that uses the hardware.** Checks and choices outside the kernel:
+   - **Chromium's video features.** kiln's `/usr/bin/chromium` passes Omarchy's `--enable-features=TouchpadOverscrollHistoryNavigation` after the `--enable-features` list Fedora's `chromium.conf` builds, including `AcceleratedVideoEncoder` (`source`). If Chromium keeps only the last value of a repeated switch, Fedora's list is lost (`unknown`); check `chrome://gpu` and merge the lists if so.
+   - **mpv** decodes in software unless `hwdec` is set (`source`, mpv's defaults).
+   - **intel-lpmd.** Fedora's configuration for this CPU forces it off; Omarchy patches it to auto mode with Panther Lake tuning (`source`). Measure battery life before adopting it.
+   - **Automatic brightness.** `iio-sensor-proxy` 3.9 may read the wrong one of this laptop's two light sensors (`report`). `wluma` is the maintained tool, from the Terra repository rather than Fedora.
+   - **Face unlock.** The camera's descriptors expose no IR-emitter control (`measured`), so watch the bezel while streaming `/dev/video2` before trying Howdy.
+   - **NPU.** `intel-npu-driver` and OpenVINO's NPU plugin are in Fedora's updates-testing only (`source`); add them when they reach stable.
+8. **A kiln kernel, when warranted.** Only when a fix kiln needs isn't in Fedora's kernel:
    - build from kernel-ark's Fedora branch with a patch queue, using a throwaway module key;
    - grow a VM test that boots it under Secure Boot and checks `/sys/kernel/security/lockdown`;
    - budget an hour of build per Fedora update.
