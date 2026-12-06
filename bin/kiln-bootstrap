@@ -8,6 +8,8 @@
 #   --port PORT            the device's SSH port (default 22)
 #   --jump DEST            reach the device through DEST, as ssh -J does, such
 #                          as the gateway whose LAN it is on
+#   --timezone ZONE        the device's time zone, such as America/Chicago
+#                          (default the operator's own)
 #   --bootstrap-key FILE   the private half of the key the Kickstart planted
 #                          (default ~/.ssh/kiln-bootstrap)
 #   --netfilter-mode MODE  passed to tailscale up (default on, Tailscale's)
@@ -21,11 +23,11 @@
 # known_hosts there.
 #
 # On the device, under one sudo that asks for the owner's password, in this
-# order: set the hostname; run tailscale up, which prints a login URL for the
-# operator to approve as the owner's personal device and waits for it; replace
-# authorized_keys with the pinned keys, which removes the bootstrap key; stop
-# opening SSH to the LAN at boot and close the open rule; print the SSH host
-# key fingerprints for the operator to record. The bootstrap key goes last, so
+# order: set the hostname and time zone; run tailscale up, which prints a login
+# URL for the operator to approve as the owner's personal device and waits for
+# it; replace authorized_keys with the pinned keys, which removes the bootstrap
+# key; stop opening SSH to the LAN at boot and close the open rule; print the
+# SSH host key fingerprints for the operator to record. The bootstrap key goes last, so
 # a run that stops early can be run again. Once it has gone, a run again says
 # so and changes nothing.
 set -euo pipefail
@@ -35,6 +37,15 @@ readonly CONFIG="${KILN_CONFIG_DIR:-${XDG_CONFIG_HOME:-${HOME}/.config}/kiln}"
 log() { echo "kiln-bootstrap: $*" >&2; }
 die() { log "$*"; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+
+# The operator's time zone, from /etc/localtime, which both systemd and macOS
+# keep as a link into a zoneinfo directory.
+local_timezone() {
+  local link
+  link="$(readlink /etc/localtime 2>/dev/null)" || return 1
+  [[ "${link}" == */zoneinfo/* ]] || return 1
+  echo "${link#*/zoneinfo/}"
+}
 
 owner() {
   local login
@@ -73,6 +84,7 @@ home="$(getent passwd "${OWNER}" | cut -d: -f6)"
 [[ -n "${home}" ]] || { echo "no user ${OWNER}" >&2; exit 1; }
 
 hostnamectl set-hostname "${NAME}"
+timedatectl set-timezone "${TIMEZONE}"
 
 up=(tailscale up --hostname="${NAME}" --netfilter-mode="${NETFILTER_MODE}")
 if [[ "${DRY_RUN}" == 1 ]]; then
@@ -100,12 +112,13 @@ echo "SSH host keys of ${NAME}:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "${key}"; done
 '
 
-ADDRESS="" NAME="" PORT=22 JUMP="" KEY="${HOME}/.ssh/kiln-bootstrap" NETFILTER_MODE=on DRY_RUN=0
+ADDRESS="" NAME="" PORT=22 JUMP="" TIMEZONE="" KEY="${HOME}/.ssh/kiln-bootstrap" NETFILTER_MODE=on DRY_RUN=0
 while (($#)); do
   case "$1" in
     --hostname) NAME="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --jump) JUMP="$2"; shift 2 ;;
+    --timezone) TIMEZONE="$2"; shift 2 ;;
     --bootstrap-key) KEY="$2"; shift 2 ;;
     --netfilter-mode) NETFILTER_MODE="$2"; shift 2 ;;
     --tailscale-dry-run) DRY_RUN=1; shift ;;
@@ -116,6 +129,9 @@ done
 [[ -n "${ADDRESS}" && -n "${NAME}" ]] || usage
 [[ "${NAME}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "not a hostname: ${NAME}"
 [[ -r "${KEY}" ]] || die "no bootstrap key at ${KEY}"
+[[ -n "${TIMEZONE}" ]] || TIMEZONE="$(local_timezone)" ||
+  die "can't tell this machine's time zone: give the device's with --timezone"
+[[ "${TIMEZONE}" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || die "not a time zone: ${TIMEZONE}"
 
 user="$(owner)"
 keys="$(pinned_keys "${user}")"
@@ -137,8 +153,8 @@ if ! why="$(ssh "${ssh_opts[@]}" -o BatchMode=yes "${user}@${ADDRESS}" true 2>&1
   die "can't reach ${ADDRESS} with the bootstrap key"
 fi
 
-settings="$(printf 'OWNER=%q NAME=%q NETFILTER_MODE=%q DRY_RUN=%q KEYS=%q\n' \
-  "${user}" "${NAME}" "${NETFILTER_MODE}" "${DRY_RUN}" "$(cat "${keys}")")"
+settings="$(printf 'OWNER=%q NAME=%q TIMEZONE=%q NETFILTER_MODE=%q DRY_RUN=%q KEYS=%q\n' \
+  "${user}" "${NAME}" "${TIMEZONE}" "${NETFILTER_MODE}" "${DRY_RUN}" "$(cat "${keys}")")"
 log "on ${ADDRESS}, sudo asks for ${user}'s password"
 ssh "${ssh_opts[@]}" -t "${user}@${ADDRESS}" "sudo bash -c $(printf %q "${settings}${DEVICE}")"
 log "done: ${NAME} is reachable over the tailnet with ${user}'s own keys"
