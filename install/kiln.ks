@@ -96,10 +96,34 @@ enroll() {
   staged="$(mktemp)"
   { printf '\x27\x00\x00\x00'; base64 -d <<<"${auth}"; } >"${staged}"
   [[ -e ${file} ]] && chattr -i "${file}"
-  cat "${staged}" >"${file}" || fail "the firmware refused kiln's ${var}"
+  cat "${staged}" >"${file}" || { report "stage=refused-${var}"; fail "the firmware refused kiln's ${var}"; }
   rm -f "${staged}"
 }
 [[ -d ${EFIVARS} ]] || fail "this machine didn't boot through UEFI"
+# The firmware's Secure Boot state, for whoever serves the Kickstart: a
+# request to report on the same server, which its access log records. Each
+# variable is its value byte, or its size for the key lists, or "none".
+efi_state() {
+  local name file
+  for name in SecureBoot SetupMode AuditMode DeployedMode PK KEK; do
+    file="${EFIVARS}/${name}-${GLOBAL}"
+    if [[ ! -e ${file} ]]; then printf '%s=none&' "${name}"
+    elif [[ ${name} == PK || ${name} == KEK ]]; then printf '%s=%s&' "${name}" "$(stat -c %s "${file}")"
+    else printf '%s=%s&' "${name}" "$(od -A n -t u1 -j 4 -N 1 "${file}" | tr -d ' ')"
+    fi
+  done
+  for name in db dbx; do
+    file="${EFIVARS}/${name}-${SECURITY_DB}"
+    printf '%s=%s&' "${name}" "$([[ -e ${file} ]] && stat -c %s "${file}" || echo none)"
+  done
+  db_has_kiln && echo kiln=yes || echo kiln=no
+}
+report() {
+  local ks
+  ks="$(grep -o 'inst\.ks=http://[^ ]*' /proc/cmdline | cut -d= -f2-)" || return 0
+  curl -s -m 5 -o /dev/null "${ks%/*}/report?$1&$(efi_state)" || true
+}
+report stage=start
 if db_has_kiln; then
   echo "Secure Boot: the firmware trusts kiln's keys."
 elif [[ ! -e ${EFIVARS}/PK-${GLOBAL} ]]; then
@@ -107,6 +131,7 @@ elif [[ ! -e ${EFIVARS}/PK-${GLOBAL} ]]; then
   enroll db "${SECURITY_DB}" '__DB_AUTH__'
   enroll KEK "${GLOBAL}" '__KEK_AUTH__'
   enroll PK "${GLOBAL}" '__PK_AUTH__'
+  report stage=enrolled
   db_has_kiln || fail "kiln's db certificate isn't in the firmware's db after enrolling it"
   echo "Secure Boot: enrolled. It is enforced from the next boot."
 else
