@@ -6,6 +6,8 @@
 #
 #   --hostname NAME        the device's hostname, and its name on the tailnet
 #   --port PORT            the device's SSH port (default 22)
+#   --jump DEST            reach the device through DEST, as ssh -J does, such
+#                          as the gateway whose LAN it is on
 #   --bootstrap-key FILE   the private half of the key the Kickstart planted
 #                          (default ~/.ssh/kiln-bootstrap)
 #   --netfilter-mode MODE  passed to tailscale up (default on, Tailscale's)
@@ -98,11 +100,12 @@ echo "SSH host keys of ${NAME}:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "${key}"; done
 '
 
-ADDRESS="" NAME="" PORT=22 KEY="${HOME}/.ssh/kiln-bootstrap" NETFILTER_MODE=on DRY_RUN=0
+ADDRESS="" NAME="" PORT=22 JUMP="" KEY="${HOME}/.ssh/kiln-bootstrap" NETFILTER_MODE=on DRY_RUN=0
 while (($#)); do
   case "$1" in
     --hostname) NAME="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
+    --jump) JUMP="$2"; shift 2 ;;
     --bootstrap-key) KEY="$2"; shift 2 ;;
     --netfilter-mode) NETFILTER_MODE="$2"; shift 2 ;;
     --tailscale-dry-run) DRY_RUN=1; shift ;;
@@ -119,6 +122,7 @@ keys="$(pinned_keys "${user}")"
 mkdir -p "${CONFIG}"
 ssh_opts=(-i "${KEY}" -p "${PORT}" -o IdentitiesOnly=yes -o ConnectTimeout=10
   -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="${CONFIG}/known_hosts")
+[[ -z "${JUMP}" ]] || ssh_opts+=(-J "${JUMP}")
 
 if ! why="$(ssh "${ssh_opts[@]}" -o BatchMode=yes "${user}@${ADDRESS}" true 2>&1)"; then
   log "${why}"
