@@ -2,12 +2,18 @@
 """Install kiln with install/kiln.ks in the Secure Boot VM and check the result.
 
   install/test-in-vm [--bootstrap] IMAGE@DIGEST TRACK
+  install/test-in-vm [--bootstrap] --release IMAGE@DIGEST TRACK
 
 IMAGE and TRACK are as the guest reaches them, such as
 10.0.2.2:5050/kiln-rehearsal@sha256:... and 10.0.2.2:5050/kiln-rehearsal:stable,
 from bin/kiln-release --rehearse. A rehearsal is signed for the name the build
 host pushes to, 127.0.0.1:5050, so first the digest is copied in place to
 TRACK's tag and signed again with the test image key for the guest's name.
+
+With --release, IMAGE is a published release, such as
+ghcr.io/ivy/kiln@sha256:..., installed as published: the VM's firmware
+enrolls keys/release's PK, KEK and db certificates instead of the test
+keys, and the Kickstart verifies the image with keys/release/image.pub.
 
 It renders the Kickstart for the VM (questions on the serial console, the
 test registry over plain HTTP, the VM's SSH key as the bootstrap key expiring
@@ -196,24 +202,38 @@ def installer_iso():
     os.rename(ISO + ".new", ISO)
 
 
-def install(image, track):
+def release_manifest(image):
+    """The digest of the amd64 image in a published release's index."""
+    index = json.loads(run(os.path.join(ROOT, "bin/kiln-tools"), "skopeo", "inspect", "--raw",
+                           f"docker://{image}", capture_output=True).stdout)
+    return next(m["digest"] for m in index["manifests"] if m["platform"]["architecture"] == "amd64")
+
+
+def install(image, track, release):
     os.makedirs(WORK, mode=0o700, exist_ok=True)
     vm("destroy")
-    manifest = sign_for_guest(image, track)
+    if release:
+        manifest = release_manifest(image)
+        keys = os.path.join(ROOT, "keys/release")
+        registry = []
+    else:
+        manifest = sign_for_guest(image, track)
+        keys = os.path.join(CACHE, "test-keys")
+        registry = ["--insecure-registry", image.split("/")[0]]
     installer_iso()
     oemdrv = os.path.join(WORK, "oemdrv")
     os.makedirs(oemdrv, exist_ok=True)
     with open(os.path.join(oemdrv, "ks.cfg"), "w") as ks:
         run(os.path.join(ROOT, "bin/kiln-kickstart"), "--image", image, "--track", track,
-            "--pubkey", os.path.join(CACHE, "test-keys/image.pub"), "--bootstrap-key", SSH_KEY + ".pub",
-            "--expires-in", f"{EXPIRES} minutes", "--insecure-registry", image.split("/")[0],
+            "--pubkey", os.path.join(keys, "image.pub"), "--bootstrap-key", SSH_KEY + ".pub",
+            "--expires-in", f"{EXPIRES} minutes", *registry,
             "--console", "ttyS0", "--poweroff", stdout=ks)
     env = dict(os.environ, KILN_TOOLS_VOLUMES=WORK)
     run(os.path.join(ROOT, "bin/kiln-tools"), "xorriso", "-as", "mkisofs", "-quiet", "-V", "OEMDRV",
         "-o", os.path.join(WORK, "oemdrv.iso"), oemdrv, env=env)
     run("qemu-img", "convert", "-O", "qcow2", os.path.join(WORK, "oemdrv.iso"), os.path.join(WORK, "oemdrv.qcow2"))
 
-    vm("create", "--disk-size", "64G")
+    vm("create", "--keys", keys, "--disk-size", "64G")
     vm("start", "--cdrom", ISO, "--extra-disk", os.path.join(WORK, "oemdrv.qcow2"))
     s = Serial()
     s.connect()
@@ -414,11 +434,12 @@ def bootstrap_device(passphrase):
 def main():
     args = sys.argv[1:]
     bootstrap = "--bootstrap" in args
-    args = [a for a in args if a != "--bootstrap"]
+    release = "--release" in args
+    args = [a for a in args if a not in ("--bootstrap", "--release")]
     if len(args) != 2:
         sys.exit(__doc__)
     image, track = args
-    manifest, passphrase, recovery = install(image, track)
+    manifest, passphrase, recovery = install(image, track, release)
     boot(passphrase)
     verify(manifest, track, recovery)
     if bootstrap:
