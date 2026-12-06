@@ -1,0 +1,17 @@
+[Unit]
+Description=Stage Dell's verified sensor-hub firmware
+Documentation=file:///usr/share/kiln/vendor-firmware/dell-ish-ptl-0e54
+# Only this SKU's loader asks for the redirected name.
+ConditionFirmware=smbios-field(product_sku = 0E54)
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/kiln
+# Before udev's coldplug loads the sensor-hub driver, which the initramfs
+# leaves out so that it probes here.
+Before=systemd-udev-trigger.service sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/vendor-firmware stage /usr/share/kiln/vendor-firmware/dell-ish-ptl-0e54
+
+[Install]
+WantedBy=sysinit.target

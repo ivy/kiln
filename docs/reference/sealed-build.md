@@ -7,7 +7,7 @@ How `Containerfile`, `Containerfile.seal` and `bin/kiln-build` turn kiln's root 
 | Stage | What it makes |
 |-------|---------------|
 | `pkg-<name>` | RPMs for each package kiln builds from `packages/` |
-| `rootfs` | The whole OS: Fedora's and the COPRs' packages, kiln's RPMs, `files/system`, Omarchy's setup, systemd-boot in place of bootupd and shim, and an initramfs regenerated with kiln's dracut configuration. The target `bin/kiln-build --sign none` stops at, unsealed |
+| `rootfs` | The whole OS: Fedora's, the COPRs' and RPM Fusion's packages, kiln's RPMs, `files/system`, Omarchy's setup, systemd-boot in place of bootupd and shim, and an initramfs regenerated with kiln's dracut configuration. The target `bin/kiln-build --sign none` stops at, unsealed |
 | `tools` | `rootfs` plus systemd-ukify, so the UKI is built by the image's own bootc |
 | `sdboot-signed` | systemd-boot signed with the db key |
 | `kernel` | The kernel and initramfs, split out of `rootfs` |
@@ -57,6 +57,6 @@ Two builds of the same inputs give different digests. Built about half an hour a
 - **20,553 timestamps**: files and directories that RPM scriptlets, Omarchy's setup and Python byte-compilation write during the build carry the time they were written. The digest covers modification times.
 - **93 files' content**: caches and generated files that record when or in what order they were made: fontconfig caches, TeX formats and their logs, SGML catalogs, an icon and dnf's SQLite shared-memory file.
 
-Package versions are a third source in general: the build installs from Fedora's, the COPRs' and Tailscale's repositories as they are at build time.
+Package versions are a third source in general: the build installs from Fedora's, the COPRs', Tailscale's and RPM Fusion's repositories as they are at build time.
 
 So a digest identifies one build, not a set of inputs. A device verifies the image it was given against the digest that image's signed UKI carries; nothing compares two builds. Rechunking clamps the build's timestamps before the digest is computed, which removes most of the variation in time stamps; the caches remain.

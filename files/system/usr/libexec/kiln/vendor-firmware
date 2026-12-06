@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Firmware kiln may not redistribute, fetched from its vendor on the device and
+# checked against hashes the sealed image carries
+# (docs/adrs/0001-proprietary-drivers-and-firmware.md).
+#
+#   vendor-firmware stage MANIFEST   copy a stored, verified image to /run
+#   vendor-firmware fetch MANIFEST   download, verify, store and stage it
+#
+# MANIFEST is a file under /usr/share/kiln/vendor-firmware setting URL,
+# PACKAGE_SHA256, MEMBER, SHA256, NAME and DRIVER. The store keeps each image
+# under its hash. Only the staged copy in /run is reachable, through a link in
+# /usr/lib/firmware/updates, and it is re-verified at every boot, so a file
+# changed in /var is never loaded.
+set -euo pipefail
+
+readonly STORE=/var/lib/kiln/vendor-firmware
+readonly STAGE=/run/kiln/firmware
+
+log() { echo "vendor-firmware: $*" >&2; }
+
+# Copies the stored image to /run when its hash matches. Fails when there is
+# no good copy, removing a bad one.
+stage() {
+  local stored="${STORE}/${SHA256}"
+  [[ -f "${stored}" ]] || return 1
+  if ! echo "${SHA256}  ${stored}" | sha256sum --check --status; then
+    log "${stored} doesn't match its hash: removing it"
+    rm -f "${stored}"
+    return 1
+  fi
+  install -d -m 0755 "${STAGE}"
+  install -m 0644 "${stored}" "${STAGE}/${NAME}"
+}
+
+fetch() {
+  if stage; then
+    return 0
+  fi
+  work="$(mktemp -d /var/tmp/kiln-vendor-firmware.XXXXXX)"
+  trap 'rm -rf "${work}"' EXIT
+  log "downloading ${URL}"
+  curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+    --output "${work}/package" "${URL}"
+  # A changed package or image is not a network failure: say so and stop,
+  # rather than downloading it again every minute.
+  if ! echo "${PACKAGE_SHA256}  ${work}/package" | sha256sum --check --status; then
+    log "the package at ${URL} doesn't match its pinned hash; not using it"
+    return 0
+  fi
+  7z e -y -o"${work}/out" "${work}/package" "${MEMBER}" >/dev/null
+  local image="${work}/out/${MEMBER##*/}"
+  if ! echo "${SHA256}  ${image}" | sha256sum --check --status; then
+    log "${MEMBER} doesn't match its pinned hash; not using it"
+    return 0
+  fi
+  install -d -m 0755 "${STORE}"
+  install -m 0644 "${image}" "${STORE}/${SHA256}"
+  stage
+  # The driver probed at boot without the image; probe it again so the
+  # hardware works now, not after the next boot.
+  if [[ -n "${DRIVER}" ]] && [[ -d "/sys/module/${DRIVER}" ]]; then
+    modprobe -r "${DRIVER}" && modprobe "${DRIVER}"
+  fi
+  log "${NAME} is in place"
+}
+
+(($# == 2)) || { echo "usage: vendor-firmware stage|fetch MANIFEST" >&2; exit 2; }
+# shellcheck source=/dev/null
+. "$2"
+case "$1" in
+  stage) stage || log "no verified copy of ${NAME} yet" ;;
+  fetch) fetch ;;
+  *) echo "usage: vendor-firmware stage|fetch MANIFEST" >&2; exit 2 ;;
+esac

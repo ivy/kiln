@@ -1,0 +1,16 @@
+# Dell's sensor-hub (ISH) firmware for the XPS 13 DX13260 with Panther Lake,
+# SKU 0E54. The hub refuses linux-firmware's 581.7783.0 and accepts 581.7785.0
+# from Dell's Windows driver package 8T0WN, which kiln may not redistribute:
+# the device fetches it from Dell (docs/adrs/0001-proprietary-drivers-and-firmware.md).
+#
+# Read by /usr/libexec/kiln/vendor-firmware.
+URL=https://downloads.dell.com/FOLDER14626827M/1/Intel-Integrated-Sensor-Solution-Driver_8T0WN_WIN64_3.20.7785.0_A00.EXE
+PACKAGE_SHA256=3dbfa4b846a91e392573a00591ea9aa9f5c66de842fcf4ee7d3e33a6ba022684
+MEMBER=16299/Drivers/ISH/IshHeciExtensionTemplate/x64/FwImage/0004/ishS_SI_581.7785.0.bin
+SHA256=47dd738cb7858a3f3d7aa16e93ef0845e1ed3df27cc07097a07a3f335f74fa1b
+# The name the ISH loader asks for first on this machine: vendor "Dell Inc."
+# and SKU "0E54", each as a CRC-32 (drivers/hid/intel-ish-hid/ishtp/loader.c).
+# /usr/lib/firmware/updates/intel/ish/ links it to /run/kiln/firmware/.
+NAME=ish_ptl_39ceeaf8_24bb5e95.bin
+# The driver to probe again once the firmware is first in place.
+DRIVER=intel_ish_ipc

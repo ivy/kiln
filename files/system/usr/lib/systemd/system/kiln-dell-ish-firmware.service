@@ -1,0 +1,17 @@
+[Unit]
+Description=Fetch Dell's sensor-hub firmware from Dell
+Documentation=file:///usr/share/kiln/vendor-firmware/dell-ish-ptl-0e54
+ConditionFirmware=smbios-field(product_sku = 0E54)
+Wants=network-online.target
+After=network-online.target kiln-dell-ish-firmware-stage.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/vendor-firmware fetch /usr/share/kiln/vendor-firmware/dell-ish-ptl-0e54
+# network-online.target does not wait for a connection, because Omarchy masks
+# NetworkManager-wait-online.service: retry until Dell's server answers.
+Restart=on-failure
+RestartSec=1min
+
+[Install]
+WantedBy=multi-user.target

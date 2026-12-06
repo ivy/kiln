@@ -123,22 +123,44 @@ COPY --from=pkg-usage /out/RPMS/ /usage/
 
 FROM ${BASE} AS rootfs
 
-# Fedora's, the COPRs' and Tailscale's packages, listed in image/packages.txt.
-# The COPR and Tailscale repositories are removed again: the image is the unit
-# of update, and nothing on the device installs from them. dnf's caches, logs
-# and state, and what packages put in /run, go to tmpfs so no layer carries
-# them.
+# Fedora's, the COPRs', Tailscale's and RPM Fusion's packages, listed in
+# image/packages.txt. The extra repositories are removed again: the image is
+# the unit of update, and nothing on the device installs from them. dnf's
+# caches, logs and state, and what packages put in /run, go to tmpfs so no
+# layer carries them.
+#
+# RPM Fusion supplies only the codecs Fedora leaves out, and only the packages
+# its allowlists name (docs/adrs/0001-proprietary-drivers-and-firmware.md). Its
+# keys come from Fedora's distribution-gpg-keys, so trust in it rests on
+# Fedora's signed repositories. Cisco's openh264 repository is left out:
+# noopenh264 provides the library instead.
 COPY image/packages.txt /var/tmp/kiln-packages.txt
 RUN --mount=type=tmpfs,target=/run \
     --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
-    dnf -y install dnf5-plugins \
+    dnf -y install dnf5-plugins distribution-gpg-keys \
+    && fedora="$(rpm -E %fedora)" \
+    && for kind in free nonfree; do \
+         rpmkeys --import "/usr/share/distribution-gpg-keys/rpmfusion/RPM-GPG-KEY-rpmfusion-${kind}-fedora-${fedora}" || exit 1; \
+       done \
+    && dnf -y --setopt=localpkg_gpgcheck=1 install \
+         "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora}.noarch.rpm" \
+         "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora}.noarch.rpm" \
+    && dnf -y config-manager setopt \
+         'rpmfusion-free*.includepkgs=ffmpeg,ffmpeg-libs,libavdevice,x264-libs,x265-libs,libde265,vvdec-libs,vvenc-libs,libheif-freeworld,obs-studio-plugin-x264' \
+         'rpmfusion-nonfree*.includepkgs=intel-media-driver,fdk-aac' \
     && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker; do \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
-    && grep -v -e '^#' -e '^$' /var/tmp/kiln-packages.txt | xargs dnf -y install \
-    && rm -f /etc/yum.repos.d/_copr:*.repo /etc/yum.repos.d/tailscale.repo /var/tmp/kiln-packages.txt
+    && grep -v -e '^#' -e '^$' /var/tmp/kiln-packages.txt \
+       | xargs dnf -y install --allowerasing --disablerepo=fedora-cisco-openh264 \
+    && dnf -y remove rpmfusion-free-release rpmfusion-nonfree-release distribution-gpg-keys \
+    && rm -f /etc/yum.repos.d/_copr:*.repo /etc/yum.repos.d/tailscale.repo \
+         /etc/dnf/repos.override.d/99-config_manager.repo /var/tmp/kiln-packages.txt \
+    && if rpm -q ffmpeg-free libavcodec-free libva-intel-media-driver openh264 | grep -v 'is not installed'; then \
+         echo "Fedora's codec-free packages are back in the image" >&2; exit 1; \
+       fi
 
 # Every package the stages built, in one transaction. Debug packages and
 # SRPMs stay behind.
@@ -176,14 +198,24 @@ RUN --mount=type=tmpfs,target=/run \
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
 # kernel-modules-hook and has no counterpart. kiln adds its first-boot
-# firewall rules, its Flathub apps, Tailscale and its overflow swapfile.
+# firewall rules, its Flathub apps, Tailscale, its overflow swapfile and the
+# vendor firmware it fetches on the device.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
+      kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
     && systemctl --global enable kiln-omarchy-provision.service
+
+# The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
+# Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a
+# newer Dell image, or ships the redirected name itself, a person retires the
+# redirect (docs/adrs/0001-proprietary-drivers-and-firmware.md).
+RUN [ "$(readlink /usr/lib/firmware/intel/ish/ish_ptl_39ceeaf8.bin.xz)" = ../../dell/ish/ish_ptl_39ceeaf8_581.7783.0.bin.xz ] \
+    && ! compgen -G '/usr/lib/firmware/intel/ish/ish_ptl_39ceeaf8_24bb5e95.bin*' \
+    || { echo "linux-firmware's Dell ISH firmware changed: retire kiln's 0E54 redirect" >&2; exit 1; }
 
 # The initramfs, regenerated with kiln's dracut configuration and the bootc
 # module, which mounts the root through composefs.

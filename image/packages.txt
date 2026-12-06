@@ -1,5 +1,6 @@
-# Packages the image installs from Fedora, the COPRs and Tailscale's
-# repository, one per line; Containerfile installs them in one transaction.
+# Packages the image installs from Fedora, the COPRs, Tailscale's and RPM
+# Fusion's repositories, one per line; Containerfile installs them in one
+# transaction.
 #
 # The first sections are Omarchy v4.0.4's install/omarchy-base.packages, as
 # mapped to Fedora in docs/omarchy-packages.md, plus the hardware-independent
@@ -197,7 +198,13 @@ kernel-modules-extra
 # Graphics, video decode, X clients under Hyprland
 mesa-dri-drivers
 mesa-vulkan-drivers
-libva-intel-media-driver
+# Every codec the hardware and ffmpeg support, from RPM Fusion: Intel's media
+# driver with H.264, HEVC, VVC and VC-1, which Fedora's build turns off, and
+# full ffmpeg. noopenh264 stands in for Cisco's library, which kiln may not
+# redistribute (docs/adrs/0001-proprietary-drivers-and-firmware.md).
+intel-media-driver
+ffmpeg
+noopenh264
 xorg-x11-server-Xwayland
 # Wireless, audio and camera firmware not in linux-firmware itself
 iwlwifi-mld-firmware
@@ -208,6 +215,12 @@ intel-vsc-firmware
 # Intel power and thermal daemons
 thermald
 intel-lpmd
+# The light and colour sensors, for desktop software through D-Bus; OpenCL and
+# Level Zero on the GPU
+iio-sensor-proxy
+intel-compute-runtime
+# What /usr/libexec/kiln/vendor-firmware unpacks vendors' packages with
+7zip
 # NetworkManager's Wi-Fi, Bluetooth tethering, Fedora's captive-portal check
 NetworkManager-wifi
 NetworkManager-bluetooth

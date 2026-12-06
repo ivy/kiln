@@ -181,8 +181,9 @@ The CPU is family 6, model 204 (`0xCC`), stepping 3, from the CPUID `000C06C3` t
 - **Touch.** Dell documents a touch panel (`documented`, *Specifications*). See [Input](#input).
 - **Media.** Fedora ships `libva-intel-media-driver`, `intel-vpl-gpu-rt` and Mesa's Vulkan driver (`source`, Fedora 45 repositories). Through VA-API with Fedora's iHD driver 26.3.5 (`measured`, `ffmpeg` with `-hwaccel vaapi` and the `*_vaapi` encoders):
   - AV1 and VP9 decode on the GPU, and AV1 encodes at 1080p at about 8× real time.
-  - H.264 and HEVC encoding fail with "not supported by driver": Fedora builds the driver without its non-free kernels, and RPM Fusion's `intel-media-driver` adds them ([omarchy-packages.md](../omarchy-packages.md)).
-  - `ffmpeg-free` decodes H.264 in software with OpenH264, so GPU decoding of H.264 and HEVC is untested.
+  - H.264 and HEVC encoding fail with "not supported by driver". Fedora's build turns off H.264, HEVC, VVC and VC-1 for decode and encode alike (`source`, Fedora's `intel-media-driver` spec, which sets `AVC_Decode_Supported` and the rest to `no`).
+  - `ffmpeg-free` decodes H.264 in software with OpenH264.
+  - kiln now installs RPM Fusion's `intel-media-driver` and full `ffmpeg` instead ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)). GPU decode and encode of H.264 and HEVC with them is not yet measured on this unit.
 
 ### Wi-Fi and Bluetooth
 

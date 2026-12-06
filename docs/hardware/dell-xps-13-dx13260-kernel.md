@@ -10,12 +10,12 @@ In order of how much they matter to daily use.
 
 | Problem | Effect | Cause | Where the fix is |
 |---|---|---|---|
-| Ambient-light sensor | No light or colour sensor | linux-firmware's Dell ISH image 581.7783.0 is refused | Dell's 581.7785.0 image works (`measured`); not in linux-firmware |
+| Ambient-light sensor | No light or colour sensor | linux-firmware's Dell ISH image 581.7783.0 is refused | Dell's 581.7785.0 image works (`measured`); not in linux-firmware, so kiln fetches it on the device |
 | Keyboard backlight | Only the firmware's own Fn control | No keyboard-backlight tokens in Dell's SMBIOS table | Firmware; nothing upstream |
 | Battery charge limits | No charge cap from Linux | Firmware publishes the tokens and refuses the calls | Firmware; Setup's own setting works |
 | GSC proxy timeout | Sometimes "GSC proxy component not bound!" at boot | `xe` waits 20 s in the initramfs for a module only on the real root | Fixed in kiln (MEI modules in the initramfs) |
 | Time zone | Clock in UTC after install | Nothing in kiln set it | Fixed in kiln (`kiln-bootstrap --timezone`) |
-| H.264 and HEVC encoding | No hardware encode for those codecs | Fedora's free build of the Intel media driver | RPM Fusion's `intel-media-driver` |
+| H.264, HEVC, VVC and VC-1 | No hardware decode or encode for those codecs | Fedora's build of the Intel media driver turns them off | kiln installs RPM Fusion's `intel-media-driver` ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)) |
 | Panel self-refresh | None seen yet; flicker reported elsewhere | Panel Replay with Selective Update is on by default | Candidate fix in `drm-intel-next`; Omarchy's quirk as a fallback |
 
 ### Ambient-light sensor (ISH firmware)
@@ -24,7 +24,7 @@ The kernel asks for `intel/ish/ish_ptl_39ceeaf8.bin`, which linux-firmware links
 
 Dell's 581.7785.0 image from its Windows package 8T0WN loads and brings up both sensors (`measured`; details on the hardware page). It is not in linux-firmware, and no merge request adds it (`source`, linux-firmware merge requests on 2026-12-06).
 
-Dell's licence in linux-firmware allows redistributing the files Dell submitted there; the Windows package comes under other terms, which weren't reviewed. Until Dell submits 7785, kiln shouldn't put it in its public image. The kernel probes the ISH in the initramfs: it logged the attempt at 1.4 s, before the switch to the real root at 14 s (`measured`). So a copy on `/var` named by `firmware_class.path=` only helps if the initramfs leaves the ISH driver out and it loads after the root is mounted.
+Dell's licence in linux-firmware covers only the files Dell submitted there, and Dell's EULA forbids redistributing the Windows package, so kiln may not put 7785 in its public image. Instead, each device fetches it from Dell and checks it against hashes in the sealed image, and a link in `/usr/lib/firmware/updates/` points the loader's vendor-and-SKU name at the verified copy in `/run` ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)). The kernel would otherwise probe the ISH in the initramfs: it logged the attempt at 1.4 s, before the switch to the real root at 14 s (`measured`). So kiln's initramfs leaves `intel_ish_ipc` out, and the driver loads after the root is mounted.
 
 ### Keyboard backlight and battery charge limits
 
@@ -148,19 +148,13 @@ Dell's most active Linux engineer in platform/x86 at the end of 2026 is Chitrans
 Kernel work waits until a patch is needed; firmware and configuration carry this laptop today.
 
 1. **Ship what's fixed.** The next release carries the MEI initramfs fix and the time-zone bootstrap. After upgrading, check that `mei_gsc_proxy` binds within a second of `xe`.
-2. **Ambient light.** Ask Dell (Danny You, on linux-firmware) to submit 581.7785.0. Meanwhile, to use it locally:
-   - fetch the image from Dell to `/var` on the device, never into the image;
-   - leave `intel_ish_ipc` out of the initramfs;
-   - point `firmware_class.path` at the copy;
-   - test from a cold boot.
-
-   Decide whether to add `iio-sensor-proxy` and automatic brightness, which Omarchy doesn't have.
+2. **Ambient light.** Ask Dell (Danny You, on linux-firmware) to submit 581.7785.0. Meanwhile kiln fetches it on the device ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)); test it from a cold boot. kiln installs `iio-sensor-proxy`; automatic brightness, which Omarchy doesn't have, is still to choose.
 3. **Self-refresh.** Use the laptop on battery with Panel Replay on and watch for flicker. Then measure discharge with Panel Replay against `xe.enable_panel_replay=0`, so the trade-off has numbers. If flicker appears, follow the remedies above in order.
 4. **Remaining hardware checks**, from the hardware page's checklist:
    - lid-close suspend, and overnight drain on battery;
    - a Wi-Fi 7 access point;
    - Bluetooth pairing across suspend;
-   - speakers, microphones and the headphone jack;
+   - speakers and microphones (Dell lists USB-C as the only audio port);
    - a camera capture, and the IR emitters;
    - the touch function row and Copilot key;
    - a Thunderbolt dock.
@@ -168,7 +162,7 @@ Kernel work waits until a patch is needed; firmware and configuration carry this
    - Test `e0b520a508b2` once it reaches a Fedora kernel.
    - Report the refused charge-mode calls and the missing keyboard-backlight tokens to platform-driver-x86@ and Dell.Client.Kernel@dell.com, with the token dump.
    - Check BIOS releases after 1.6.0 for changes.
-6. **Codecs.** Decide whether kiln takes RPM Fusion's `intel-media-driver` and full `ffmpeg` for H.264 and HEVC encoding. It is a project-wide choice; [omarchy-packages.md](../omarchy-packages.md) records Fedora's free build as Omarchy's `intel-media-driver` today.
+6. **Codecs.** kiln installs RPM Fusion's `intel-media-driver` and full `ffmpeg` ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)). Check `vainfo` for H.264 and HEVC entry points and a VA-API encode of each.
 7. **A kiln kernel, when warranted.** Only when a fix kiln needs isn't in Fedora's kernel:
    - build from kernel-ark's Fedora branch with a patch queue, using a throwaway module key;
    - grow a VM test that boots it under Secure Boot and checks `/sys/kernel/security/lockdown`;
