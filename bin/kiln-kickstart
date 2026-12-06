@@ -9,6 +9,9 @@
 #                        digest)
 #   --pubkey FILE        the image signing key the installer verifies with
 #                        (default keys/release/image.pub)
+#   --firmware-keys DIR  the Secure Boot hierarchy the installer enrolls in
+#                        firmware with no keys: DIR/db.pem and bin/kiln-keys'
+#                        DIR/auth/{db,KEK,PK}.auth (default keys/release)
 #   --bootstrap-key FILE the build host's public key for first-boot setup
 #                        (default ~/.ssh/kiln-bootstrap.pub)
 #   --expires-in SPAN    how long that key works, as date(1) reads it
@@ -32,7 +35,7 @@ readonly ROOT
 
 die() { echo "kiln-kickstart: $*" >&2; exit 1; }
 
-track=ghcr.io/ivy/kiln:stable image="" pubkey="${ROOT}/keys/release/image.pub"
+track=ghcr.io/ivy/kiln:stable image="" pubkey="${ROOT}/keys/release/image.pub" firmware="${ROOT}/keys/release"
 bootstrap_key="${HOME}/.ssh/kiln-bootstrap.pub" expires_in="3 days"
 registry="" finish=reboot console=tty6
 while (($#)); do
@@ -40,6 +43,7 @@ while (($#)); do
     --track) track="$2"; shift 2 ;;
     --image) image="$2"; shift 2 ;;
     --pubkey) pubkey="$2"; shift 2 ;;
+    --firmware-keys) firmware="$2"; shift 2 ;;
     --bootstrap-key) bootstrap_key="$2"; shift 2 ;;
     --expires-in) expires_in="$2"; shift 2 ;;
     --insecure-registry) registry="$2"; shift 2 ;;
@@ -59,6 +63,10 @@ grep -q '^-----BEGIN PUBLIC KEY-----$' "${pubkey}" 2>/dev/null || die "${pubkey}
 [[ -r ${bootstrap_key} ]] ||
   die "no ${bootstrap_key}; make one with: ssh-keygen -t ed25519 -N '' -C kiln-bootstrap -f ${bootstrap_key%.pub}"
 ssh-keygen -l -f "${bootstrap_key}" >/dev/null 2>&1 || die "${bootstrap_key} isn't an SSH public key"
+grep -q '^-----BEGIN CERTIFICATE-----$' "${firmware}/db.pem" 2>/dev/null || die "${firmware}/db.pem isn't a PEM certificate"
+for var in db KEK PK; do
+  [[ -s ${firmware}/auth/${var}.auth ]] || die "no ${firmware}/auth/${var}.auth (bin/kiln-keys makes it)"
+done
 key_line="$(head -1 "${bootstrap_key}")"
 expiry="$(date -u -d "+${expires_in}" +%Y%m%d%H%MZ)" || die "can't read --expires-in '${expires_in}'"
 
@@ -80,10 +88,13 @@ fi
 
 rendered="$(OWNER="${owner}" IMAGE="${image}" TRACK="${track}" BOOTSTRAP_KEY="${key_line}" \
   BOOTSTRAP_EXPIRY="${expiry}" FINISH="${finish}" TTY="${console}" IMAGE_PUBKEY="$(cat "${pubkey}")" \
-  REGISTRY_CONF="${registry_conf}" python3 -c '
+  REGISTRY_CONF="${registry_conf}" DB_CERT="$(cat "${firmware}/db.pem")" \
+  DB_AUTH="$(base64 -w0 "${firmware}/auth/db.auth")" KEK_AUTH="$(base64 -w0 "${firmware}/auth/KEK.auth")" \
+  PK_AUTH="$(base64 -w0 "${firmware}/auth/PK.auth")" python3 -c '
 import os, re, sys
 text = open(sys.argv[1]).read()
-for name in ("OWNER", "IMAGE", "TRACK", "BOOTSTRAP_KEY", "BOOTSTRAP_EXPIRY", "FINISH", "TTY", "IMAGE_PUBKEY", "REGISTRY_CONF"):
+for name in ("OWNER", "IMAGE", "TRACK", "BOOTSTRAP_KEY", "BOOTSTRAP_EXPIRY", "FINISH", "TTY", "IMAGE_PUBKEY", "REGISTRY_CONF",
+             "DB_CERT", "DB_AUTH", "KEK_AUTH", "PK_AUTH"):
     text = text.replace(f"__{name}__", os.environ[name])
 left = sorted(set(re.findall(r"__[A-Z_]+__", text)))
 if left:

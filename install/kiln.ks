@@ -61,6 +61,61 @@ echo "kiln: install ${IMAGE}"
 echo "      for ${OWNER}, tracking ${TRACK}"
 echo
 
+# The installed system boots only on firmware whose db holds kiln's db
+# certificate (docs/reference/crypto-inventory.md). With the keys cleared in
+# firmware setup, there is no PK, and this enrolls kiln's db, KEK and PK, which
+# keep Microsoft's certificates, from bin/kiln-keys' signed updates; writing
+# the PK ends setup mode. Firmware that still has its own PK and no kiln
+# certificate is refused here, before anything is erased.
+readonly EFIVARS=/sys/firmware/efi/efivars
+readonly GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+readonly SECURITY_DB=d719b2cb-3d3a-4596-a3bc-dad00e67656f
+db_has_kiln() {
+  python3 - "${EFIVARS}/db-${SECURITY_DB}" <<'PY'
+import base64, struct, sys
+pem = """__DB_CERT__"""
+der = base64.b64decode("".join(l for l in pem.splitlines() if l and not l.startswith("-----")))
+try:
+    data = open(sys.argv[1], "rb").read()[4:]
+except FileNotFoundError:
+    sys.exit(1)
+while len(data) >= 28:
+    size, header, each = struct.unpack("<III", data[16:28])
+    body = data[28 + header:size]
+    if any(body[i + 16:i + each] == der for i in range(0, len(body), each)):
+        sys.exit(0)
+    data = data[size:]
+sys.exit(1)
+PY
+}
+# An authenticated update goes to efivarfs in one write: the attributes
+# (non-volatile, boot and runtime access, time-based authenticated), then the
+# signed update.
+enroll() {
+  local var="$1" guid="$2" auth="$3" file="${EFIVARS}/$1-$2" staged
+  staged="$(mktemp)"
+  { printf '\x27\x00\x00\x00'; base64 -d <<<"${auth}"; } >"${staged}"
+  [[ -e ${file} ]] && chattr -i "${file}"
+  cat "${staged}" >"${file}" || fail "the firmware refused kiln's ${var}"
+  rm -f "${staged}"
+}
+[[ -d ${EFIVARS} ]] || fail "this machine didn't boot through UEFI"
+if db_has_kiln; then
+  echo "Secure Boot: the firmware trusts kiln's keys."
+elif [[ ! -e ${EFIVARS}/PK-${GLOBAL} ]]; then
+  echo "Secure Boot: the firmware has no keys; enrolling kiln's, with Microsoft's."
+  enroll db "${SECURITY_DB}" '__DB_AUTH__'
+  enroll KEK "${GLOBAL}" '__KEK_AUTH__'
+  enroll PK "${GLOBAL}" '__PK_AUTH__'
+  db_has_kiln || fail "kiln's db certificate isn't in the firmware's db after enrolling it"
+  echo "Secure Boot: enrolled. It is enforced from the next boot."
+else
+  fail "Secure Boot has the factory keys, so kiln wouldn't boot. Nothing was changed.
+In firmware setup, under Secure Boot > Expert Key Management, turn on Custom
+Mode and delete all keys, then boot this installer again."
+fi
+echo
+
 # The target disk. Typing its serial number is the confirmation: everything
 # on it is erased.
 disks=()
