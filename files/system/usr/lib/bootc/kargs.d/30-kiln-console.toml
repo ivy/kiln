@@ -1,0 +1,3 @@
+# Kernel messages on the console only from errors up, so the disk unlock
+# prompt isn't buried under driver messages at boot.
+kargs = ["quiet", "loglevel=3"]
