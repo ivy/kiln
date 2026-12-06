@@ -2,7 +2,7 @@
 
 This page records what the DX13260's firmware supports and how well Fedora 45 drives its hardware, for one configuration: Core Ultra 7 355 (Panther Lake), 32 GB LPDDR5x, 1 TB NVMe, Intel graphics, 13.4" 2560×1600 30–120 Hz panel, Intel BE211 Wi-Fi 7, Thunderbolt 4. It is the evidence behind kiln's install and Secure Boot plans, and it lists every open question as a check to run on the hardware.
 
-Research date: 2026-12-05. Firmware analysed: BIOS 1.6.0, the latest Dell publishes for the model on that date.
+Research date: 2026-12-05. Firmware analysed: BIOS 1.6.0, the latest Dell publishes for the model on that date. Measured on a Panther Lake unit (SKU `0E54`, BIOS 1.6.0) running kiln on Fedora's kernel `7.3.7-300.fc45` with `linux-firmware` 20261124, on 2026-12-06.
 
 ## How to read this page
 
@@ -11,6 +11,7 @@ Every claim carries a confidence and a source:
 - `documented`: Dell's own documentation says so.
 - `source`: read from code or binaries: the Linux, libcamera, thermald or fwupd source at the stated version, Fedora 45's packages, Omarchy's tree, or strings and driver names in Dell's BIOS image.
 - `report`: a user report, forum thread or issue. Reports are not verified here.
+- `measured`: observed on the unit described above, with the command or log line that shows it.
 - `unknown`: no usable evidence. Each one has a check in the [install-day checklist](#install-day-checklist).
 
 Two cautions apply throughout:
@@ -62,6 +63,15 @@ What the platform ships with:
 - **Modes.** The Secure Boot page shows status and mode, and "Select Secure mode" defaults to Deployed Mode; the alternative is Audit Mode (`documented`, *Service Manual*). The image also says "Changing the Secure Boot mode will enroll the default Dell Platform Key. If you wish to enroll a custom key, use Expert Key Management." (`source`, *BIOS image*).
 - **Lockdown.** Fedora's kernel has `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT=y`, so booting with Secure Boot on puts the kernel in integrity lockdown without a command-line option, and `CONFIG_INTEGRITY_PLATFORM_KEYRING`, `CONFIG_INTEGRITY_MACHINE_KEYRING` and `CONFIG_LOAD_UEFI_KEYS` are on (`source`, kernel configuration).
 
+What this unit has (`measured`, the factory `PK`, `KEK`, `db` and `dbx` variables read from efivarfs, BIOS 1.6.0, saved before any change):
+
+- **PK**: "Dell Inc. Platform Key", expiring 2031.
+- **KEK**: "Microsoft Corporation KEK 2K CA 2023", and two "Dell Inc. Key Exchange Key" certificates, one of them expired in 2023.
+- **db**: "Windows UEFI CA 2023", "Microsoft UEFI CA 2023", "Microsoft Option ROM UEFI CA 2023", "Dell Bios DB Key", "Dell Bios FW Aux Authority 2018", and a certificate with the bare subject `CN=LuxSharePC`, valid to 2039. Luxshare is an electronics manufacturer, so this is presumably a supplier's signing certificate, and anything signed with its key passes Secure Boot on this machine. fwupd lists it as a db entry with "No vendor ID set".
+- **dbx**: 431 entries; fwupd reports the dbx version as 2025-09-02.
+- **No 2011 Microsoft certificate** is in db or KEK, although the image embeds them and Setup's "Legacy Microsoft Third Party UEFI CA" is documented as on by default. Fedora's shim boots through its "Microsoft UEFI CA 2023" signature; a loader signed only with the 2011 CA would not boot.
+- **Delete All Keys is refused.** In Expert Key Management with Secure Boot on, and again with it off, "Delete All Keys" ended in "The changes to the Secure Boot configuration were not accepted… reverted to factory default settings". Changing Select Secure Mode re-enrols Dell's PK. Afterwards the firmware reported `SecureBoot=0`, `DeployedMode=1` and no `SetupMode` (`measured`, kiln's installer report on 2026-12-06).
+
 Expert Key Management, as documented:
 
 - Custom Mode (off by default), "Enable Microsoft UEFI CA" (on; turning it off removes the UEFI CA from db and Dell warns that graphics or devices may stop working) and "Legacy Microsoft Third Party UEFI CA" (on) (`documented`, *Service Manual*).
@@ -88,7 +98,7 @@ Against kiln's requirements:
 | RSA key sizes accepted | No evidence either way; the 2023 Microsoft KEK in the image is a 2048-bit key by name ("2K") | `unknown` |
 | Keep Dell PK and Microsoft KEK, add own cert to db | Only through Setup, because an OS-side db append must be signed by a KEK private key and kiln holds none | `unknown` (depends on the append row) |
 | Replace PK, keep Microsoft certs | Reported path: clear keys, enrol own db/KEK/PK with `--export auth` plus Microsoft certs, restore dbx | `report` |
-| Real Setup Mode | Reported not to exist on BIOS 1.6.0; Audit Mode instead | `report` |
+| Real Setup Mode | Not reachable: Delete All Keys is refused, and `SetupMode` is never published | `measured`, `report` |
 | Recover factory keys | "Reset All Keys" | `documented` |
 
 ### Firmware updates
@@ -122,25 +132,29 @@ Source: `dnf repoquery --releasever=45` against the Fedora 45 repositories on 20
 
 ### Support matrix
 
-| Component | Status on Fedora 45 (kernel 7.3.6) | Confidence |
+| Component | Status on kiln (kernel 7.3.7) | Confidence |
 |---|---|---|
-| Graphics | `xe` drives it; `i915` has no Panther Lake IDs | `source` |
-| Panel self-refresh | Flicker reported; no upstream quirk for this model | `report` |
-| Wi-Fi (BE211) | `iwlwifi` with firmware present | `source` |
-| Bluetooth | `btintel_pcie` binds the Panther Lake IDs | `source`; firmware file `unknown` |
-| Speakers | Quirks and firmware upstream; one probe race open | `source`, `report` |
-| Headset jack, microphones | Not reported either way | `unknown` |
-| RGB camera | Kernel pieces present; sensor unidentified | `unknown` |
-| IR camera | No in-tree sensor driver | `source` (absent) |
-| Touchscreen | Drivers present; bus and binding not reported | `unknown` |
-| Haptic touchpad | Basic input expected; haptics `unknown` | `unknown` |
-| Ambient-light sensor (ISH) | Firmware in `linux-firmware` fails to load | `report` |
-| Keyboard backlight | Not reported | `unknown` |
-| Suspend (s2idle) | No Panther Lake report | `unknown` |
-| Thermal and power daemons | `thermald` and `intel-lpmd` know the CPU | `source` |
-| Battery charge limits | Fail on Wildcat Lake | `report` (other platform) |
-| Watchdog | `iTCO_wdt` or `wdat_wdt`, depending on ACPI | `source`; which one `unknown` |
-| Thunderbolt / USB4 | Drivers present | `unknown` |
+| Graphics | `xe` with GuC 70.83.0, HuC 10.3.3, GSC 105.0.2.1397, DMC 2.36 | `measured` |
+| Panel self-refresh | Panel Replay with Selective Update active by default; "Selective fetch area calculation failed in pipe A" at boot; flicker not yet watched for | `measured`, `report` |
+| Wi-Fi (BE211, `8086:e440`) | `iwlwifi` with `iwlmld`, firmware `c107`; 6 GHz 160 MHz HE link at 960 Mbit/s; EHT advertised, untested | `measured` |
+| Bluetooth (`8086:e476`) | `btintel_pcie`, firmware `ibt-00a0-01a1` 110-44.26; controller up | `measured` |
+| Speakers | Both CS35L56 load `spkid2` tuning and apply calibration; playback untested | `measured` |
+| Microphones | A capture device and PipeWire source exist; recording untested | `measured` |
+| Headphone jack | No jack PCM in the card | `measured` |
+| RGB camera | USB UVC `0bda:55bc`, MJPEG and YUYV up to 1920×1080 | `measured` |
+| IR camera | Same USB device, 360×360 greyscale node | `measured` |
+| Presence sensor | HID sensor hub in the camera, IIO `prox` device | `measured` |
+| Touchscreen | `LXT2021:00` (`29BD:3102`), `i2c_hid_acpi` and `hid-multitouch` | `measured` |
+| Touchpad | Goodix `GXTP7863:00` (`27C6:0D4C`), `hid-multitouch`; no HID haptics page | `measured` |
+| Ambient-light sensor (ISH) | linux-firmware's image fails ("cmd 2 failed 10"); Dell's 581.7785.0 image loads, and illuminance and colour sensors appear | `measured` |
+| Keyboard backlight | No LED class device | `measured` |
+| Battery charge limits | `charge_control_end_threshold` gives `ENXIO`, `charge_types` gives `EIO` | `measured` |
+| Suspend (s2idle) | A 60 s RTC-woken suspend slept 58.4 s in hardware and resumed cleanly | `measured` |
+| Thermal and power daemons | `thermald`, `intel_lpmd` and `power-profiles-daemon` active | `measured` |
+| Watchdog | `iTCO_wdt` | `measured` |
+| NPU | `intel_vpu` with `vpu_50xx_v1.bin`, `/dev/accel/accel0` | `measured` |
+| Thunderbolt / USB4 | `thunderbolt` binds both DMA controllers; nothing attached yet | `measured` |
+| Firmware updates | fwupd sees an ESRT System Firmware entry (1.6.0) and other updatable devices; LVFS offers nothing | `measured` |
 
 The sections below give the evidence for each row.
 
@@ -153,23 +167,25 @@ The CPU is family 6, model 204 (`0xCC`), stepping 3, from the CPUID `000C06C3` t
 ### Graphics and display
 
 - **Driver.** `xe` binds Panther Lake; `ptl_desc` covers both Panther Lake and Wildcat Lake IDs (`source`, v7.3.6 `drivers/gpu/drm/xe/xe_pci.c`). The graphics IP is Xe3 (`Xe3_LPG`, IP versions 30.00–30.05, same file). Fedora 45's firmware has `xe/ptl_guc_70.bin`, `xe/ptl_huc.bin`, `xe/ptl_gsc_1.bin` and the `i915/xe3lpd_dmc.bin` display microcontroller firmware (`source`, `linux-firmware` 20261124 file list and [WHENCE](https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20261124/WHENCE)).
-- **Panel.** One owner of a Panther Lake unit reports a Sharp panel (EDID `SHP15DD`) at 2560×1600, 120 Hz (`report`, [omarchy discussion #14719](https://github.com/omacom/omarchy/discussions/14719)).
-- **Self-refresh flicker.** The same owner saw jitter with stock settings; `xe.enable_panel_replay=0` stopped the jitter but left a purple bar (`report`, #14719). A proposed fix disabled PSR2 selective fetch and Panel Replay for this panel (`report`, [omarchy#12297](https://github.com/omacom/omarchy/pull/12297), closed). Upstream v7.3.6 disables eDP Panel Replay only for the XPS 14 (`0x0db9`) and XPS 16 (`0x0dba`), not for `0x0e54` (`source`, `drivers/gpu/drm/i915/display/intel_quirks.c`). Omarchy's kernel carries its own patch that disables PSR2 and Panel Replay for subsystem `1028:0e54` (`source`, [`0405-drm-i915-quirk-dell-xps13-dx13260-ptl-psr1-only.patch`](https://github.com/omacom/omarchy-pkgs/blob/master/pkgbuilds/linux-omarchy/0405-drm-i915-quirk-dell-xps13-dx13260-ptl-psr1-only.patch), last changed in commit `75d6d5497f`). Fedora's kernel has no such quirk, so expect to need the module-wide equivalent on the command line, untested on Fedora:
+- **Panel.** Sharp `LQ134Z1`, EDID manufacturer `SHP` product `15DD`, one detailed mode 2560×1600 at 120 Hz (`measured`, `/sys/class/drm/card0-eDP-1/edid`), as an owner of another Panther Lake unit also reports (`report`, [omarchy discussion #14719](https://github.com/omacom/omarchy/discussions/14719)).
+- **Firmware loaded.** DMC `i915/xe3lpd_dmc.bin` v2.36, GuC `xe/ptl_guc_70.bin` 70.83.0 on both GTs, HuC 10.3.3, GSC 105.0.2.1397 (`measured`, kernel log). `mei_gsc_proxy` bound the GSC proxy at 15 s on one boot; on the first boot `xe` logged "GSC proxy component not bound!" at 23 s (`measured`).
+- **Self-refresh flicker.** The same owner saw jitter with stock settings; `xe.enable_panel_replay=0` stopped the jitter but left a purple bar (`report`, #14719). A proposed fix disabled PSR2 selective fetch and Panel Replay for this panel (`report`, [omarchy#12297](https://github.com/omacom/omarchy/pull/12297), closed). Upstream v7.3.6 disables eDP Panel Replay only for the XPS 14 (`0x0db9`) and XPS 16 (`0x0dba`), not for `0x0e54` (`source`, `drivers/gpu/drm/i915/display/intel_quirks.c`). Omarchy's kernel carries its own patch that disables PSR2 and Panel Replay for subsystem `1028:0e54` (`source`, [`0405-drm-i915-quirk-dell-xps13-dx13260-ptl-psr1-only.patch`](https://github.com/omacom/omarchy-pkgs/blob/master/pkgbuilds/linux-omarchy/0405-drm-i915-quirk-dell-xps13-dx13260-ptl-psr1-only.patch), last changed in commit `75d6d5497f`). Fedora's kernel has no such quirk. At every boot so far `xe` logs "Selective fetch area calculation failed in pipe A" (`measured`), the PSR2 selective-fetch path Omarchy's patch turns off. The module-wide equivalent on the command line, untested on kiln:
 
   ```bash
   xe.enable_psr=1 xe.enable_panel_replay=0
   ```
 
   `enable_psr=1` limits self-refresh to PSR1 and `enable_panel_replay=0` turns Panel Replay off (`source`, `modinfo -p xe`). On the XPS 14, Panel Replay was measured to save about 5 W, so turning it off costs battery (`report`, [omarchy#11076](https://github.com/omacom/omarchy/pull/11076); a different model).
+- **Self-refresh on this unit.** With Fedora's kernel and default parameters, the panel runs Panel Replay with Selective Update and Early Transport, not PSR1. The sink reports PSR with Early Transport, Panel Replay, and Panel Replay Selective Update with DSC support; the source was in `SLEEP` while the screen was static. FBC is off because Selective Update is on (`measured`, `i915_edp_psr_status` and `i915_fbc_status` in `/sys/kernel/debug/dri/0000:00:02.0/`). DMC reached DC6 840 times in the first 20 minutes (`measured`, `i915_dmc_info`). No flicker was reported on the first evening's use; it hasn't been watched for deliberately. So the decision is between keeping Panel Replay, which saves power, and Omarchy's PSR1-only quirk, which avoids a flicker reported elsewhere. It needs a deliberate test on this panel.
 - **Night light tint.** On a Panther Lake unit running Omarchy's kernel, redrawn regions show a rose tint with night light on, which the reporter links to PSR (`report`, [omarchy#15882](https://github.com/omacom/omarchy/issues/15882)).
 - **Touch.** Dell documents a touch panel (`documented`, *Specifications*). See [Input](#input).
 - **Media.** Fedora ships `libva-intel-media-driver`, `intel-vpl-gpu-rt` and Mesa's Vulkan driver (`source`, Fedora 45 repositories); decode and encode on Xe3 are not reported for this model (`unknown`).
 
 ### Wi-Fi and Bluetooth
 
-- **Wi-Fi.** Dell fits the BE211 to Core Ultra models (`documented`, *Specifications*). `iwlwifi` maps `0xE440`/`0xE340` to the `sc` MAC and names the WH radio "BE211" (`source`, v7.3.6 `drivers/net/wireless/intel/iwlwifi/pcie/drv.c`). Fedora 45 ships `iwlwifi-sc-a0-wh-b0-c101` through `c109` (`source`, `linux-firmware` 20261124). The PCI ID on this unit is expected to be `8086:e440`, because the sensor hub on a Panther Lake DX13260 reports as `8086:e445` (`report`, [omarchy#18281](https://github.com/omacom/omarchy/issues/18281)); confirm with `lspci`.
+- **Wi-Fi.** Dell fits the BE211 to Core Ultra models (`documented`, *Specifications*). `iwlwifi` maps `0xE440`/`0xE340` to the `sc` MAC and names the WH radio "BE211" (`source`, v7.3.6 `drivers/net/wireless/intel/iwlwifi/pcie/drv.c`). Fedora 45 ships `iwlwifi-sc-a0-wh-b0-c101` through `c109` (`source`, `linux-firmware` 20261124). On this unit it is `8086:e440`, and `iwlwifi` loads `sc-a0-wh-b0-c107.ucode` (version 107.1b444747.0) with the `iwlmld` op mode (`measured`). On a 6 GHz access point that offers HE but not EHT, it associated at 160 MHz with a receive rate of 960 Mbit/s (HE-MCS 9, one stream) (`measured`, `iw dev wlp0s20f3 link`); the phy advertises EHT capabilities (`measured`, `iw phy`).
 - **Wi-Fi 7 (EHT) receive bug.** Omarchy disables 802.11be on `8086:e440` and `8086:272b` because "iwlwifi's EHT RX path is broken", citing the XPS 14 and 16 (`source`, Omarchy v4.0.4 `install/hardware/intel/fix-wifi7-eht.sh`). Whether the bug affects this model on kernel 7.3.6 is `unknown`.
-- **Bluetooth.** Dell documents Bluetooth 6.0 (`documented`, *Specifications*). `btintel_pcie` binds `0xE476` (PTL-H404) and `0xE376` (PTL-H484) (`source`, v7.3.6 `drivers/bluetooth/btintel_pcie.c`). Which `ibt-*` firmware file this combination loads is `unknown`; Fedora 45's `iwlbluetooth-firmware` 20261124 carries the `ibt-1190-01a1` and `ibt-00a0-01a1` PCIe families (`source`). On Wildcat Lake, `btintel_pcie` fails to enter D2 on every s2idle suspend with Omarchy's kernel (`report`, [omarchy#21216](https://github.com/omacom/omarchy/issues/21216); other platform).
+- **Bluetooth.** Dell documents Bluetooth 6.0 (`documented`, *Specifications*). `btintel_pcie` binds `0xE476` (PTL-H404) and `0xE376` (PTL-H484) (`source`, v7.3.6 `drivers/bluetooth/btintel_pcie.c`). It loads `intel/ibt-00a0-01a1-iml.sfi` and `ibt-00a0-01a1-pci.sfi`, firmware version 110-44.26, build 2026.44, with DDC parameters from `ibt-00a0-01a1-pci.ddc` (`measured`, kernel log). On Wildcat Lake, `btintel_pcie` fails to enter D2 on every s2idle suspend with Omarchy's kernel (`report`, [omarchy#21216](https://github.com/omacom/omarchy/issues/21216); other platform).
 
 ### Audio
 
@@ -182,43 +198,56 @@ What Fedora 45 provides:
 - **Speaker ID.** The amplifiers' tuning depends on a speaker ID read from GPIOs. ACPI on this model describes two ID pins through one GPIO resource, so a stock driver reads one bit and lands on speaker ID 0, for which no tuning exists. `spi-cs42l43.c` has a DMI quirk that reads both bits; in 7.2.11 it lists only SKU `0E53`, and in 7.3.6 it lists `0E53` and `0E54` (`source`, `drivers/spi/spi-cs42l43.c` at both tags; patch on [linux-spi](https://lore.kernel.org/linux-spi/20260919134730.895381-1-rf@opensource.cirrus.com/), [kernel bug 221956](https://bugzilla.kernel.org/show_bug.cgi?id=221956)). Fedora 45's release kernel therefore needs the update for working speakers on this SKU.
 - **Amplifier firmware.** `linux-firmware` 20261124 links `cirrus/cs35l56-b2-dsp1-misc-10280e54-spkid{1,2,3}` (`.wmfw`, `-ampl.bin`, `-ampr.bin`) to the `10280e53` tunings; there is no `spkid0` file (`source`, [WHENCE](https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20261124/WHENCE)). Before those links existed, Panther Lake owners heard silent speakers with `FIRMWARE_MISSING` (`report`, #11356).
 - **Status.** Omarchy retired its DX13260 audio workarounds on 2026-11-27 as obsolete once kernel and firmware caught up (`report`, [omarchy#20466](https://github.com/omacom/omarchy/pull/20466)). Which speaker ID a given unit reads varies; a Wildcat Lake unit read `spkid2` with the quirk and `spkid3` on another (`report`, [omarchy#9687](https://github.com/omacom/omarchy/issues/9687), [thesofproject/linux#5918](https://github.com/thesofproject/linux/issues/5918)).
-- **Open problem.** A Panther Lake owner sees the `sof_sdw` card fail to probe intermittently with error `-16` (`report`, #14719). No fix is known.
-- **Jack and microphones.** No report covers the headset jack or the microphone array on Panther Lake (`unknown`).
+- **On this unit.** Both amplifiers load `cirrus/cs35l56-b2-dsp1-misc-10280e54-spkid2.wmfw` and log "Calibration applied"; SOF firmware 2.15.0.1 boots (`measured`, kernel log). The card `sof-soundwire` offers Speaker, Deepbuffer Speaker, Microphone and three HDMI/DP playback devices, and PipeWire shows the speaker sink and a microphone source (`measured`, `aplay -l`, `wpctl status`). Playback and recording are untested. `sof_sdw` logs "no PCM in topology for HDMI converter 3" (`measured`).
+- **Open problem.** A Panther Lake owner sees the `sof_sdw` card fail to probe intermittently with error `-16` (`report`, #14719). It hasn't happened on this unit in two boots (`measured`).
+- **Headphone jack.** The card has no jack PCM (`measured`); whether the chassis has a 3.5 mm jack at all is unconfirmed here.
 
 ### Cameras
 
-Dell documents an "FHD MIPI RGB and IR camera": RGB 1920×1080 at 30 fps, IR 360×360 at 15 fps, with IR emitters for Windows Hello (`documented`, *Specifications*). Both are MIPI sensors on Intel's IPU7, not USB webcams.
+Dell documents an "FHD MIPI RGB and IR camera": RGB 1920×1080 at 30 fps, IR 360×360 at 15 fps, with IR emitters for Windows Hello (`documented`, *Specifications*). **This unit's camera is not MIPI.** It is a USB device on the standalone xHCI controller, Realtek `0bda:55bc` "Integrated_Webcam_FHD", and there is no IPU on the PCI bus (`measured`, `lsusb`, `lspci`).
 
-- **IPU7.** `intel-ipu7` is built (`CONFIG_VIDEO_INTEL_IPU7=m`) and binds `0xB05D` (Panther Lake) (`source`, `modinfo`). It is in `drivers/staging`, and its `TODO` lists ABI header cleanup, metadata capture, PHY code and register cleanup as the work left (`source`, v7.3.6 `drivers/staging/media/ipu7/TODO`). Fedora 45 ships `intel/ipu/ipu7ptl_fw.bin` version 1.2.1.20251215 (`source`, WHENCE).
-- **Bridge chips.** Fedora's kernel builds `intel_cvs` (the Computer Vision Sensing chip, ACPI `INTC10DE`/`INTC10E0`/`INTC10E1`/`INTC10FA`), the Synaptics USB-IO bridge drivers `usbio`, `gpio-usbio` and `i2c-usbio` (USB `06cb:0701`), `ipu-bridge` and `intel_skl_int3472` (`source`, kernel configuration and `modinfo`). Owners report the camera's control path goes through the Synaptics SVP7500 USB-IO bridge on this family (`report`, [CachyOS/linux-cachyos#804](https://github.com/CachyOS/linux-cachyos/issues/804), [svp7500-camera-fix-pack](https://github.com/jibsta210/svp7500-camera-fix-pack)).
-- **RGB sensor.** Not identified. No public report names the ACPI ID of the DX13260's RGB sensor (`unknown`). It is FHD, so it is not the 8-megapixel OV08X40 that Omarchy's `intel-ipu7-camera` package targets. Fedora builds `ov02e10`, `ov02c10`, `ov01a10` and `hi556` among other sensor drivers (`source`, kernel configuration); whether one of them matches is `unknown`.
-- **Userspace.** libcamera 0.7.2's simple pipeline handler accepts `intel-ipu7` with the software ISP (`source`, `src/libcamera/pipeline/simple/simple.cpp` lines 261–262), and Fedora builds libcamera with its default pipelines. If the sensor binds, PipeWire's libcamera support should expose the camera with software processing. A Panther Lake owner reports a camera working in a browser call at 720p30 MJPEG, which reads like an external USB webcam and is not evidence for the internal one (`report`, #14719).
-- **IR camera.** The IR sensor is reported to be a Himax HM1092 behind the same USB-IO bridge (`report`, [omarchy-pkgs#1213](https://github.com/omacom/omarchy-pkgs/pull/1213), open; [linux-media thread](https://ratatoskr.run/linux-media/2026/08/17363032), which concerns the XPS 16). `ipu-bridge` lists `HIMX1092` in 7.3.6, but no HM1092 sensor driver exists in the kernel (`source`, kernel configuration and `drivers/media/pci/intel/ipu-bridge.c`). Without an out-of-tree driver, the IR camera does not work on Fedora; an out-of-tree module would also need signing under lockdown.
-- **Community status.** Omarchy's hardware page rates the "Dell XPS 13 (2026)" bronze, last verified 2026-09-17 (`report`, [omarchylinux.org](https://omarchylinux.org/hardware/dell-xps-13-2026/)).
+- **Driver.** `uvcvideo` finds two UVC 1.50 functions (`measured`, kernel log). `/dev/video0` offers MJPEG and YUYV at up to 1920×1080; `/dev/video2` offers 8-bit greyscale at 360×360, the IR camera (`measured`, `ffmpeg -f v4l2 -list_formats all`). No out-of-tree driver is needed, and the IR camera is usable by face-recognition software that reads V4L2, such as Howdy; whether the IR emitters light is `unknown`.
+- **Presence sensor.** The same USB device has a HID sensor-hub interface; `hid-sensor-hub` binds it and exposes an IIO device named `prox` (`measured`, `/sys/bus/hid/devices/0003:0BDA:55BC.0003`, `/sys/bus/iio/devices/iio:device0/name`). Its HID descriptor is a Sensor collection (usage page `0x20`). It could drive locking when the owner walks away; what it reports is untested.
+- **Firmware.** fwupd lists the camera as updatable over DFU, version 61.81 (`measured`, `fwupdmgr get-devices`); LVFS has no release for it.
+- **Earlier research.** The IPU7, USB-IO bridge and HM1092 findings in reports (`report`, [CachyOS/linux-cachyos#804](https://github.com/CachyOS/linux-cachyos/issues/804), [omarchy-pkgs#1213](https://github.com/omacom/omarchy-pkgs/pull/1213)) describe other configurations of the 2026 XPS family, not this unit.
 
 ### Input
 
-- **Touchscreen.** The image names "Elan8E18 TouchPanel" and "Elan9048 TouchPanel" and carries Intel Touch Host Controller (THC) options (`source`, *BIOS image*). Fedora builds `intel-thc-hid`, `intel-quicki2c`, `intel-quickspi`, `i2c-hid-acpi` and `hid-multitouch` (`source`, kernel configuration). Which bus the panel uses and whether it binds is `unknown`.
-- **Haptic touchpad.** Dell documents haptic touchpad settings (`documented`, *Specifications*). Fedora's kernel has `CONFIG_HID_HAPTIC=y` (`source`). Omarchy installs a user-space haptics daemon when a Synaptics device appears at `/sys/bus/i2c/devices/i2c-VEN_06CB:00` (`source`, Omarchy v4.0.4 `bin/omarchy-hw-dell-xps-haptic-touchpad`). Whether click feedback works with the kernel alone is `unknown`.
-- **Keyboard.** Backlit, with a Copilot key and a capacitive touch function row (`documented`, *Specifications*). Fedora builds `dell-laptop`, `dell-wmi`, `dell-pc` and `intel-hid` (`source`). Setup has a Keyboard Illumination setting (`documented`, *Service Manual*). Backlight control from Linux and function-row behaviour are not reported (`unknown`).
-- **Fingerprint reader.** None documented (`documented` absence, *Specifications*).
+- **Touchscreen.** `LXT2021:00`, HID `29BD:3102`, at ACPI `\_SB_.PC00.I2C4.TPL1`, on the I²C controller `00:19.0`, bound by `i2c_hid_acpi` and `hid-multitouch` (`measured`). Its HID descriptor is a Touch Screen collection (Digitizer `0x04`) plus a vendor collection (`0xFF01`), which the kernel lists as a second input device named "UNKNOWN" (`measured`). The Elan names in the BIOS image are for other panels.
+- **Touchpad.** Goodix `GXTP7863:00`, HID `27C6:0D4C`, on I²C controller `00:19.1`, bound by `hid-multitouch` (`measured`). Its descriptor has Mouse, Touch Pad, Device Configuration and vendor (`0xFF00`) collections and no Haptics usage page (`0x0E`) (`measured`), so the kernel's HID haptic support (`CONFIG_HID_HAPTIC=y` in Fedora, `source`) doesn't apply. It isn't the Synaptics device at `i2c-VEN_06CB:00` that Omarchy's haptics daemon looks for (`source`, Omarchy v4.0.4 `bin/omarchy-hw-dell-xps-haptic-touchpad`). Dell documents haptic touchpad settings (`documented`, *Specifications*); whether click feedback works is untested. fwupd's `goodixtp` plugin lists its firmware, 0.393732, as updatable (`measured`).
+- **Keyboard.** Backlit, with a Copilot key and a capacitive touch function row (`documented`, *Specifications*); Setup has a Keyboard Illumination setting (`documented`, *Service Manual*). The keyboard is the i8042 "AT Translated Set 2 keyboard"; `intel-hid`, "Dell WMI hotkeys" and "Dell Privacy Driver" add event devices (`measured`, `/proc/bus/input/devices`). `intel-hid` logs "failed to enable HID power button" (`measured`). There is no keyboard-backlight LED device, only the lock-key LEDs, `platform::micmute` and the Wi-Fi LED (`measured`, `/sys/class/leds`), so the backlight is controlled by firmware alone for now. Function-row and Copilot-key behaviour are untested.
+- **Fingerprint reader.** None documented (`documented` absence, *Specifications*), and none on the USB bus (`measured`).
 
 ### Sensors (ISH)
 
-The ambient-light sensor sits behind Intel's Integrated Sensor Hub (`documented` sensor, *Specifications*; ISH `8086:e445` on Panther Lake, `report`). `linux-firmware` 20261124 links `intel/ish/ish_ptl_39ceeaf8.bin` to Dell's `ish_ptl_39ceeaf8_581.7783.0.bin` (`source`, WHENCE). A Panther Lake owner reports that this image fails with `ISH loader: cmd 2 failed 10` and no sensors appear, and that the Dell-signed image `ishS_SI_581.7785.0.bin` from Dell's Windows driver package [8T0WN](https://www.dell.com/support/home/en-us/drivers/driversdetails?driverid=8t0wn), placed at `/usr/lib/firmware/updates/intel/ish/ish_ptl_39ceeaf8.bin`, restores both light channels (`report`, [omarchy#18281](https://github.com/omacom/omarchy/issues/18281), comment from a `1028:0e54` owner). Without it, automatic brightness and anything else on the ISH will be missing. Fedora's `iio-sensor-proxy` 3.9 is the consumer (`source`, Fedora 45 repositories).
+The ambient-light sensor sits behind Intel's Integrated Sensor Hub, ISH `8086:e445` (`documented` sensor, *Specifications*; PCI ID `measured`). `linux-firmware` 20261124 links `intel/ish/ish_ptl_39ceeaf8.bin` to Dell's `ish_ptl_39ceeaf8_581.7783.0.bin` (`source`, WHENCE). The kernel picks that name because `39ceeaf8` matches the system vendor and no more specific file exists (`measured`, the loader's log line). With it, this unit fails three times with "ISH loader: cmd 2 failed 10", and no ISHTP device appears (`measured`).
+
+**Dell's newer image works.** Dell's Windows driver package [8T0WN](https://www.dell.com/support/home/en-us/drivers/driversdetails?driverid=8t0wn), version 3.20.7785.0, is listed for this model in Dell's catalog (`source`, `FOLDER14626827M/1/Intel-Integrated-Sensor-Solution-Driver_8T0WN_WIN64_3.20.7785.0_A00.EXE` in the 0E54 catalog). Its INF maps SKU `0E54` (Panther Lake) to `FwImage/0004/ishS_SI_581.7785.0.bin` (SHA-256 `47dd738c…74fa1b`) and `0E53` (Wildcat Lake) to `FwImage/0007/ishS_SI_584.7785.0.bin` (`source`, `IshHeciExtensionTemplate.inf`). Tested without changing `/usr`, by writing a directory to `/sys/module/firmware_class/parameters/path` that held the 7785 image as `intel/ish/ish_ptl_39ceeaf8.bin`, then reloading `intel_ish_ipc` (`measured`):
+
+- The loader reports "FW base version: 5.8.1.7785", and `ish-hid` enumerates two HID sensor hubs (`8087:0AC2`).
+- Two IIO devices named `als` appear. One reports illuminance and intensity. The other also reports chromaticity x/y and colour temperature (3644 K in a lit room).
+- A 60-second s2idle suspend with the ISH running slept 57.9 s in hardware and resumed with the sensors present. One illuminance read after resume returned 0; whether that reflects darkness or a stalled sensor is untested.
+
+Another `1028:0e54` owner reports the same fix (`report`, [omarchy#18281](https://github.com/omacom/omarchy/issues/18281)). The ISH's runtime PM stays `on` whether or not its firmware loads (`measured`). `iio-sensor-proxy` isn't in kiln's image, so nothing reads the sensors yet; Fedora ships 3.9 (`source`, Fedora 45 repositories), and Omarchy has no automatic brightness of its own.
 
 ### Power, suspend and thermal
 
-- **s2idle.** No Panther Lake suspend report exists (`unknown`). On Wildcat Lake, Omarchy's kernel hung entering suspend where the stock kernel did not (`report`, [omarchy#12190](https://github.com/omacom/omarchy/issues/12190)), and hibernation aborted once with `ENOMEM` in `suspend_nvs_save()` (`report`, [omarchy#17824](https://github.com/omacom/omarchy/issues/17824)). Neither result transfers.
+- **s2idle.** `/sys/power/mem_sleep` offers `[s2idle] deep` (`measured`). A 60-second `rtcwake -m freeze` suspend worked on mains power with the lid open: the hardware slept for 58.4 of the 60 seconds (`/sys/power/suspend_stats/last_hw_sleep`), suspending devices took 0.44 s and resuming them 1.24 s, and Wi-Fi reassociated within 4 s (`measured`, kernel log). Lid-close suspend, a long suspend on battery, and drain per hour are untested.
+- **Idle residency.** At idle with the screen on, the package spent most of its time in PC10 and the PMC reported 697 s in substate S0i2.1 within the first 20 minutes (`measured`, `/sys/kernel/debug/pmc_core/package_cstate_show` and `substate_residencies`). Panther Lake reaches its S0i2 substates at runtime, not only in suspend.
+- **Profiles.** `intel_pstate` drives all eight CPUs; `platform_profile` offers `low-power balanced performance`, and on the first boot both it and the energy-performance preference were `performance`, with `power-profiles-daemon`, `thermald` and `intel_lpmd` all active (`measured`).
+- **Runtime power management.** Every device with a driver that allows it suspends at idle except the ISH, whose runtime PM is `on` (`measured`, `power/control` under `/sys/bus/pci/devices`). The CPU spends most idle time in C10 (`measured`, `cpuidle` statistics). On Wildcat Lake, Omarchy's kernel hung entering suspend where the stock kernel did not (`report`, [omarchy#12190](https://github.com/omacom/omarchy/issues/12190)), and hibernation aborted once with `ENOMEM` in `suspend_nvs_save()` (`report`, [omarchy#17824](https://github.com/omacom/omarchy/issues/17824)). Neither result transfers.
 - **thermald.** 2.5.13 lists family 6 model `0xcc` as "Panther Lake L" (`source`, `src/thd_platform_intel.cpp` line 83 at v2.5.13).
 - **intel-lpmd.** Fedora 45 ships `/etc/intel_lpmd/intel_lpmd_config_F6_M204.xml` for this CPU model (`source`, package file list).
-- **Platform drivers.** Fedora builds `intel_hfi`, the INT340x thermal drivers, `intel_pmc_core`, `dell-wmi-sysman` and `dell-pc` (`source`, kernel configuration). A Panther Lake owner sees `ucsi_acpi` PPM init timeouts and ACPI errors on `\_SB_.IETM.TFN1` (`report`, #14719); their effect is `unknown`.
-- **Battery charge limits.** On Wildcat Lake with BIOS 1.6.0, writes to the charge thresholds fail with `ENXIO` and `dell-wmi-sysman` does not bind (`report`, [omarchy#17137](https://github.com/omacom/omarchy/issues/17137); other platform). Dell documents a Battery Charge Configuration setting in Setup (`documented`, *Service Manual*), which works regardless of Linux.
+- **Platform drivers.** Fedora builds `intel_hfi`, the INT340x thermal drivers, `intel_pmc_core`, `dell-wmi-sysman` and `dell-pc` (`source`, kernel configuration). A Panther Lake owner sees `ucsi_acpi` PPM init timeouts (`report`, #14719); this unit logged none (`measured`). `dell_laptop`, `dell_wmi`, `dell_smbios` and `dell_smm_hwmon` load; `dell_smm_hwmon` reads one fan (0 RPM at idle, maximum 8000) and four temperatures (`measured`, `sensors`).
+- **ACPI warnings at boot.** These are firmware-table defects, not driver failures (`measured`, by searching the AML in `/sys/firmware/acpi/tables`):
+  - `\_SB.BGNV`, `BGMA`, `BGMS` and `BGIA` are defined in both `CpuSsdt` and `BigSsdt`, and `\_SB.PC00.PTMA`, `PTMS` and `PTIA` in both the DSDT and `BigSsdt`. The kernel reports these as `AE_ALREADY_EXISTS` and keeps the first definition.
+  - `PDatTabl` refers to `\_SB_.IETM.TFN1`, a fan that `DptfTabl` never defines. In `DptfTabl`, `_ART` holds invalid packages and `_TRT` is empty. thermald therefore gets no adaptive or passive cooling tables from ACPI.
+- **Battery charge limits.** On this unit, reading `charge_control_end_threshold` fails with `ENXIO` and `charge_types` with `EIO`, and `/sys/class/firmware-attributes` doesn't exist (`measured`). The battery is a 52 Wh "DELL RG0NJ67U" (`measured`). On Wildcat Lake with BIOS 1.6.0, writes to the charge thresholds also fail with `ENXIO` and `dell-wmi-sysman` does not bind (`report`, [omarchy#17137](https://github.com/omacom/omarchy/issues/17137); other platform). Dell documents a Battery Charge Configuration setting in Setup (`documented`, *Service Manual*), which works regardless of Linux.
 - **FRED.** Fedora's kernel has `CONFIG_X86_FRED=y`, and at v7.3.6 the documented default for `fred=` is `on`, so FRED is active on Panther Lake without a parameter (`source`, `Documentation/admin-guide/kernel-parameters.txt` at v7.3.6).
 
 ### Watchdog
 
-`i2c-i801` registers the TCO watchdog for Panther Lake-H (`0xe322`) and -P (`0xe422`) SMBus controllers, but skips it when ACPI provides a WDAT table or when TCO is disabled in hardware (`source`, v7.3.6 `drivers/i2c/busses/i2c-i801.c`, `i801_add_tco`). Fedora builds both `iTCO_wdt` and `wdat_wdt` (`source`). Which one appears on this machine, if either, is `unknown`.
+`i2c-i801` registers the TCO watchdog for Panther Lake-H (`0xe322`) and -P (`0xe422`) SMBus controllers, but skips it when ACPI provides a WDAT table or when TCO is disabled in hardware (`source`, v7.3.6 `drivers/i2c/busses/i2c-i801.c`, `i801_add_tco`). Fedora builds both `iTCO_wdt` and `wdat_wdt` (`source`). On this unit it is `iTCO_wdt` (`measured`, `/sys/class/watchdog/watchdog0/identity`).
 
 ### Lockdown and out-of-tree modules
 
@@ -255,8 +284,8 @@ Run these in order on the hardware and record the answers back into this page.
 
 Identity:
 
-- [ ] Confirm the platform: `cat /sys/class/dmi/id/product_sku` reads `0E54`, and `cat /sys/class/dmi/id/bios_version` gives the BIOS version. Update to the latest BIOS before testing anything else, through whichever path below works.
-- [ ] Record PCI IDs: `lspci -nn` for graphics (`8086:b0xx`), Wi-Fi (`8086:e440`?), Bluetooth (`8086:e476`?), ISH (`8086:e445`), IPU (`8086:b05d`) and the SOF audio device.
+- [x] Confirm the platform: `cat /sys/class/dmi/id/product_sku` reads `0E54`, and `cat /sys/class/dmi/id/bios_version` gives the BIOS version. Update to the latest BIOS before testing anything else, through whichever path below works. Done: `0E54`, BIOS 1.6.0, the latest.
+- [x] Record PCI IDs: `lspci -nn` for graphics (`8086:b0xx`), Wi-Fi (`8086:e440`?), Bluetooth (`8086:e476`?), ISH (`8086:e445`), IPU (`8086:b05d`) and the SOF audio device. Done: see the [support matrix](#support-matrix); there is no IPU.
 
 Firmware Setup (F2):
 
@@ -277,7 +306,7 @@ HTTP boot:
 
 Secure Boot:
 
-- [ ] Before changing anything, save the factory variables: `efi-readvar` or copies of `PK`, `KEK`, `db`, `dbx` from efivarfs. Record which Microsoft certificates are present, in particular whether the 2011 KEK is.
+- [x] Before changing anything, save the factory variables: `efi-readvar` or copies of `PK`, `KEK`, `db`, `dbx` from efivarfs. Record which Microsoft certificates are present, in particular whether the 2011 KEK is. Done; see [Secure Boot](#secure-boot).
 - [ ] If Setup can append to db and KEK, try that first: it keeps Dell's PK and Microsoft's KEK without clearing anything.
 - [ ] Otherwise, clear keys and check the state: `SetupMode` variable present or absent, `AuditMode` and `DeployedMode` values, `SecureBoot` value.
 - [ ] Record the key size that enrols successfully (start with RSA-2048).
@@ -286,25 +315,25 @@ Secure Boot:
 
 Firmware updates:
 
-- [ ] `fwupdmgr get-devices`: does a System Firmware device with an ESRT entry appear? Does `fwupdmgr get-updates` offer anything?
+- [x] `fwupdmgr get-devices`: does a System Firmware device with an ESRT entry appear? Does `fwupdmgr get-updates` offer anything? Done: System Firmware 1.6.0 has an ESRT entry; LVFS offers nothing.
 - [ ] Does F12 show "BIOS Flash Update"? If so, does it accept Dell's `.exe` from the ESP?
 - [ ] With an admin password set, does each working update path still work, and does it prompt?
 
-Hardware under Fedora 45 (kernel 7.3.6):
+Hardware under Fedora 45 (kernel 7.3.6; measured on 7.3.7):
 
 - [ ] Display: look for flicker or jitter with defaults; then test `xe.enable_psr=1 xe.enable_panel_replay=0`; compare battery draw with `powertop` or `upower`.
-- [ ] Wi-Fi: associate on a Wi-Fi 7 access point; watch for receive stalls in EHT mode; record the firmware file `iwlwifi` loads.
-- [ ] Bluetooth: record the firmware file from `dmesg`; pair a device; suspend and resume.
+- [ ] Wi-Fi: associate on a Wi-Fi 7 access point; watch for receive stalls in EHT mode; record the firmware file `iwlwifi` loads. Partly: firmware `c107`; associated on Wi-Fi 6E only.
+- [ ] Bluetooth: record the firmware file from `dmesg`; pair a device; suspend and resume. Partly: firmware `ibt-00a0-01a1`; pairing untested.
 - [ ] Audio: `dmesg | grep -i spkid` shows a speaker ID of 1, 2 or 3 and `Calibration applied`; reboot ten times and count `sof_sdw` probe failures with `-16`; test the headset jack and the internal microphones.
-- [ ] Cameras: `ls /sys/bus/acpi/devices/` and `cat /sys/bus/acpi/devices/*/hid` for sensor IDs (`OVTI*`, `HIMX*`, `INTC10*`); check that `intel_ipu7`, `intel_cvs` and `usbio` bind; run `cam -l` and capture a frame with `cam -c 1 --capture=1`.
-- [ ] Touchscreen: `libinput list-devices` shows it; record the driver (`intel_quicki2c`, `intel_quickspi` or `i2c_hid_acpi`).
-- [ ] Touchpad: check whether `/sys/bus/i2c/devices/i2c-VEN_06CB:00` exists and whether clicks give haptic feedback without a daemon.
+- [x] Cameras: `ls /sys/bus/acpi/devices/` and `cat /sys/bus/acpi/devices/*/hid` for sensor IDs (`OVTI*`, `HIMX*`, `INTC10*`); check that `intel_ipu7`, `intel_cvs` and `usbio` bind; run `cam -l` and capture a frame with `cam -c 1 --capture=1`. Superseded: the camera is USB UVC; see [Cameras](#cameras).
+- [x] Touchscreen: `libinput list-devices` shows it; record the driver (`intel_quicki2c`, `intel_quickspi` or `i2c_hid_acpi`). Done: `i2c_hid_acpi`.
+- [x] Touchpad: check whether `/sys/bus/i2c/devices/i2c-VEN_06CB:00` exists and whether clicks give haptic feedback without a daemon. Done: Goodix, not Synaptics; no HID haptics.
 - [ ] Keyboard backlight and function row: brightness keys, `/sys/class/leds/*kbd_backlight*`, function-row keys under `wev` or `evtest`.
-- [ ] Ambient light: `ls /sys/bus/ishtp/devices/` and `monitor-sensor`; if ISH fails with `cmd 2 failed 10`, test Dell's 8T0WN image.
-- [ ] Suspend: `cat /sys/power/mem_sleep`; suspend for 30 minutes; read `/sys/kernel/debug/pmc_core/slp_s0_residency_usec` before and after.
-- [ ] Power daemons: `systemctl status thermald intel_lpmd` both active without errors.
-- [ ] Charge limits: check whether `/sys/class/power_supply/BAT0/charge_control_end_threshold` exists and accepts a write.
-- [ ] Watchdog: `cat /sys/class/watchdog/watchdog0/identity`.
+- [x] Ambient light: `ls /sys/bus/ishtp/devices/` and `monitor-sensor`; if ISH fails with `cmd 2 failed 10`, test Dell's 8T0WN image. Done: linux-firmware's fails, and Dell's 7785 image works.
+- [ ] Suspend: `cat /sys/power/mem_sleep`; suspend for 30 minutes; read `/sys/kernel/debug/pmc_core/slp_s0_residency_usec` before and after. Partly: a 60 s suspend slept 58.4 s in hardware.
+- [x] Power daemons: `systemctl status thermald intel_lpmd` both active without errors. Done.
+- [x] Charge limits: check whether `/sys/class/power_supply/BAT0/charge_control_end_threshold` exists and accepts a write. Done: it exists and reads fail with `ENXIO`.
+- [x] Watchdog: `cat /sys/class/watchdog/watchdog0/identity`. Done: `iTCO_wdt`.
 - [ ] Thunderbolt: `boltctl list` with a dock or USB4 device attached.
 
 ## Where Dell's documentation differs from the order's description
