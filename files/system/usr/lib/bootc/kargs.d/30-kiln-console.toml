@@ -1,3 +1,5 @@
-# Kernel messages on the console only from errors up, so the disk unlock
-# prompt isn't buried under driver messages at boot.
-kargs = ["quiet", "loglevel=3"]
+# Omarchy's boot: its Plymouth theme asks for the disk passphrase, and no
+# kernel or systemd message reaches the screen (Omarchy's
+# etc/limine-entry-tool.d/omarchy-defaults.conf). The messages still go to
+# the journal, which the initramfs hands to the system at switch-root.
+kargs = ["quiet", "splash", "loglevel=0", "systemd.show_status=false", "rd.udev.log_level=0", "vt.global_cursor_default=0"]

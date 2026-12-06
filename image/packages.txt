@@ -30,6 +30,11 @@ libxkbcommon-utils
 gnome-keyring
 libsecret
 plymouth
+# Omarchy's theme is a Plymouth script; its messages are text labels in the
+# theme's Cantarell.
+plymouth-plugin-script
+plymouth-plugin-label
+abattis-cantarell-fonts
 power-profiles-daemon
 fcitx5
 fcitx5-gtk
