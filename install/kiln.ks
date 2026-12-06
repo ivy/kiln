@@ -229,7 +229,22 @@ mount "$(part 1)" "${target}/boot"
 mkdir -p /var/lib/containers "${storage}/containers" "${storage}/tmp"
 mount --bind "${storage}/containers" /var/lib/containers
 mount --bind "${storage}/tmp" /var/tmp
-podman pull --quiet "${IMAGE}" >/dev/null
+# Realtek USB adapters' receive offloads can pass corrupted segments up, which
+# TLS then rejects ("bad record MAC"); with them off, the kernel's checksums
+# drop the segment and TCP sends it again. A pull that fails anyway is tried
+# again, and keeps the blobs it already has.
+if command -v ethtool >/dev/null; then
+  for dev in /sys/class/net/*; do
+    [[ -e ${dev}/device ]] && ethtool -K "${dev##*/}" rx off gro off lro off 2>/dev/null || true
+  done
+fi
+for attempt in 1 2 3 4 5; do
+  podman pull --quiet "${IMAGE}" >/dev/null && break
+  ((attempt < 5)) || fail "the image didn't download after ${attempt} tries"
+  echo "The download failed; trying again (${attempt} of 5 failed)."
+  report "stage=pull-retry-${attempt}"
+  sleep 5
+done
 # podman's container networking fails in the installer and the install needs
 # none. bootc's own finalizing would remount the target read-only under the
 # container's storage, so this script trims and unmounts it instead.
