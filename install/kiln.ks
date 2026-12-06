@@ -134,10 +134,16 @@ elif [[ ! -e ${EFIVARS}/PK-${GLOBAL} ]]; then
   report stage=enrolled
   db_has_kiln || fail "kiln's db certificate isn't in the firmware's db after enrolling it"
   echo "Secure Boot: enrolled. It is enforced from the next boot."
+elif [[ "$(od -A n -t u1 -j 4 -N 1 "${EFIVARS}/SecureBoot-${GLOBAL}" 2>/dev/null | tr -d ' ')" == 0 ]]; then
+  # Secure Boot off: kiln boots unverified until its db certificate is
+  # enrolled, from the running system (docs/how-to/install-on-bare-metal.md).
+  echo "Secure Boot: off, and the firmware doesn't trust kiln's keys yet."
+  echo "kiln will boot unverified until they are enrolled and Secure Boot is on."
 else
   fail "Secure Boot has the factory keys, so kiln wouldn't boot. Nothing was changed.
 In firmware setup, under Secure Boot > Expert Key Management, turn on Custom
-Mode and delete all keys, then boot this installer again."
+Mode and delete all keys, or turn Secure Boot off, then boot this installer
+again."
 fi
 echo
 
