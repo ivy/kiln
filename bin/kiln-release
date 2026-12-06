@@ -142,8 +142,19 @@ main() {
   fi
   readonly repo keys insecure
   [[ -r "${keys}/image.private" && -r "${keys}/image.pub" ]] || die "can't read the image key in ${keys}"
-  auth="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/${EUID}}/containers/auth.json}"
+  # containers-auth.json(5): podman login's default file, which for root,
+  # with no XDG_RUNTIME_DIR, is /run/containers/0/auth.json.
+  if [[ -n "${REGISTRY_AUTH_FILE:-}" ]]; then
+    auth="${REGISTRY_AUTH_FILE}"
+  elif [[ -n "${XDG_RUNTIME_DIR:-}" ]]; then
+    auth="${XDG_RUNTIME_DIR}/containers/auth.json"
+  else
+    auth="/run/containers/${EUID}/auth.json"
+  fi
   readonly auth
+  if [[ -z "${insecure}" ]] && ! jq -e '.auths["ghcr.io"]' "${auth}" >/dev/null 2>&1; then
+    die "no ghcr.io login in ${auth}: run sudo podman login ghcr.io"
+  fi
 
   local sha
   sha="$(git -C "${ROOT}" rev-parse HEAD)"
