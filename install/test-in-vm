@@ -264,7 +264,10 @@ def boot(passphrase):
     vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}")
     s = Serial()
     s.connect()
-    s.expect(r"Please enter passphrase (?:or recovery key )?for disk[^\n]*", 300)
+    # Kernel messages can land in the middle of the prompt on the serial
+    # console, so match its first words and let the rest print.
+    s.expect(r"Please enter passphrase", 300)
+    time.sleep(3)
     s.send(passphrase + "\n")
     s.expect(r"login: ", 600)
     s.close()
