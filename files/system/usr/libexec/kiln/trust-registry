@@ -3,12 +3,15 @@
 # it: a private registry, for one, whose name the image can't carry
 # (docs/how-to/publish-a-release.md).
 #
-#   trust-registry REPO    such as registry.example:5443/kiln
+#   trust-registry [--reject-others] REPO    such as registry.example:5443/kiln
 #
 # Adds a policy.json scope for REPO that accepts only images signed with the
 # keys in /usr/share/kiln/keys and naming REPO, and a registries.d entry that
-# reads their signatures from sigstore attachments. Running it again changes
-# nothing. Runs as root.
+# reads their signatures from sigstore attachments. With --reject-others, the
+# rest of REPO's registry is refused too, so a repository there that nothing
+# trusted fails closed instead of falling to the policy's default: for a
+# registry that serves only kiln, never a public one the device pulls other
+# images from. Running it again changes nothing. Runs as root.
 set -euo pipefail
 
 readonly POLICY=/etc/containers/policy.json
@@ -20,7 +23,12 @@ die() {
   exit 1
 }
 
-[[ $# -eq 1 ]] || die "usage: trust-registry REPO"
+reject_others=false
+if [[ "${1:-}" == --reject-others ]]; then
+  reject_others=true
+  shift
+fi
+[[ $# -eq 1 ]] || die "usage: trust-registry [--reject-others] REPO"
 repo="$1"
 [[ "${repo}" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] || die "not a repository: ${repo}"
 [[ -r "${KEY}" ]] || die "no image key at ${KEY}"
@@ -29,12 +37,15 @@ repo="$1"
 # half-written policy, which would refuse every pull.
 tmp="$(mktemp "${POLICY}.XXXXXX")"
 trap 'rm -f "${tmp}"' EXIT
-jq --arg repo "${repo}" --arg key "${KEY}" '
+jq --arg repo "${repo}" --arg registry "${repo%%/*}" --arg key "${KEY}" \
+  --argjson reject_others "${reject_others}" '
   .transports.docker[$repo] = [{
     type: "sigstoreSigned",
     keyPaths: [$key],
     signedIdentity: {type: "matchRepository"}
-  }]' "${POLICY}" >"${tmp}"
+  }]
+  | if $reject_others then .transports.docker[$registry] = [{type: "reject"}] else . end
+  ' "${POLICY}" >"${tmp}"
 chmod 0644 "${tmp}"
 chcon --reference="${POLICY}" "${tmp}"
 mv "${tmp}" "${POLICY}"
@@ -42,3 +53,6 @@ mv "${tmp}" "${POLICY}"
 printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "${repo}" \
   >"${REGISTRIES_D}/kiln-${repo//[^a-z0-9.-]/_}.yaml"
 echo "trust-registry: ${repo} trusts kiln's image key"
+if [[ "${reject_others}" == true ]]; then
+  echo "trust-registry: the rest of ${repo%%/*} is refused"
+fi

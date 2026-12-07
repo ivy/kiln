@@ -12,6 +12,10 @@
 # - /etc/nsswitch.conf stays authselect's: Fedora generates it;
 # - pacman hooks, the Snapper template and the Limine template are not
 #   installed: there is no pacman, Snapper or Limine on Fedora Atomic.
+#
+# kiln's own changes to Omarchy are patches in omarchy-patches/, applied to the
+# checkout before anything is installed; a patch that no longer applies fails
+# the build.
 set -euo pipefail
 
 readonly OMARCHY_REPO="https://github.com/basecamp/omarchy"
@@ -21,12 +25,22 @@ CARCH="$(uname -m)"
 readonly CARCH
 src="$(mktemp --directory)"
 readonly src
+PATCHES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/omarchy-patches"
+readonly PATCHES
 
 fetch() {
   git init --quiet "${src}"
   git -C "${src}" fetch --quiet --depth 1 "${OMARCHY_REPO}" "${OMARCHY_REF}"
   git -C "${src}" checkout --quiet FETCH_HEAD
   rm -rf "${src}/.git"
+}
+
+patch_omarchy() {
+  local patch
+  for patch in "${PATCHES}"/*.patch; do
+    [[ -f ${patch} ]] || continue
+    git -C "${src}" apply --verbose "${patch}"
+  done
 }
 
 # pkgbuilds/omarchy/PKGBUILD, package()
@@ -197,6 +211,7 @@ main() {
   # manager yet, and uwsm will not start the session without it.
   systemctl set-default graphical.target
   fetch
+  patch_omarchy
   cd "${src}"
   package_omarchy
   package_settings

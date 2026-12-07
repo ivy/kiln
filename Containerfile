@@ -199,6 +199,29 @@ COPY files/system/ /
 # (docs/how-to/rotate-keys.md).
 COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 
+# 1Password's desktop app and op CLI, from 1Password's repository, verified
+# against its signing key pinned in keys/vendor (fingerprint 3FEF 9748 469A DBE1
+# 5DA7 CA80 AC2D 6274 2012 EA22). 1Password's licence doesn't grant
+# redistribution, so the image carrying it goes only to kiln's private
+# registry (docs/adrs/0001-proprietary-drivers-and-firmware.md). The install
+# script's groups come from kiln's sysusers.d first, with fixed numbers; the
+# repository it adds is removed again, since the image is the unit of update.
+# Chromium installs 1Password's extension from files/system, as Omarchy's
+# omarchy-install-service-1password does.
+COPY keys/vendor/1password.asc /var/tmp/1password.asc
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
+    --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
+    systemd-sysusers /usr/lib/sysusers.d/kiln-1password.conf \
+    && rpmkeys --import /var/tmp/1password.asc \
+    && printf '%s\n' '[1password]' 'name=1Password' \
+         'baseurl=https://downloads.1password.com/linux/rpm/stable/$basearch' \
+         'enabled=1' 'gpgcheck=1' 'gpgkey=file:///var/tmp/1password.asc' >/etc/yum.repos.d/1password.repo \
+    && dnf -y install 1password 1password-cli \
+    && rm -f /etc/yum.repos.d/1password.repo /var/tmp/1password.asc \
+    && [ "$(stat -c %G:%a /opt/1Password/1Password-BrowserSupport)" = onepassword:2755 ] \
+    && [ "$(stat -c %G:%a /usr/bin/op)" = onepassword-cli:2755 ] \
+    && [ "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755 ]
+
 # Omarchy itself, and the root-side half of its installer.
 COPY files/scripts/ /var/tmp/kiln-scripts/
 RUN --mount=type=tmpfs,target=/run \

@@ -5,6 +5,9 @@ date: 2026-12-06
 
 # Ship patent-encumbered codecs publicly, and fetch non-redistributable firmware on the device
 
+> [!NOTE]
+> kiln's images are served from a private registry on the build host's tailnet ([architecture](../architecture.md#distribution-and-releases)), so the public-image constraint below applies only if kiln is published publicly again. Until then the image may carry non-redistributable software, such as 1Password; publishing would first mean separating it out.
+
 ## Context and Problem Statement
 
 kiln's owner wants the best driver support the hardware allows, proprietary parts included. On the first laptop, a Dell XPS 13 DX13260 ([hardware page](../hardware/dell-xps-13-dx13260.md), [kernel page](../hardware/dell-xps-13-dx13260-kernel.md)), three gaps need software that Fedora doesn't ship. Each has a different licence:

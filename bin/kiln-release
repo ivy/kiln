@@ -4,7 +4,8 @@
 #   sudo bin/kiln-release REPO           REPO, signed with the release keys
 #   bin/kiln-release --rehearse [IMAGE]  the local test registry, signed with the test keys
 #
-# REPO is the repository devices pull, such as ghcr.io/ivy/kiln. The signatures
+# REPO is the repository devices pull, on a private registry: the image carries
+# software kiln may not redistribute, so a public registry is refused. The signatures
 # name it, so it must be the name devices pull by, not another route to the
 # same registry.
 #
@@ -141,6 +142,12 @@ main() {
     tls=(--src-tls-verify=false --dest-tls-verify=false)
   else
     repo="${target}"
+    # The image carries software kiln may not redistribute, such as 1Password
+    # (docs/adrs/0001-proprietary-drivers-and-firmware.md).
+    case "${repo%%/*}" in
+      ghcr.io | quay.io | docker.io | registry-1.docker.io | registry.gitlab.com)
+        die "${repo} is public, and the image carries software kiln may not redistribute" ;;
+    esac
     keys=/var/lib/kiln/keys
     sign="release"
     [[ ${EUID} -eq 0 ]] || die "a release signs with root's keys: run it with sudo"

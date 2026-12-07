@@ -1,0 +1,29 @@
+--- a/shell/plugins/lock/LockView.qml
++++ b/shell/plugins/lock/LockView.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import QtQuick.Effects
++import Quickshell
+ import qs.Commons
+ import qs.Ui
+ 
+@@ -119,6 +120,19 @@
+       onPositionChanged: root.wakeRequested()
+     }
+ 
++    // kiln: the lock screen names whose session it is (kiln's
++    // docs/design-language.md, "Authentication surfaces").
++    Text {
++      textFormat: Text.PlainText
++      anchors.bottom: inputField.top
++      anchors.bottomMargin: Math.round(Style.font.display * 0.9)
++      anchors.horizontalCenter: inputField.horizontalCenter
++      text: Quickshell.env("USER") || ""
++      color: Color.lock.text
++      font.family: Style.font.family
++      font.pixelSize: Style.font.display
++    }
++
+     BorderSurface {
+       id: inputField
+       width: root.fieldWidth
