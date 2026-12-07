@@ -254,8 +254,9 @@ RUN plymouth-set-default-theme kiln \
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
 # kernel-modules-hook and has no counterpart. kiln adds its first-boot
 # firewall rules, its Flathub apps, Tailscale, its overflow swapfile, the
-# vendor firmware it fetches on the device, and the wipe of a one-shot TPM2
-# disk key after an unattended reboot.
+# vendor firmware it fetches on the device, the wipe of a one-shot TPM2
+# disk key after an unattended reboot, and, for each user, the clearing of
+# caches a new image's files may have outdated.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
@@ -263,7 +264,7 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
-    && systemctl --global enable kiln-omarchy-provision.service
+    && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
 # Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a

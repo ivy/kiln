@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Clear the user's caches that judge whether a cached result is current by
+# its source file's mtime, once per image. kiln's build gives every file it
+# writes the same mtime (bin/kiln-build's SOURCE_DATE_EPOCH), so such a file
+# can change from one image to the next with its mtime unchanged, and these
+# caches would go on serving what the previous image's file compiled to.
+set -euo pipefail
+
+readonly CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}"
+readonly STAMP="${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/stale-caches-image"
+# Caches under ${CACHE} that are keyed on source mtimes.
+readonly STALE=(
+  quickshell/qmlcache  # Omarchy's shell, Quickshell: compiled QML
+)
+
+# The root filesystem's composefs digest names the booted image's content.
+image="$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^composefs=//p')"
+if [[ -z "${image}" ]]; then
+  echo "clear-stale-caches: no composefs= on the kernel command line" >&2
+  exit 1
+fi
+[[ "$(cat "${STAMP}" 2>/dev/null)" == "${image}" ]] && exit 0
+
+for dir in "${STALE[@]}"; do
+  rm -rf "${CACHE:?}/${dir}"
+done
+mkdir -p "$(dirname "${STAMP}")"
+printf '%s\n' "${image}" > "${STAMP}"

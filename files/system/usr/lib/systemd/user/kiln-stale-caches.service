@@ -1,0 +1,11 @@
+[Unit]
+Description=Clear caches the new image's files may have outdated
+# Before the session's programs start and read them.
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/clear-stale-caches
+
+[Install]
+WantedBy=graphical-session-pre.target
