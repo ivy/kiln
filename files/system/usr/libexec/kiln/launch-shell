@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The desktop shell for a Hyprland session: Noctalia while the kiln#120 desktop
+# trial is on (kiln-desktop-trial), otherwise Omarchy's.
+set -euo pipefail
+
+if [[ -e "${XDG_CONFIG_HOME:-${HOME}/.config}/kiln/desktop-trial" ]]; then
+  exec systemd-cat -t noctalia -- noctalia
+fi
+exec omarchy-launch-shell

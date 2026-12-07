@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Turn the kiln#120 desktop trial on or off for this account: Noctalia, Vicinae
+# and Ghostty in place of Omarchy's shell, launcher and terminal. The change
+# takes effect at the next login; off returns to Omarchy's desktop unchanged.
+#
+#   kiln-desktop-trial on | off | status
+set -euo pipefail
+
+readonly FLAG="${XDG_CONFIG_HOME:-${HOME}/.config}/kiln/desktop-trial"
+
+case "${1:-status}" in
+  on)
+    mkdir -p "$(dirname "${FLAG}")"
+    touch "${FLAG}"
+    echo "The desktop trial starts at your next login."
+    ;;
+  off)
+    rm -f "${FLAG}"
+    echo "Omarchy's desktop returns at your next login."
+    ;;
+  status)
+    if [[ -e "${FLAG}" ]]; then echo on; else echo off; fi
+    ;;
+  *)
+    echo "usage: kiln-desktop-trial on | off | status" >&2
+    exit 2
+    ;;
+esac

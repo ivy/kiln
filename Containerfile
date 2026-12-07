@@ -161,7 +161,7 @@ RUN --mount=type=tmpfs,target=/run \
     && dnf -y config-manager setopt \
          'rpmfusion-free*.includepkgs=ffmpeg,ffmpeg-libs,libavdevice,x264-libs,x265-libs,libde265,vvdec-libs,vvenc-libs,libheif-freeworld,obs-studio-plugin-x264' \
          'rpmfusion-nonfree*.includepkgs=intel-media-driver,fdk-aac' \
-    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker; do \
+    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker quadratech188/vicinae scottames/ghostty; do \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
@@ -226,6 +226,23 @@ RUN plymouth-set-default-theme kiln \
          grep -q 'JetBrainsMono Nerd Font' "${file}" || { echo "${file} no longer names JetBrains Mono" >&2; exit 1; }; \
          sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
        done
+
+# The kiln#120 desktop trial: Omarchy starts its shell through kiln's launcher,
+# which starts Noctalia instead while the trial is on for the account, and
+# Omarchy's Hyprland defaults load the trial's bindings then
+# (kiln-desktop-trial).
+RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hypr/autostart.lua \
+    && grep -q 'omarchy-launch-shell' /usr/bin/omarchy-restart-shell \
+    && sed -i 's|omarchy-launch-shell|/usr/libexec/kiln/launch-shell|' \
+         /usr/share/omarchy/default/hypr/autostart.lua /usr/bin/omarchy-restart-shell \
+    && printf '%s\n' '' \
+         '-- kiln#120: the desktop trial, while it is on for this account.' \
+         'local kiln_trial = (os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/kiln/desktop-trial"' \
+         'local kiln_trial_flag = io.open(kiln_trial, "r")' \
+         'if kiln_trial_flag then' \
+         '  kiln_trial_flag:close()' \
+         '  dofile("/usr/share/kiln/desktop-trial/hyprland.lua")' \
+         'end' >> /usr/share/omarchy/default/hypr/omarchy.lua
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's

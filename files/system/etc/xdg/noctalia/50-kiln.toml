@@ -1,0 +1,32 @@
+# kiln's defaults for Noctalia during the kiln#120 desktop trial: kiln's
+# palette, type and wallpaper (docs/design-language.md), and the jobs Omarchy's
+# shell does when it runs: the polkit agent, and locking when idle and before
+# sleep.
+
+[shell]
+font_family  = "Inter"
+polkit_agent = true
+
+[theme]
+mode    = "dark"
+source  = "builtin"
+builtin = "Catppuccin"
+
+[wallpaper.default]
+path = "/usr/share/backgrounds/kiln/dark.png"
+
+[lockscreen]
+enabled             = true
+lock_before_suspend = true
+blurred_desktop     = false
+wallpaper           = "/usr/share/backgrounds/kiln/dark.png"
+
+[idle.behavior.lock]
+timeout = 300
+action  = "lock"
+enabled = true
+
+[idle.behavior.screen-off]
+timeout = 330
+action  = "screen_off"
+enabled = true
