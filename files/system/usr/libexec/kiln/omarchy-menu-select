@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Omarchy's menu picker, omarchy-menu-select, through Vicinae's dmenu mode:
+# Omarchy's own shows its shell's menu, which kiln doesn't run. Its callers,
+# such as the keybinding cheat sheets, work unchanged:
+#
+#   omarchy-menu-select PROMPT [OPTION...] [-- --width N --height N]
+#
+# with the options on stdin when none are given. An option is LABEL,
+# GLYPH<TAB>LABEL or GLYPH<TAB>LABEL<TAB>SUBTEXT; the choice prints LABEL, or
+# LABEL<TAB>SUBTEXT when the option has a subtext, as Omarchy's does. Nothing
+# chosen exits 1.
+set -euo pipefail
+
+usage() { echo "Usage: omarchy-menu-select <prompt> [option...] [-- menu args...]" >&2; exit 1; }
+
+(($# >= 1)) || usage
+prompt="$1"
+shift
+
+options=() width="" height=""
+while (($#)); do
+  if [[ "$1" == -- ]]; then
+    shift
+    while (($#)); do
+      case "$1" in
+        --width) width="${2:?omarchy-menu-select: --width requires a value}"; shift ;;
+        --height | --maxheight) height="${2:?omarchy-menu-select: $1 requires a value}"; shift ;;
+      esac
+      shift
+    done
+    break
+  fi
+  options+=("$1")
+  shift
+done
+if ((${#options[@]} == 0)) && [[ ! -t 0 ]]; then
+  mapfile -t options
+fi
+((${#options[@]})) || usage
+
+# One row per option, in order, so the index Vicinae returns names it.
+rows=() results=()
+for option in "${options[@]}"; do
+  glyph="" label="${option}" subtext=""
+  if [[ "${option}" == *$'\t'* ]]; then
+    glyph="${option%%$'\t'*}"
+    label="${option#*$'\t'}"
+    if [[ "${label}" == *$'\t'* ]]; then
+      subtext="${label#*$'\t'}"
+      label="${label%%$'\t'*}"
+    fi
+  fi
+  rows+=("${glyph:+${glyph}  }${label}${subtext:+  ·  ${subtext}}")
+  results+=("${label}${subtext:+$'\t'${subtext}}")
+done
+
+args=(dmenu --format index --navigation-title "${prompt}" --placeholder "${prompt}" --no-section --no-quick-look)
+[[ -z "${width}" ]] || args+=(--width "${width}")
+[[ -z "${height}" ]] || args+=(--height "${height}")
+index="$(printf '%s\n' "${rows[@]}" | vicinae "${args[@]}")" || exit 1
+# Enter on a search that matches nothing returns the search text, not an index.
+[[ "${index}" =~ ^[0-9]+$ ]] && ((index < ${#results[@]})) || exit 1
+printf '%s\n' "${results[index]}"

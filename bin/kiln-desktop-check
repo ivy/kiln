@@ -11,8 +11,9 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
 
   session   SDDM logs the owner in to Hyprland, and Noctalia draws its bar
   terminal  SUPER+RETURN opens Ghostty, and a command typed into it runs
-  menus     SUPER+SPACE opens Vicinae and SUPER+ALT+SPACE Noctalia's
-            control center, and Escape closes each
+  menus     SUPER+SPACE opens Vicinae, SUPER+K Omarchy's keybindings in
+            Vicinae and SUPER+ALT+SPACE Noctalia's control center, and Escape
+            closes each
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
             owner's password unlocks
@@ -176,11 +177,15 @@ def terminal():
 def menus():
     shown = {
         "Vicinae": lambda: "vicinae" in layers(),
+        # Omarchy's cheat sheet, through its menu picker, which is Vicinae's
+        # dmenu on kiln.
+        "the keybindings": lambda: "vicinae" in layers(),
         # The control center is attached to the bar, and Noctalia's status
         # names only free-standing panels.
         "the control center": lambda: "noctalia-attached-panel" in layers(),
     }
-    for name, chord in [("Vicinae", "meta_l+spc"), ("the control center", "meta_l+alt+spc")]:
+    for name, chord in [("Vicinae", "meta_l+spc"), ("the keybindings", "meta_l+k"),
+                        ("the control center", "meta_l+alt+spc")]:
         keys(chord)
         opened = wait_for(name, shown[name], 20)
         time.sleep(1)

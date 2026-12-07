@@ -42,7 +42,7 @@ rebind("SUPER + CTRL + D", "Display", "noctalia msg panel-toggle control-center 
 rebind("SUPER + CTRL + ALT + D", "Calendar", "noctalia msg panel-toggle control-center calendar")
 rebind("SUPER + CTRL + W", "Network", "noctalia msg panel-toggle control-center network")
 rebind("SUPER + CTRL + P", "Power", "noctalia msg panel-toggle control-center power")
-for _, keys in ipairs({ "SUPER + K", "SUPER + ALT + K", "SUPER + CTRL + K", "SUPER + CTRL + S", "SUPER + CTRL + R" }) do
+for _, keys in ipairs({ "SUPER + CTRL + S", "SUPER + CTRL + R" }) do
   hl.unbind(keys)
 end
 for panel = 1, 9 do

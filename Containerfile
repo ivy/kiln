@@ -257,7 +257,8 @@ RUN plymouth-set-default-theme kiln \
 # whose Lock signal Noctalia's lock screen answers. A notification Omarchy
 # sends with a command to run on click carries a freedesktop default action,
 # which Noctalia invokes, where Omarchy's shell reads its own hint instead; the
-# first-run Wi-Fi notification opens Noctalia's network tab.
+# first-run Wi-Fi notification opens Noctalia's network tab. Omarchy's menu
+# picker, which its cheat sheets and removal menus use, is Vicinae's dmenu.
 RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hypr/autostart.lua \
     && grep -q 'omarchy-launch-shell' /usr/bin/omarchy-restart-shell \
     && sed -i 's|omarchy-launch-shell|/usr/libexec/kiln/launch-shell|' \
@@ -270,6 +271,8 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
     && grep -q -- '--exec omarchy-shell shell toggle omarchy.network$' /usr/share/omarchy/install/user/first-run/wifi.sh \
     && sed -i 's|--exec omarchy-shell shell toggle omarchy.network$|--exec noctalia msg panel-toggle control-center network|' \
          /usr/share/omarchy/install/user/first-run/wifi.sh \
+    && grep -q '^omarchy-shell shell summon omarchy.menu' /usr/bin/omarchy-menu-select \
+    && ln -sfn /usr/libexec/kiln/omarchy-menu-select /usr/bin/omarchy-menu-select \
     && printf '%s\n' '' '-- kiln: Noctalia, Vicinae and Ghostty.' \
          'dofile("/usr/share/kiln/desktop/hyprland.lua")' >> /usr/share/omarchy/default/hypr/omarchy.lua
 
