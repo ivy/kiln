@@ -1,0 +1,5 @@
+[Unit]
+Description=Tell the owner what kiln's update check found
+
+[Service]
+ExecStart=/usr/libexec/kiln/update-notify

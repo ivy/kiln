@@ -6,7 +6,7 @@ The repositories and tags kiln publishes, how a release becomes `stable`, and wh
 
 All three live on the private registry ([architecture.md](../architecture.md)), whose name the repository doesn't carry.
 
-- **`kiln`** holds releases. Devices follow its `stable`.
+- **`kiln`** holds releases. Devices follow its `stable`, and check it for a newer release every six hours ([updates.md](updates.md)).
 - **`kiln-dev`** holds spikes and trials, released from branches with the same keys. Its images are never promoted, and `bin/kiln-promote` refuses any repository whose name ends in `-dev`.
 - **`kiln-base/<upstream repository>`**, such as `kiln-base/quay.io/fedora/fedora-bootc`, holds kiln's copies of its pinned base images, one tag per pin: `sha256-<digest>`, with the upstream digest preserved. `bin/kiln-bases copy` checks each copy against its pin and signs it with the image key. The build host's container policy accepts this namespace only with that signature, and builds pull a pin from here when the image store lacks it.
 

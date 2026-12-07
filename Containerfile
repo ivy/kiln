@@ -257,16 +257,21 @@ RUN plymouth-set-default-theme kiln \
 # vendor firmware it fetches on the device, the wipe of a one-shot TPM2
 # disk key after an unattended reboot, and, for each user, the clearing of
 # caches a new image's files may have outdated and the setting again of the
-# Omarchy theme the new image may have changed.
+# Omarchy theme the new image may have changed. kiln's update check replaces
+# Fedora's, which would reboot into an update on its own
+# (docs/adrs/0002-update-checks-and-metered-networks.md), and Omarchy's
+# omarchy-update, which assumes pacman, runs it.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
-      kiln-unattended-boot.service var-swap-swapfile.swap \
-    && systemctl mask NetworkManager-wait-online.service \
+      kiln-unattended-boot.service var-swap-swapfile.swap kiln-update.timer \
+    && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
+      bootc-fetch-apply-updates.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
-      kiln-theme-refresh.service
+      kiln-theme-refresh.service kiln-update-notify.path \
+    && ln -sfn kiln-update /usr/bin/omarchy-update
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
 # Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a

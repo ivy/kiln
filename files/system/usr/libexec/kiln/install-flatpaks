@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Install every app /usr/share/kiln/flatpaks lists from Flathub, system-wide.
-# Runs at every boot, so an app added to the list in a new image arrives after
-# the upgrade; apps already installed are brought up to date.
+# Install every app /usr/share/kiln/flatpaks lists from Flathub, system-wide,
+# and bring the installed ones up to date. Runs at boot and after each update
+# check (/usr/libexec/kiln/update), so an app added to the list in a new image
+# arrives after the upgrade. Only on an unmetered link
+# (docs/adrs/0002-update-checks-and-metered-networks.md).
 set -euo pipefail
 
 readonly LIST=/usr/share/kiln/flatpaks
 
+if ! /usr/libexec/kiln/update unmetered; then
+  echo "install-flatpaks: the link is metered or not up; the next update check tries again" >&2
+  exit 0
+fi
 mapfile -t apps < <(grep -v -e '^#' -e '^$' "${LIST}")
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --system --noninteractive --or-update flathub "${apps[@]}"

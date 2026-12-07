@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# kiln's updates (docs/adrs/0002-update-checks-and-metered-networks.md):
+#
+#   update check     look for a newer image; on an unmetered link, start the
+#                    download (kiln-update-download.service)
+#   update download  stage a newer image for the next boot, never rebooting,
+#                    then install and update the Flathub apps
+#   update settle    after the download ends, record whether it staged
+#
+# What it found goes to /run/kiln-update/state as KEY=VALUE lines, which the
+# owner's session turns into notifications (update-notify):
+#
+#   status    current, available, downloading or staged
+#   version   the release on offer or staged, such as 45.20261207.9
+#   size      what the download adds, as bootc prints it, such as 1.4 GB
+#   metered   yes or no, for the default route when it was written
+#   firmware  how many firmware updates fwupd offers
+set -euo pipefail
+
+readonly STATE=/run/kiln-update/state
+
+log() { echo "kiln-update: $*" >&2; }
+
+# Whether NetworkManager calls the default route unmetered: NM_METERED_NO (2)
+# or NM_METERED_GUESS_NO (4). Unknown counts as metered.
+unmetered() {
+  local metered
+  metered="$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
+    org.freedesktop.NetworkManager Metered 2>/dev/null)" || return 1
+  [[ "${metered}" == "u 2" || "${metered}" == "u 4" ]]
+}
+
+read_state() {
+  local key="$1"
+  sed -n "s/^${key}=//p" "${STATE}" 2>/dev/null | head -1
+}
+
+write_state() {
+  local status="$1" version="${2:-}" size="${3:-}" metered=yes firmware
+  unmetered && metered=no
+  firmware="$(read_state firmware)"
+  install -d -m 0755 "${STATE%/*}"
+  printf 'status=%s\nversion=%s\nsize=%s\nmetered=%s\nfirmware=%s\n' \
+    "${status}" "${version}" "${size}" "${metered}" "${firmware:-0}" >"${STATE}.new"
+  mv "${STATE}.new" "${STATE}"
+  log "${status}${version:+ ${version}}${size:+ (${size})}, metered ${metered}"
+}
+
+# The release the image REF names, from its version label, without pulling it.
+version_of() {
+  skopeo inspect --no-tags --config "docker://$1" 2>/dev/null |
+    jq -r '.config.Labels["org.opencontainers.image.version"] // empty'
+}
+
+tracked() {
+  bootc status --format=json | jq -r 'select(.spec.image.transport == "registry") | .spec.image.image'
+}
+
+staged_version() {
+  bootc status --format=json | jq -r '.status.staged.image.version // .status.staged.image.image.image // empty'
+}
+
+firmware() {
+  # fwupd's metadata is small, but it's still a download: unmetered only.
+  unmetered || return 0
+  fwupdmgr refresh --force >/dev/null 2>&1 || true
+  local count
+  count="$(fwupdmgr get-updates --json 2>/dev/null | jq '[.Devices[]?.Releases[]?] | length' 2>/dev/null)" || count=0
+  sed -i "s/^firmware=.*/firmware=${count:-0}/" "${STATE}"
+}
+
+check() {
+  local ref out size version
+  if systemctl is-active --quiet kiln-update-download.service; then
+    log "a download is running"
+    return 0
+  fi
+  ref="$(tracked)"
+  [[ -n "${ref}" ]] || { log "this device follows no registry image"; return 0; }
+  out="$(bootc upgrade --check 2>&1)" || { log "${out}"; return 1; }
+  if grep -q 'already staged' <<<"${out}"; then
+    write_state staged "$(staged_version)"
+  elif grep -q '^No changes in' <<<"${out}"; then
+    write_state current
+  else
+    size="$(sed -n 's/^Added layers: *[0-9]* *Size: //p' <<<"${out}")"
+    version="$(version_of "${ref}")"
+    write_state available "${version}" "${size}"
+  fi
+  firmware
+  if unmetered; then
+    systemctl start --no-block kiln-update-download.service
+  fi
+}
+
+download() {
+  local version size
+  if [[ "$(read_state status)" == available ]]; then
+    version="$(read_state version)"
+    size="$(read_state size)"
+    write_state downloading "${version}" "${size}"
+    bootc upgrade --quiet
+    write_state staged "$(staged_version)"
+  fi
+  /usr/libexec/kiln/install-flatpaks
+}
+
+# systemd runs this after the download unit stops, however it stopped: a
+# download that ended without staging, such as one stopped on a metered link,
+# is available again.
+settle() {
+  [[ "$(read_state status)" == downloading ]] || return 0
+  write_state available "$(read_state version)" "$(read_state size)"
+}
+
+case "${1:-}" in
+  check) check ;;
+  download) download ;;
+  settle) settle ;;
+  unmetered) unmetered ;;
+  *) echo "usage: update check | download | settle | unmetered" >&2; exit 2 ;;
+esac

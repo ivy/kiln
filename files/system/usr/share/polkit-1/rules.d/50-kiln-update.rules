@@ -1,0 +1,11 @@
+// The owner, at the keyboard, may start a kiln update check, and a download
+// they were offered on a metered link (kiln-update, update-notify), and
+// nothing else.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" &&
+      (action.lookup("unit") == "kiln-update.service" || action.lookup("unit") == "kiln-update-download.service") &&
+      action.lookup("verb") == "start" &&
+      subject.local && subject.active && subject.isInGroup("wheel")) {
+    return polkit.Result.YES;
+  }
+});

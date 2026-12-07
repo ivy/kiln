@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Tell the owner what kiln's update check found (/run/kiln-update/state, from
+# /usr/libexec/kiln/update), once per finding:
+#
+#   - a release on offer on a metered link, with its size and a way to
+#     download it now;
+#   - a release staged for the next restart;
+#   - firmware updates fwupd offers.
+set -euo pipefail
+
+readonly STATE=/run/kiln-update/state
+readonly SEEN="${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/update-notified"
+
+value() { sed -n "s/^$1=//p" "${STATE}" 2>/dev/null | head -1; }
+
+[[ -r "${STATE}" ]] || exit 0
+status="$(value status)"
+version="$(value version)"
+size="$(value size)"
+metered="$(value metered)"
+firmware="$(value firmware)"
+release="kiln${version:+ ${version}}"
+
+# Each finding is told once, however often the check repeats it.
+finding="${status} ${version} ${metered} ${firmware}"
+[[ "$(cat "${SEEN}" 2>/dev/null)" != "${finding}" ]] || exit 0
+mkdir -p "${SEEN%/*}"
+echo "${finding}" >"${SEEN}"
+
+if (( ${firmware:-0} > 0 )); then
+  notify-send --app-name=kiln --icon=software-update-available "Firmware updates are available" \
+    "Run fwupdmgr update while plugged in; it restarts the laptop."
+fi
+
+case "${status}" in
+  staged)
+    notify-send --app-name=kiln --icon=software-update-available "${release} will start at the next restart"
+    ;;
+  available)
+    [[ "${metered}" == yes ]] || exit 0
+    answer="$(notify-send --app-name=kiln --icon=software-update-available --wait \
+      --action=download="Download now" \
+      "${release} is available" "${size:+${size}, }not downloaded on this metered network.")"
+    if [[ "${answer}" == download ]]; then
+      systemctl start --no-block kiln-update-download.service
+    fi
+    ;;
+esac

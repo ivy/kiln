@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# What kiln's update check last found, or, with "now", check and download at
+# once, on any link. The update starts at the next restart. Omarchy's
+# omarchy-update is this command, and means "now".
+#
+#   kiln-update [now]
+set -euo pipefail
+
+[[ "${0##*/}" != omarchy-update ]] || set -- now
+
+case "${1:-}" in
+  "") cat /run/kiln-update/state 2>/dev/null || echo "status=unknown (no check yet)" ;;
+  now)
+    systemctl start kiln-update.service
+    systemctl start kiln-update-download.service
+    cat /run/kiln-update/state
+    ;;
+  *) echo "usage: kiln-update [now]" >&2; exit 2 ;;
+esac
