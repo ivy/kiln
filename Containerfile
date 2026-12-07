@@ -206,6 +206,8 @@ COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 # registry (docs/adrs/0001-proprietary-drivers-and-firmware.md). The install
 # script's groups come from kiln's sysusers.d first, with fixed numbers; the
 # repository it adds is removed again, since the image is the unit of update.
+# Chromium installs 1Password's extension from files/system, as Omarchy's
+# omarchy-install-service-1password does.
 COPY keys/vendor/1password.asc /var/tmp/1password.asc
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
