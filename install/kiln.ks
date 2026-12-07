@@ -264,6 +264,29 @@ podman run --rm --privileged --pid=host --network=none \
 # from the LAN until the bootstrap closes it.
 etc="$(echo "${target}"/state/deploy/*/etc)"
 [[ -d ${etc} ]] || fail "no deployment under ${target}/state/deploy"
+
+# The installed system verifies updates from the repository it follows with
+# kiln's image key, as the image's trust-registry sets up a device for a
+# private registry; the image's own policy names only ghcr.io/ivy/kiln. An
+# install verified with another key, a test key, accepts that key too, and a
+# plain-HTTP test registry stays reachable.
+track_repo="${TRACK%@*}"
+[[ ${track_repo##*/} == *:* ]] && track_repo="${track_repo%:*}"
+if [[ ${track_repo} != ghcr.io/ivy/kiln ]]; then
+  extra=()
+  if ! podman run --rm --network=none "${IMAGE}" cat /usr/share/kiln/keys/image.pub | cmp -s - /etc/kiln/image.pub; then
+    mkdir -p "${etc}/kiln/keys"
+    cp /etc/kiln/image.pub "${etc}/kiln/keys/installer.pub"
+    extra=(--key /etc/kiln/keys/installer.pub)
+  fi
+  podman run --rm --network=none --security-opt label=disable -v "${etc}:/target-etc" "${IMAGE}" \
+    /usr/libexec/kiln/trust-registry --reject-others --etc /target-etc "${extra[@]}" "${track_repo}" >/dev/null ||
+    fail "couldn't make the installed system trust ${track_repo}"
+fi
+if [[ -f /etc/containers/registries.conf.d/50-kiln-test.conf ]]; then
+  mkdir -p "${etc}/containers/registries.conf.d"
+  cp /etc/containers/registries.conf.d/50-kiln-test.conf "${etc}/containers/registries.conf.d/"
+fi
 # The installer has no install(1).
 mkdir -p "${etc}/sysusers.d" "${etc}/tmpfiles.d" "${etc}/systemd/system/multi-user.target.wants" \
   "${etc}/systemd/system/systemd-sysusers.service.d"
