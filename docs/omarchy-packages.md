@@ -8,14 +8,16 @@ Every package Omarchy v4.0.4 installs, from `install/omarchy-base.packages` (147
 |---|---|---|---|
 | install | 120 | 24 | 144 |
 | substitute | 5 | 18 | 23 |
-| build | 18 | 6 | 24 |
+| build | 17 | 0 | 17 |
 | skip-arch-only | 4 | 9 | 13 |
+| skip-hardware | 1 | 6 | 7 |
 | **all** | **147** | **57** | **204** |
 
 - **install**: the same software is packaged for Fedora, under the name shown. Repositories beyond Fedora's own are COPR [lionheartp/Hyprland](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/), [jdxcode/mise](https://copr.fedorainfracloud.org/coprs/jdxcode/mise/), [atim/starship](https://copr.fedorainfracloud.org/coprs/atim/starship/), [atim/lazygit](https://copr.fedorainfracloud.org/coprs/atim/lazygit/), [atim/lazydocker](https://copr.fedorainfracloud.org/coprs/atim/lazydocker/), [lukenukem/asus-linux](https://copr.fedorainfracloud.org/coprs/lukenukem/asus-linux/), [sharpenedblade/t2linux](https://copr.fedorainfracloud.org/coprs/sharpenedblade/t2linux/), and [RPM Fusion](https://rpmfusion.org/) free and nonfree.
 - **substitute**: different software, or a different delivery (Flatpak, akmod), does the same job.
 - **build**: nothing usable exists; kiln has to package it. Each one has a node under kiln#6 "Package Omarchy's own tools for Fedora", named in the note.
 - **skip-arch-only**: belongs to Arch's packaging, boot or snapshot machinery; the note names the Fedora Atomic mechanism that replaces it.
+- **skip-hardware**: drives hardware kiln runs on none of; re-filed if kiln ever does (kiln#31, dropped 2026-12-07).
 
 The Fedora column gives the package, the newest version found, where it comes from, and the architectures it was found for. Anything found for x86_64 only is hardware that only exists on x86_64 (Intel media, ASUS, T2 Macs, Broadcom Wi-Fi, 32-bit NVIDIA libraries for Steam).
 
@@ -27,7 +29,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 |---|---|---|---|---|
 | `aether` | omarchy repo | none | build | Omarchy's theme designer; kiln#15. |
 | `alsa-utils` | arch extra | `alsa-utils` 1.2.16 (Fedora; x86_64, aarch64) | install |  |
-| `asdcontrol` | omarchy repo | none | build | Apple Studio Display brightness control (omakasui/asdcontrol); kiln#31. |
+| `asdcontrol` | omarchy repo | none | skip-hardware | Apple Studio Display brightness control (omakasui/asdcontrol); kiln#31. |
 | `avahi` | arch extra | `avahi` 0.9~rc2 (Fedora; x86_64, aarch64) | install |  |
 | `bash-completion` | arch extra | `bash-completion` 2.17 (Fedora; x86_64, aarch64) | install |  |
 | `bat` | arch extra | `bat` 0.26.1 (Fedora; x86_64, aarch64) | install |  |
@@ -190,7 +192,7 @@ These are installed by `install/hardware/*.sh` on matching hardware, or by the I
 | `gst-plugin-pipewire` | arch extra | `pipewire-gstreamer` 1.6.9 (Fedora; x86_64, aarch64) | install |  |
 | `gtk4-layer-shell` | arch extra | `gtk4-layer-shell` 1.3.0 (Fedora; x86_64, aarch64) | install |  |
 | `libpulse` | arch extra | `pulseaudio-libs` 17.0 and `pulseaudio-utils` (Fedora; x86_64, aarch64) | install | Arch's package also ships `pactl`, which Omarchy's audio scripts call; Fedora splits it into `pulseaudio-utils`. |
-| `intel-ipu7-camera` | omarchy repo (x86_64 only) | none | build | Omarchy-repo package for Lunar Lake/Panther Lake MIPI cameras; Fedora has libcamera but not the IPU7 HAL bundle. kiln#31. x86_64 only. |
+| `intel-ipu7-camera` | omarchy repo (x86_64 only) | none | skip-hardware | Omarchy-repo package for Lunar Lake/Panther Lake MIPI cameras; Fedora has libcamera but not the IPU7 HAL bundle. kiln#31. x86_64 only. |
 | `intel-lpmd` | arch extra (also omarchy repo) | `intel-lpmd` 0.1.0^git20260608.40d18a6 (Fedora; x86_64) | install | x86_64 only. |
 | `intel-media-driver` | arch extra | `intel-media-driver` 26.3.5 (RPM Fusion nonfree; x86_64) | install | RPM Fusion's build, with the codecs Fedora's `libva-intel-media-driver` turns off ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)). x86_64 only. |
 | `libva-intel-driver` | arch extra | `libva-intel-driver` 2.4.1^20241027gitd30e013 (RPM Fusion free; x86_64) | install | RPM Fusion free, x86_64 only. |
@@ -201,7 +203,7 @@ These are installed by `install/hardware/*.sh` on matching hardware, or by the I
 | `linux-firmware` | arch core | `linux-firmware` 20260916 (Fedora; x86_64, aarch64) | install |  |
 | `linux-omarchy` | omarchy repo (x86_64 only) | none | skip-arch-only | Omarchy's kernel; the Fedora kernel comes with the base image. |
 | `linux-omarchy-headers` | omarchy repo (x86_64 only) | none | skip-arch-only | Headers for Omarchy's kernel; `kernel-devel` is the Fedora counterpart when modules are built. |
-| `macbook12-spi-driver-dkms` | omarchy repo (x86_64 only) | none | build | MacBook 12" SPI keyboard/touchpad driver (marc-git); mainline `applespi` covers some models. kiln#31. |
+| `macbook12-spi-driver-dkms` | omarchy repo (x86_64 only) | none | skip-hardware | MacBook 12" SPI keyboard/touchpad driver (marc-git); mainline `applespi` covers some models. kiln#31. |
 | `nvidia-580xx-dkms` | omarchy repo (x86_64 only) | `akmod-nvidia-580xx` 580.178.04 (RPM Fusion nonfree; x86_64, aarch64) | substitute | RPM Fusion nonfree. |
 | `nvidia-dkms` | arch extra (provided by `nvidia-open-dkms`) | `akmod-nvidia` 615.78.08 (RPM Fusion nonfree; x86_64, aarch64) | substitute | RPM Fusion nonfree. |
 | `nvidia-open-dkms` | arch extra | `akmod-nvidia-open` 595.58.03 (RPM Fusion nonfree; x86_64, aarch64) | substitute | RPM Fusion nonfree. |
@@ -219,8 +221,8 @@ These are installed by `install/hardware/*.sh` on matching hardware, or by the I
 | `thermald` | arch extra | `thermald` 2.5.9 (Fedora; x86_64, aarch64) | install |  |
 | `webp-pixbuf-loader` | arch extra | `glycin-loaders` 2.1.5 (Fedora; x86_64, aarch64) | substitute | Fedora 44's gdk-pixbuf has no separate WebP loader package; `glycin-loaders` decodes WebP. Unverified that WebP thumbnails render; check on the VM. |
 | `yay-debug` | omarchy repo (x86_64 only) | none | skip-arch-only | Debug symbols for yay. |
-| `tuxedo-drivers-nocompatcheck-dkms` | omarchy repo (x86_64 only) | none | build | TUXEDO laptop drivers; COPRs exist for x86_64 only. kiln#31. |
-| `yt6801-dkms` | omarchy repo (x86_64 only) | none | build | Motorcomm YT6801 Ethernet driver. kiln#31. |
+| `tuxedo-drivers-nocompatcheck-dkms` | omarchy repo (x86_64 only) | none | skip-hardware | TUXEDO laptop drivers; COPRs exist for x86_64 only. kiln#31. |
+| `yt6801-dkms` | omarchy repo (x86_64 only) | none | skip-hardware | Motorcomm YT6801 Ethernet driver. kiln#31. |
 | `zram-generator` | arch extra | `zram-generator` 1.2.1 (Fedora; x86_64, aarch64) | install | Already on in Fedora by default. |
 | `libvpl` | arch extra | `libvpl` 2.17.0 (Fedora; x86_64) | install | x86_64 only. |
 | `vpl-gpu-rt` | arch extra | `intel-vpl-gpu-rt` 26.3.4 (Fedora; x86_64) | install | x86_64 only. |
@@ -228,14 +230,14 @@ These are installed by `install/hardware/*.sh` on matching hardware, or by the I
 | `vulkan-radeon` | arch extra | `mesa-vulkan-drivers` 26.2.4 (Fedora; x86_64, aarch64) | substitute | As above. |
 | `vulkan-asahi` | arch extra | `mesa-vulkan-drivers` 26.2.4 (Fedora; x86_64, aarch64) | substitute | As above; Asahi hardware needs Fedora Asahi Remix, which kiln does not target. |
 | `linux-firmware-marvell` | arch core | `linux-firmware` 20260916 (Fedora; x86_64, aarch64) | substitute | Fedora's `linux-firmware` includes `mrvl/` (checked: `sd8897_uapsta.bin.xz`). |
-| `dell-xps-touchpad-haptics` | omarchy repo (x86_64 only) | none | build | Omarchy's own package (omacom-io/omarchy-pkgs). kiln#31. |
+| `dell-xps-touchpad-haptics` | omarchy repo (x86_64 only) | none | skip-hardware | Omarchy's own package (omacom-io/omarchy-pkgs). kiln#31. |
 | `lsp-plugins-lv2` | arch extra | `lsp-plugins-lv2` 1.2.29 (Fedora; x86_64, aarch64) | install |  |
 | `apple-bcm-firmware` | arch-mact2 repo | `t2linux-scripts` (COPR sharpenedblade/t2linux; x86_64) | substitute | COPR sharpenedblade/t2linux; firmware is fetched from macOS by `get-apple-firmware`. x86_64 only. |
 | `apple-t2-audio-config` | arch-mact2 repo | `t2linux-audio` 2.2.0 (COPR sharpenedblade/t2linux; x86_64) | substitute | COPR sharpenedblade/t2linux, x86_64 only. |
 | `linux-t2` | arch-mact2 repo | `kernel (t2linux)` (COPR sharpenedblade/t2linux; x86_64) | substitute | T2-patched Fedora kernel from COPR sharpenedblade/t2linux, x86_64 only; replacing the base image's kernel is a separate image variant. |
 | `linux-t2-headers` | arch-mact2 repo | `kernel (t2linux)` (COPR sharpenedblade/t2linux; x86_64) | substitute | `kernel-devel` from the same COPR. |
 | `t2fanrd` | arch-mact2 repo | `t2fanrd` 0.1.1 (COPR sharpenedblade/t2linux; x86_64) | install | COPR sharpenedblade/t2linux, x86_64 only. |
-| `qmk-hid` | omarchy repo | none | build | Framework 16 keyboard/macropad tool (FrameworkComputer/qmk_hid, Rust). kiln#31. |
+| `qmk-hid` | omarchy repo | none | skip-hardware | Framework 16 keyboard/macropad tool (FrameworkComputer/qmk_hid, Rust). kiln#31. |
 
 ## Omarchy's own packages outside v4.0.4's lists
 

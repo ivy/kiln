@@ -106,6 +106,14 @@ Workaround: switch once the reference names a different image, such as the next 
 
 Upstream fix: when the digest matches the booted (or staged) deployment, update the deployment's tracked reference instead of refusing, as the ostree backend's origin rewrite does, and support `bootc edit` on composefs.
 
+## bootc 1.17.1: staging a second release over a staged one leaves the device unable to update
+
+On the composefs backend with UKIs, staging writes the new boot entry into `loader/entries.staged` beside the earlier staged one instead of replacing it. The entry's file name carries the UKI's `VERSION_ID`, which kiln sets to the release (`kiln 45.YYYYMMDD.N`), so two staged releases leave two entries. The next garbage collection removes the earlier release's image while its entry and state directory stay, and from then on `bootc status`, `bootc upgrade` and `bootc-finalize-staged.service` fail with `Opening ref 'streams/oci-manifest-sha256:…': No such file or directory`. The device stays on the booted deployment, and rebooting doesn't help. Seen in the VM on 2026-12-07, after `kiln-update` staged one rehearsal and then another before a restart.
+
+Fixed upstream in v1.17.5 ([cf06a12b](https://github.com/bootc-dev/bootc/commit/cf06a12bc6d76b2a5a8d464f7dafbf60ad64bfbd), "composefs: Replace a staged UKI's boot entries"), which Fedora 45 has in updates-testing ([Bodhi](https://bodhi.fedoraproject.org/updates/?packages=bootc&releases=F45)). Stable has 1.17.1.
+
+Workaround: the image installs `bootc-1.17.5-1.fc45` from updates-testing (`Containerfile`). A device already stuck needs the extra staged entry and its state directory removed by hand: the entry under the ESP's `loader/entries.staged` and `/sysroot/state/deploy/VERITY` of the release whose manifest is missing.
+
 ## systemd 262: an unanswered passphrase prompt on a gpt-auto root ends in emergency mode after 45 seconds
 
 On an encrypted root found by `systemd-gpt-auto-generator` (no `/etc/crypttab`, no `root=`), the initramfs gives up on the root after `DefaultDeviceTimeoutSec`, which Fedora's systemd sets to 45 seconds, even while the passphrase prompt is still waiting. The generator lifts the job timeout on `dev-mapper-root.device` (`src/gpt-auto-generator/gpt-auto-generator.c`, `add_cryptsetup()`), but `/sysroot` waits on `dev-gpt\x2dauto\x2droot.device`, a different unit until the device appears, which keeps `JobRunningTimeoutUSec=45s`. Seen in the VM on 2026-12-07 with Fedora 45's systemd 262.2 and Fedora 44's: a passphrase not typed within 45 seconds of the prompt gives `Timed out waiting for device dev-gpt\x2dauto\x2droot.device`, then `Entering emergency mode`, and the initramfs's root shell on the screen after Enter. The disk is still locked there.
