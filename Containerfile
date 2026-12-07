@@ -321,11 +321,26 @@ FROM rootfs AS kernel
 RUN --network=none mkdir /kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /kernel
 
+# kiln's icons in Noctalia's bar (kiln#124): a copy of the installed Noctalia's
+# icon font, with the Tabler glyphs the bar's state widgets draw replaced by
+# kiln's (image/noctalia-icons/). The font tools stay in this stage; the copy
+# goes to /usr/share/kiln/noctalia-assets, where launch-shell points Noctalia.
+FROM rootfs AS noctalia-icons
+RUN dnf -y install fontforge python3-fontforge potrace ImageMagick librsvg2-tools
+COPY image/noctalia-icons/ /var/tmp/noctalia-icons/
+RUN cd /var/tmp/noctalia-icons \
+    && python3 draw.py svg \
+    && mkdir -p /out/fonts \
+    && cp /usr/share/noctalia/assets/fonts/tabler.json /out/fonts/ \
+    && python3 patch-font.py /usr/share/noctalia/assets/fonts/noctalia-tabler.ttf \
+         /out/fonts/tabler.json svg /out/fonts/noctalia-tabler.ttf
+
 # The rootfs as installed: signed systemd-boot, and no kernel or initramfs,
 # which live in the UKI. The split moves them by rename, so its output must be
 # on the rootfs; it is deleted in the same step and never reaches a layer.
 FROM rootfs AS rootfs-split
 COPY --from=sdboot-signed /out/ /usr/lib/systemd/boot/efi/
+COPY --from=noctalia-icons /out/ /usr/share/kiln/noctalia-assets/
 RUN --network=none mkdir /var/tmp/kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /var/tmp/kernel \
     && rm -rf /var/tmp/kernel \

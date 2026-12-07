@@ -4,6 +4,8 @@
 set -euo pipefail
 
 if [[ -e "${XDG_CONFIG_HOME:-${HOME}/.config}/kiln/desktop-trial" ]]; then
+  # Noctalia's icon font with kiln's icons (the Containerfile's noctalia-icons).
+  export NOCTALIA_LIBRARY_ASSETS_DIR=/usr/share/kiln/noctalia-assets
   exec systemd-cat -t noctalia -- noctalia
 fi
 exec omarchy-launch-shell
