@@ -16,7 +16,7 @@ In order of how much they matter to daily use.
 | GSC proxy timeout | Sometimes "GSC proxy component not bound!" at boot | `xe` waits 20 s in the initramfs for a module only on the real root | Fixed in kiln (MEI modules in the initramfs) |
 | Time zone | Clock in UTC after install | Nothing in kiln set it | Fixed in kiln (`kiln-bootstrap --timezone`) |
 | H.264, HEVC, VVC and VC-1 | No hardware decode or encode for those codecs | Fedora's build of the Intel media driver turns them off | kiln installs RPM Fusion's `intel-media-driver` ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)) |
-| Panel self-refresh | None seen yet; flicker reported elsewhere | Panel Replay with Selective Update is on by default | Candidate fix in `drm-intel-next`; Omarchy's quirk as a fallback |
+| Panel self-refresh | Flicker on the boot passphrase screen | Panel Replay with Selective Update, on by default | Fixed in kiln (PSR1 only), at a battery cost not yet measured |
 
 ### Ambient-light sensor (ISH firmware)
 
@@ -41,9 +41,9 @@ Neither problem is reported upstream (`source`, no bugzilla or lore hits). platf
 
 ### Panel self-refresh
 
-The panel runs Panel Replay with Selective Update and Early Transport by default (`measured`). No flicker has been seen yet, but no one has watched for it deliberately. Upstream disables Panel Replay for the XPS 14 (`0x0db9`) and XPS 16 (`0x0dba`) only, in `drivers/gpu/drm/i915/display/intel_quirks.c` (`source`, mainline on 2026-12-06), and no quirk for `0x0e54` has been posted to `drm-intel-next`, `drm-tip` or `linux-next` (`source`, the research behind this page). The Wildcat Lake twin's tracking issue is [xe#8930](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/8930), open (`report`).
+With Fedora's kernel and default parameters the panel runs Panel Replay with Selective Update and Early Transport, and the screen flickers while Omarchy's Plymouth theme asks for the disk passphrase. It doesn't flicker at the Hyprland desktop (`measured`, the operator's eyes, 45.20261206.3). With `xe.enable_psr=1 xe.enable_panel_replay=0` the panel runs PSR1, the passphrase screen no longer flickers, and "Selective fetch area calculation failed in pipe A" is no longer logged at boot (`measured`, 45.20261207.0). kiln sets those two arguments in `/usr/lib/bootc/kargs.d/40-kiln-xe-psr.toml`, the same limit Omarchy's kernel puts on this panel. Upstream disables Panel Replay for the XPS 14 (`0x0db9`) and XPS 16 (`0x0dba`) only, in `drivers/gpu/drm/i915/display/intel_quirks.c` (`source`, mainline on 2026-12-06), and no quirk for `0x0e54` has been posted to `drm-intel-next`, `drm-tip` or `linux-next` (`source`, the research behind this page). The Wildcat Lake twin's tracking issue is [xe#8930](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/8930), open (`report`).
 
-If flicker appears, the order of remedies:
+The remedies, in order; kiln applies the second:
 
 1. Try `0f1447018365`, "drm/i915/alpm: Fix tCDS multiplier in AUX-less wake time" (Lee Shawn C, committed 2026-12-04, [drm-intel-next](https://gitlab.freedesktop.org/drm/i915/kernel/-/commit/0f1447018365)). It is a Panel Replay wake-time fix with a Fixes tag, so it should reach stable on its own.
 2. Turn off selective fetch and Panel Replay on the command line: `xe.enable_psr2_sel_fetch=0 xe.enable_panel_replay=0`, or `xe.enable_psr=1 xe.enable_panel_replay=0` for PSR1 alone. Both cost battery.
@@ -149,7 +149,7 @@ Kernel work waits until a patch is needed; firmware and configuration carry this
 
 1. **Ship what's fixed.** The next release carries the MEI initramfs fix and the time-zone bootstrap. After upgrading, check that `mei_gsc_proxy` binds within a second of `xe`.
 2. **Ambient light.** Ask Dell (Danny You, on linux-firmware) to submit 581.7785.0. Meanwhile kiln fetches it on the device ([ADR 0001](../adrs/0001-proprietary-drivers-and-firmware.md)); test it from a cold boot. kiln installs `iio-sensor-proxy`; automatic brightness, which Omarchy doesn't have, is still to choose.
-3. **Self-refresh.** Use the laptop on battery with Panel Replay on and watch for flicker. Then measure discharge with Panel Replay against `xe.enable_panel_replay=0`, so the trade-off has numbers. If flicker appears, follow the remedies above in order.
+3. **Self-refresh.** kiln limits the panel to PSR1, which stops the flicker on the boot passphrase screen. Measure discharge at the desktop under PSR1 against Panel Replay, at the same brightness, so the cost has a number. When a Fedora kernel carries `0f1447018365` or the `v7.4-rc` PSR flush fixes below, remove `40-kiln-xe-psr.toml` in a test release and watch the passphrase screen again.
 4. **Remaining hardware checks**, from the hardware page's checklist:
    - lid-close suspend, and overnight drain on battery;
    - a Wi-Fi 7 access point;

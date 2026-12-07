@@ -1,6 +1,6 @@
-# Self-refresh limited to PSR1, as Omarchy's kernel limits the XPS 13
-# DX13260's panel, to test whether Panel Replay with Selective Update causes
-# the flicker on the boot passphrase screen (kiln#108,
-# docs/hardware/dell-xps-13-dx13260-kernel.md). It costs battery at the
-# desktop. Only Intel's xe driver reads these.
+# The XPS 13 DX13260's panel flickers on the boot passphrase screen under
+# Panel Replay with Selective Update, Fedora's default, and not under PSR1, so
+# kiln limits self-refresh to PSR1, as Omarchy's kernel does for this panel
+# (docs/hardware/dell-xps-13-dx13260-kernel.md#panel-self-refresh). Only
+# Intel's xe driver reads these.
 kargs = ["xe.enable_psr=1", "xe.enable_panel_replay=0"]
