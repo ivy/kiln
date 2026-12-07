@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=Kiln
+Comment=kiln's app icons, over Yaru's purple icons
+Inherits=Yaru-purple,Adwaita,hicolor
+Directories=scalable/apps
+
+[scalable/apps]
+Size=128
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
