@@ -1,0 +1,31 @@
+{
+  "generated": "2026-12-07T09:06:13+00:00",
+  "endpoint": "edits",
+  "model": "gpt-image-2.6-sunburst",
+  "style": null,
+  "prompt": "Five desktop application icons for a dock, in a single row on a plain flat dark background (#11111b), evenly spaced, no text. Every icon is a rounded-square tile (squircle) filled with a deep night-sky gradient from #181825 at the bottom to #313244 at the top, with a few tiny faint stars and, along the bottom edge, a soft silhouette of layered distant mountains in muted lavender. On each tile sits one simple glyph drawn as a single clean line of uniform weight in soft mauve (#cba6f7) with round caps, in the same minimalist straight-segment language as the reference logo: (1) a terminal prompt chevron and underscore, (2) a globe, (3) a folder, (4) a note page with a small mountain line, (5) a key. Flat vector style, crisp edges, consistent padding and glyph size, no shadows outside the tiles, no gradients outside the tiles.",
+  "size": "1536x1024",
+  "quality": "high",
+  "background": "auto",
+  "output_format": "png",
+  "references": [
+    {
+      "file": "art/references/mark.png",
+      "sha256": "057f56b7c4c914e1c8d045fc152a3a498f0d2c53412400d311985b6c07e0ec44"
+    }
+  ],
+  "output_sha256": "9ede3f3fd0158b1b6ca9714f5597d6e850ceaf0e7d3096647f7e0e1068c50dd5",
+  "usage": {
+    "input_tokens": 1238,
+    "input_tokens_details": {
+      "image_tokens": 1024,
+      "text_tokens": 214
+    },
+    "output_tokens": 1372,
+    "output_tokens_details": {
+      "image_tokens": 1372,
+      "text_tokens": 0
+    },
+    "total_tokens": 2610
+  }
+}
