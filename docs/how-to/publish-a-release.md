@@ -17,9 +17,11 @@ sudo podman login ghcr.io --username ivy
 **Devices trust REPO.** A device verifies the signatures through a `policy.json` scope and a `registries.d` entry for REPO. The image carries both for `ghcr.io/ivy/kiln`. For another repository, run on the device, as root, before switching it over:
 
 ```bash
-/usr/libexec/kiln/trust-registry REPO
+/usr/libexec/kiln/trust-registry --reject-others REPO
 bootc switch REPO:candidate
 ```
+
+`--reject-others` refuses every other repository on REPO's registry, so one that nothing trusted fails closed rather than falling to Fedora's default policy, which accepts anything. Leave it out for a public registry, such as `ghcr.io`, that the device pulls other images from. Trust each repository on the registry that the device pulls, a dev image's included, before switching to it.
 
 ## Release
 
