@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        3.kiln%{?dist}
+Release:        4.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -47,6 +47,7 @@ cp -a sddm/kiln %{buildroot}%{_datadir}/sddm/themes/kiln
 install -d %{buildroot}%{_datadir}/omarchy/themes
 cp -a out/omarchy-themes/. %{buildroot}%{_datadir}/omarchy/themes/
 install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
+install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymouth-fonts.conf
 
 %files
 %{_datadir}/plymouth/themes/kiln
@@ -57,6 +58,9 @@ install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
 %{_datadir}/kiln/branding
 
 %changelog
+* Sun Dec 06 2026 Ivy Evans <ivy@ivyevans.net> - 1-4.kiln
+- Inter as the boot splash's text font in the initramfs
+
 * Sun Dec 06 2026 Ivy Evans <ivy@ivyevans.net> - 1-3.kiln
 - The Kiln and Kiln Light Omarchy themes
 

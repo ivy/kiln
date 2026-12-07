@@ -271,8 +271,9 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
 # kernel-modules-hook and has no counterpart. kiln adds its first-boot
 # firewall rules, its Flathub apps, Tailscale, its overflow swapfile, the
-# vendor firmware it fetches on the device, and the wipe of a one-shot TPM2
-# disk key after an unattended reboot.
+# vendor firmware it fetches on the device, the wipe of a one-shot TPM2
+# disk key after an unattended reboot, and, for each user, the clearing of
+# caches a new image's files may have outdated.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
@@ -280,7 +281,7 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
-    && systemctl --global enable kiln-omarchy-provision.service
+    && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
 # Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a
@@ -291,9 +292,13 @@ RUN [ "$(readlink /usr/lib/firmware/intel/ish/ish_ptl_39ceeaf8.bin.xz)" = ../../
     || { echo "linux-firmware's Dell ISH firmware changed: retire kiln's 0E54 redirect" >&2; exit 1; }
 
 # The initramfs, regenerated with kiln's dracut configuration and the bootc
-# module, which mounts the root through composefs.
+# module, which mounts the root through composefs. Plymouth's text font there
+# is fontconfig's default, so kiln-branding's fontconfig makes it Inter.
 RUN kver="$(ls /usr/lib/modules)" \
-    && dracut --force "/usr/lib/modules/${kver}/initramfs.img" "${kver}"
+    && FONTCONFIG_FILE=/usr/share/kiln/branding/plymouth-fonts.conf \
+       dracut --force "/usr/lib/modules/${kver}/initramfs.img" "${kver}" \
+    && lsinitrd "/usr/lib/modules/${kver}/initramfs.img" | grep -q 'usr/share/fonts/Plymouth.ttf -> .*/Inter-Regular.ttf' \
+    || { echo "the initramfs's Plymouth font isn't Inter" >&2; exit 1; }
 
 # The UKI's tools, from the rootfs so `bootc container ukify` is the image's
 # own bootc. systemd-sbsign comes with systemd.
