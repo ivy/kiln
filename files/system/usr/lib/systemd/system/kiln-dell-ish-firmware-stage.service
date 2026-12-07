@@ -11,6 +11,9 @@ Before=systemd-udev-trigger.service sysinit.target
 
 [Service]
 Type=oneshot
+# Stays active, so a later transaction that pulls in sysinit.target doesn't
+# run it again.
+RemainAfterExit=yes
 ExecStart=/usr/libexec/kiln/vendor-firmware stage /usr/share/kiln/vendor-firmware/dell-ish-ptl-0e54
 
 [Install]
