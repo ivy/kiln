@@ -265,7 +265,8 @@ def install(image, track, release, http_boot=False):
         os.makedirs(os.path.dirname(KS), exist_ok=True)
     with open(KS, "w") as ks:
         run(os.path.join(ROOT, "bin/kiln-kickstart"), "--image", image, "--track", track,
-            "--pubkey", os.path.join(keys, "image.pub"), "--bootstrap-key", SSH_KEY + ".pub",
+            "--pubkey", os.path.join(keys, "image.pub"), "--firmware-keys", keys,
+            "--bootstrap-key", SSH_KEY + ".pub",
             "--expires-in", f"{EXPIRES} minutes", *registry,
             "--console", "ttyS0", "--poweroff", stdout=ks)
 
