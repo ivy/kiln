@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# List what kiln's retention policy would delete from a repository
+# (docs/reference/releases.md). It reads and prints; it deletes nothing.
+#
+#   bin/kiln-prune REPO [KEEP]
+#
+# A development repository (*-dev) keeps its KEEP newest dated releases
+# (default 10) and the release candidate names. For each older one it prints
+# the manifests that would go: the index, its images, the signatures stored
+# as sigstore attachments, and the attestations stored as OCI referrers, each
+# with the tags that name it. Any other repository keeps everything, so
+# nothing is printed for it.
+#
+# Reads use podman login's default file for REPO's registry, or
+# REGISTRY_AUTH_FILE, and anonymous access where the registry allows it. Needs
+# skopeo, jq and curl on the host.
+set -euo pipefail
+
+readonly DATED='^[0-9]+\.[0-9]{8}\.[0-9]+$'
+
+die() { echo "kiln-prune: $*" >&2; exit 1; }
+
+# Prints the SHA-256 digest of the manifest REF names.
+digest_of() { echo "sha256:$(skopeo inspect --raw "docker://$1" | sha256sum | cut -d' ' -f1)"; }
+
+# Prints the digests of the referrers that name DIGEST as their subject.
+referrers() {
+  curl --silent --fail --max-time 30 \
+    "https://${repo%%/*}/v2/${repo#*/}/referrers/$1" | jq -r '.manifests[]?.digest'
+}
+
+# Prints one line for a manifest that would go, with what it is and the tags
+# that name it.
+show() {
+  local digest="$1" what="$2" names
+  names="$(awk -v d="${digest}" '$2 == d { print $1 }' "${work}/tags" | paste -sd' ')"
+  echo "${digest}  ${what}${names:+  (${names})}"
+}
+
+main() {
+  [[ $# -ge 1 && $# -le 2 ]] || die "usage: kiln-prune REPO [KEEP]"
+  repo="$1"
+  local keep="${2:-10}"
+  [[ "${keep}" =~ ^[0-9]+$ ]] || die "KEEP is a number, not ${keep}"
+  case "${repo##*/}" in
+    *-dev) ;;
+    *) echo "kiln-prune: ${repo} keeps every release: nothing to prune" >&2; return ;;
+  esac
+  local cmd
+  for cmd in skopeo jq curl; do
+    command -v "${cmd}" >/dev/null || die "needs ${cmd} on the host"
+  done
+
+  work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-prune.XXXXXX")"
+  trap 'rm -rf "${work}"' EXIT
+  # Every tag with the digest it names: "TAG DIGEST" a line.
+  local tag
+  skopeo list-tags "docker://${repo}" | jq -r '.Tags[]' >"${work}/names"
+  while read -r -u 3 tag; do
+    echo "${tag} $(digest_of "${repo}:${tag}")"
+  done 3<"${work}/names" >"${work}/tags"
+
+  local candidate=""
+  grep -qx candidate "${work}/names" && candidate="$(awk '$1 == "candidate" { print $2 }' "${work}/tags")"
+  local releases
+  releases="$(grep -E "${DATED}" "${work}/names" | sort -V)"
+  local count
+  count="$(grep -c . <<<"${releases}" || true)"
+  echo "kiln-prune: ${repo} holds ${count} releases; it keeps the newest ${keep}, and the one candidate names" >&2
+
+  local release
+  while read -r -u 3 release; do
+    [[ -n "${release}" ]] || continue
+    local index
+    index="$(awk -v t="${release}" '$1 == t { print $2 }' "${work}/tags")"
+    [[ "${index}" == "${candidate}" ]] && continue
+    echo "# ${release}"
+    show "${index}" index
+    show "$(digest_of "${repo}:${index/:/-}.sig")" "signature of the index"
+    local image
+    for image in $(skopeo inspect --raw "docker://${repo}@${index}" | jq -r '.manifests[].digest'); do
+      show "${image}" image
+      show "$(digest_of "${repo}:${image/:/-}.sig")" "signature of ${image:0:19}"
+      local referrer
+      for referrer in $(referrers "${image}"); do
+        show "${referrer}" "attestation of ${image:0:19}"
+      done
+    done
+  done 3< <(head -n "-${keep}" <<<"${releases}")
+}
+
+main "$@"
