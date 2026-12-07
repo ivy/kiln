@@ -1,19 +1,71 @@
 #!/usr/bin/env bash
-# What kiln's update check last found, or, with "now", check and download at
-# once, on any link. The update starts at the next restart. Omarchy's
-# omarchy-update is this command, and means "now".
+# kiln's updates from a terminal (docs/reference/updates.md):
 #
-#   kiln-update [now]
+#   kiln-update        what the last check found
+#   kiln-update now    check, download on any link, and offer a restart into
+#                      the staged release
+#
+# Omarchy's commands are this one under their own names: omarchy-update is
+# "now"; omarchy-update-available says whether a release is on offer or
+# staged; omarchy-update-requires-free-space checks the room bootc needs.
 set -euo pipefail
 
-[[ "${0##*/}" != omarchy-update ]] || set -- now
+readonly STATE=/run/kiln-update/state
+
+field() { sed -n "s/^$1=//p" "${STATE}" 2>/dev/null | head -1; }
+
+die() { echo -e "\e[31m$*\e[0m" >&2; exit 1; }
+
+now() {
+  echo "Checking for a newer kiln…"
+  systemctl start kiln-update.service || die "The check failed: journalctl -u kiln-update.service says why."
+  local status version size running
+  status="$(field status)" version="$(field version)" size="$(field size)" running="$(field running)"
+  case "${status}" in
+    current)
+      echo "kiln${running:+ ${running}} is current."
+      return 0 ;;
+    available | downloading)
+      echo "kiln ${version} is available${size:+: ${size} to download}. Downloading it…"
+      systemctl start kiln-update-download.service ||
+        die "The download failed: journalctl -u kiln-update-download.service says why."
+      [[ "$(field status)" == staged ]] || die "The download ended without staging kiln ${version}."
+      version="$(field version)" ;;
+    staged) ;;
+    *) die "The check didn't say what it found: journalctl -u kiln-update.service says why." ;;
+  esac
+  echo "kiln ${version} will start at the next restart.${running:+ kiln ${running} stays in the boot menu to go back to.}"
+  if [[ -t 0 ]] && command -v gum >/dev/null && gum confirm "Restart now?"; then
+    systemctl reboot
+  fi
+}
+
+available() {
+  case "$(field status)" in
+    available | downloading) echo "kiln $(field version)$(size="$(field size)"; echo "${size:+ (${size})}")" ;;
+    staged) echo "kiln $(field version) starts at the next restart" ;;
+    *) echo "kiln is up to date"; return 1 ;;
+  esac
+}
+
+# bootc writes a new release beside the running one under /sysroot; / is
+# read-only and reports no free space. Omarchy asks for 10 GiB.
+free_space() {
+  local avail
+  avail="$(df --output=avail --block-size=1 /sysroot | tail -n 1)"
+  ((avail >= 10 * 1024 * 1024 * 1024)) || die "kiln needs at least 10 GiB free to update."
+}
+
+case "${0##*/}" in
+  omarchy-update) set -- now ;;
+  omarchy-update-available) set -- available ;;
+  omarchy-update-requires-free-space) set -- free-space ;;
+esac
 
 case "${1:-}" in
-  "") cat /run/kiln-update/state 2>/dev/null || echo "status=unknown (no check yet)" ;;
-  now)
-    systemctl start kiln-update.service
-    systemctl start kiln-update-download.service
-    cat /run/kiln-update/state
-    ;;
-  *) echo "usage: kiln-update [now]" >&2; exit 2 ;;
+  "") cat "${STATE}" 2>/dev/null || echo "status=unknown (no check yet)" ;;
+  now) free_space; now ;;
+  available) available ;;
+  free-space) free_space ;;
+  *) echo "usage: kiln-update [now | available | free-space]" >&2; exit 2 ;;
 esac

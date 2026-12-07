@@ -86,7 +86,7 @@ def kv(*commands):
 def state():
     return kv("sed 's/ /_/g; s/^/K''V /' /run/kiln-update/state 2>/dev/null",
               "echo K'V' download=$(systemctl is-active kiln-update-download.service)",
-              "echo K'V' staged=$(bootc status --format=json | jq -r '.status.staged.image.version // \"none\"')",
+              "echo K'V' staged=$(bootc status --format=json | jq -r '.status.staged.image.imageDigest // \"none\"')",
               "echo K'V' metered_now=$(busctl get-property org.freedesktop.NetworkManager "
               "/org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered | cut -d' ' -f2)",
               "echo K'V' boot=$(cat /proc/sys/kernel/random/boot_id)",
@@ -124,6 +124,12 @@ def wait_for(what, test, timeout):
     return None
 
 
+# bootc leaves the version out of its status on the composefs backend, so the
+# staged release is compared by digest.
+def digest(image):
+    return image.split("@", 1)[1]
+
+
 def version_of(image):
     tools = os.path.join(ROOT, "bin/kiln-tools")
     out = t.run(tools, "skopeo", "inspect", "--tls-verify=false", "--no-tags", "--config", f"docker://{image}",
@@ -138,6 +144,7 @@ def main():
         sys.exit(__doc__)
     old, new = args
     new_version = version_of(new)
+    old_version = version_of(old)
     t.log(f"NEW is release {new_version}")
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
 
@@ -166,6 +173,7 @@ def main():
     t.check("a metered check offers NEW", s.get("status") == "available" and s.get("version") == new_version,
             f"{s.get('status')} {s.get('version')}")
     t.check("it reports a download size", bool(s.get("size")), s.get("size", ""))
+    t.check("it names OLD as the running release", s.get("running") == old_version, s.get("running", ""))
     t.check("it downloads nothing", s.get("download") == "inactive" and s.get("staged") == "none",
             f"download {s.get('download')}, staged {s.get('staged')}")
     seen = wait_for("the owner's notification", lambda: (n := notified()).startswith("available") and n, 60)
@@ -205,7 +213,7 @@ def main():
     second = int(s.get("rx", "0")) - rx1
     t.log(f"after the unmetered download: {s}; it moved {second} bytes, the stopped one {first}, "
           f"bootc reported {s.get('size')}")
-    t.check("an unmetered link stages NEW", s.get("staged") == new_version, s.get("staged", ""))
+    t.check("an unmetered link stages NEW", s.get("staged") == digest(new), s.get("staged", ""))
     t.check("nothing rebooted", s.get("boot") == boot)
     seen = wait_for("the owner's notification", lambda: (n := notified()).startswith("staged") and n, 60)
     time.sleep(2)
@@ -213,11 +221,10 @@ def main():
     t.check("the owner is told NEW starts at the next restart", bool(seen), notified())
 
     # 5. A release on offer while another is staged takes its place.
-    old_version = version_of(old)
     for image, version in ((old, old_version), (new, new_version)):
         t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
         t.console("systemctl start kiln-update.service")
-        restaged = wait_for(f"{version} to be staged", lambda: state().get("staged") == version, 1800)
+        restaged = wait_for(f"{version} to be staged", lambda: state().get("staged") == digest(image), 1800)
         t.check(f"staging {version} over the staged release works", bool(restaged), state().get("staged", ""))
         # entries.staged holds the next boot's menu: the staged release, and
         # the booted one as its rollback.

@@ -259,8 +259,8 @@ RUN plymouth-set-default-theme kiln \
 # caches a new image's files may have outdated and the setting again of the
 # Omarchy theme the new image may have changed. kiln's update check replaces
 # Fedora's, which would reboot into an update on its own
-# (docs/adrs/0002-update-checks-and-metered-networks.md), and Omarchy's
-# omarchy-update, which assumes pacman, runs it.
+# (docs/adrs/0002-update-checks-and-metered-networks.md), and Omarchy's update
+# commands, which assume pacman and a writable root, run kiln-update.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
@@ -271,7 +271,9 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       bootc-fetch-apply-updates.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
       kiln-theme-refresh.service kiln-update-notify.path \
-    && ln -sfn kiln-update /usr/bin/omarchy-update
+    && for cmd in omarchy-update omarchy-update-available omarchy-update-requires-free-space; do \
+         [ -x "/usr/bin/${cmd}" ] && ln -sfn kiln-update "/usr/bin/${cmd}" || exit 1; \
+       done
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
 # Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a

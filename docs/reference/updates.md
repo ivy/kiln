@@ -34,12 +34,13 @@ On a metered link the check still runs, since it fetches only the manifest, and 
 | Key | Values |
 |-----|--------|
 | `status` | `current`, `available`, `downloading` or `staged` |
+| `running` | the release running now |
 | `version` | the release on offer or staged, from the image's `org.opencontainers.image.version` label |
 | `size` | what the download adds, as bootc prints it, such as `1.4 GB` |
 | `metered` | `yes` or `no`, for the default route when it was written |
 | `firmware` | how many firmware updates fwupd offers |
 
-`kiln-update` prints it. `kiln-update now` checks and downloads at once, on any link; Omarchy's `omarchy-update` is the same command. The owner may start both units without a password, at the keyboard ([50-kiln-update.rules](../../files/system/usr/share/polkit-1/rules.d/50-kiln-update.rules)).
+`kiln-update` prints it. `kiln-update now`, which Omarchy's "Update System" notification runs as `omarchy-update`, checks and downloads at once, on any link, then offers to restart into the staged release. It needs 10 GiB free under `/sysroot`, as Omarchy does under `/`. `omarchy-update-available` says whether a release is on offer or staged. The owner may start both units without a password, at the keyboard ([50-kiln-update.rules](../../files/system/usr/share/polkit-1/rules.d/50-kiln-update.rules)).
 
 ## Notifications
 

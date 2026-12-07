@@ -11,6 +11,7 @@
 # owner's session turns into notifications (update-notify):
 #
 #   status    current, available, downloading or staged
+#   running   the release running now
 #   version   the release on offer or staged, such as 45.20261207.9
 #   size      what the download adds, as bootc prints it, such as 1.4 GB
 #   metered   yes or no, for the default route when it was written
@@ -37,12 +38,13 @@ read_state() {
 }
 
 write_state() {
-  local status="$1" version="${2:-}" size="${3:-}" metered=yes firmware
+  local status="$1" version="${2:-}" size="${3:-}" metered=yes firmware running
   unmetered && metered=no
   firmware="$(read_state firmware)"
+  running="${RUNNING:-$(read_state running)}"
   install -d -m 0755 "${STATE%/*}"
-  printf 'status=%s\nversion=%s\nsize=%s\nmetered=%s\nfirmware=%s\n' \
-    "${status}" "${version}" "${size}" "${metered}" "${firmware:-0}" >"${STATE}.new"
+  printf 'status=%s\nrunning=%s\nversion=%s\nsize=%s\nmetered=%s\nfirmware=%s\n' \
+    "${status}" "${running}" "${version}" "${size}" "${metered}" "${firmware:-0}" >"${STATE}.new"
   mv "${STATE}.new" "${STATE}"
   log "${status}${version:+ ${version}}${size:+ (${size})}, metered ${metered}"
 }
@@ -67,6 +69,15 @@ staged_version() {
   version_of "${ref%:*}@${digest}"
 }
 
+# The release running now, from the booted digest's label.
+running_version() {
+  local ref digest
+  ref="$(tracked)"
+  digest="$(bootc status --format=json | jq -r '.status.booted.image.imageDigest // empty')"
+  [[ -n "${ref}" && -n "${digest}" ]] || return 0
+  version_of "${ref%:*}@${digest}"
+}
+
 firmware() {
   # fwupd's metadata is small, but it's still a download: unmetered only.
   unmetered || return 0
@@ -84,6 +95,7 @@ check() {
   fi
   ref="$(tracked)"
   [[ -n "${ref}" ]] || { log "this device follows no registry image"; return 0; }
+  RUNNING="$(running_version)"
   out="$(bootc upgrade --check 2>&1)" || { log "${out}"; return 1; }
   # bootc says "Update already staged" or "No changes in staged image" when
   # the newest release waits for the next boot.
