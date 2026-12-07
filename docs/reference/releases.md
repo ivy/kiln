@@ -14,7 +14,7 @@ All three live on the private registry ([architecture.md](../architecture.md)), 
 
 | Tag | Names | Moves |
 |-----|-------|-------|
-| `FEDORA.YYYYMMDD.N` | a release's index, such as `45.20261207.5`: the Fedora major of its base, the date and a counter | never |
+| `FEDORA.YYYYMMDD.N` | a release's index, such as `45.20261207.5`: the Fedora major of its base, the date and a counter. The boot menu shows it as the entry's name | never |
 | `git-SHA` | the same index, by the commit it was built from | never |
 | `candidate` | the newest release | at each release |
 | `stable` | the release devices follow | at each promotion |

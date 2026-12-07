@@ -14,6 +14,11 @@ ARG TOOLS
 # read: "file", the key itself, or "provider:NAME", an OpenSSL provider such
 # as pkcs11, with db_key holding the key's URI.
 ARG SB_KEY_SOURCE=file
+# The release this build becomes, such as 45.20261207.8. Only the UKI's copy
+# of os-release carries it, as PRETTY_NAME "kiln" and VERSION_ID, which bootc
+# joins into the boot menu entry's title; the root's os-release stays
+# Fedora's.
+ARG KILN_VERSION=dev
 
 FROM ${SPLIT} AS split
 FROM ${KERNEL} AS kernel
@@ -23,6 +28,7 @@ FROM ${KERNEL} AS kernel
 # ask systemd-sbsign whether a binary is already signed).
 FROM ${TOOLS} AS uki
 ARG SB_KEY_SOURCE
+ARG KILN_VERSION
 RUN --network=none \
     --mount=type=bind,from=split,target=/target \
     --mount=type=bind,from=kernel,source=/kernel,target=/kernel \
@@ -32,8 +38,10 @@ RUN --network=none \
          key="$(cat /run/secrets/db_key)"; provider="--signing-provider=${SB_KEY_SOURCE#provider:}"; \
        fi \
     && kver="$(ls /kernel)" && mkdir /out \
+    && sed -e 's/^PRETTY_NAME=.*/PRETTY_NAME="kiln"/' -e "s/^VERSION_ID=.*/VERSION_ID=${KILN_VERSION}/" \
+         /target/usr/lib/os-release >/tmp/os-release \
     && bootc container ukify --rootfs /target --kernel-dir "/kernel/${kver}" -- \
-         --output "/out/${kver}.efi" --signtool systemd-sbsign ${provider} --no-sign-kernel \
+         --os-release @/tmp/os-release --output "/out/${kver}.efi" --signtool systemd-sbsign ${provider} --no-sign-kernel \
          --secureboot-private-key "${key}" --secureboot-certificate /run/secrets/db_cert
 
 # /boot is outside the composefs digest; the UKI there is covered by its
