@@ -88,3 +88,14 @@ install/test-negative 127.0.0.1:5050/kiln-rehearsal@sha256:… 127.0.0.1:5050/ki
 ```
 
 It swaps one file's composefs object for other bytes and reads the file; pushes the first rehearsal's image, altered by an annotation, unsigned and signed with a throwaway key, and runs `bootc switch` to each; asks `bin/kiln-promote --rehearse` to promote the older rehearsal; boots the disk, through an overlay, in a second VM whose firmware enrolls only `keys/release`; and reinstalls the disk through the network install, sent there by the firmware's next-boot entry. The log is in `~/.cache/kiln/negative/`; what it found is in [what-a-device-refuses.md](../reference/what-a-device-refuses.md).
+
+## Use its desktop
+
+[kiln-desktop-check](../../bin/kiln-desktop-check) boots the same VM and uses the Omarchy desktop as a person would, with Omarchy's own bindings pressed at the display: the session and its bar, foot from `SUPER+RETURN` running a typed command, the apps and Omarchy menus, the browser loading a local page, the lock screen and its password, and a theme switch that changes the background and foot's colours. Each step is checked over the serial console and saved as a screenshot in `~/.cache/kiln/desktop-check/TIME/`.
+
+```bash
+bin/kiln-desktop-check                          # virtio-vga, software rendering
+bin/kiln-desktop-check --gl /dev/dri/renderD128 # virtio-vga-gl on a host GPU
+```
+
+Checks run over the serial console, not SSH: a bootstrapped device takes SSH only over its tailnet.

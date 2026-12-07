@@ -338,14 +338,14 @@ def install(image, track, release, http_boot=False, reinstall=False):
     return manifest, passphrase, recovery
 
 
-def boot(passphrase):
+def boot(passphrase, *start):
     """Boots the installed disk with a serial login, types the passphrase and
-    waits for the login prompt."""
+    waits for the login prompt. START is more arguments to kiln-vm-x86 start."""
     vm("stop")
     serial_getty = os.path.join(WORK, "serial-getty.conf")
     with open(serial_getty, "w") as f:
         f.write("[Unit]\nWants=serial-getty@ttyS0.service\n")
-    vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}")
+    vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}", *start)
     s = Serial()
     s.connect()
     unlock(s, passphrase)

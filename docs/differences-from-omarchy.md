@@ -70,3 +70,10 @@ These are policy for the virtual machine on an encrypted, locked Mac, set by the
 - **No mDNS on the Parallels network**: avahi ignores the interface whose only peer is the Mac.
 
 One guest-motivated change is image-wide: PipeWire's AirPlay (RAOP) discovery is off everywhere, since nothing kiln talks to uses it.
+
+## The Secure Boot VM
+
+The build host's test VM (`bin/kiln-vm-x86`, [test-an-image-in-the-vm.md](how-to/test-an-image-in-the-vm.md)) runs the image a device runs, installed the way a device is, so it differs only where its virtual hardware does:
+
+- **No 3D acceleration by default.** Its display is `virtio-vga`, and Hyprland renders with Mesa's llvmpipe. `start --gl` gives it `virtio-vga-gl`, which Hyprland renders on with virgl. `bin/kiln-desktop-check` passes every scenario on both.
+- **A serial console.** The firmware's console is a serial port, so systemd-stub adds a serial `console=` and the disk passphrase prompt shows there too, and the tests add a serial login with a systemd credential. A laptop has neither.
