@@ -1,19 +1,30 @@
 """Draw kiln's app icons as SVG, to docs/dock-and-app-icons.md: a rounded tile
-tinted dark from the app's Catppuccin Mocha accent, overlapping angular
-horizon shapes across its lower part, a thin border lit from above, and one
-symbol in the accent, in the mark's line (docs/design-language.md). Each
-file is named for the icon an app's desktop entry asks for.
+tinted from the app's Catppuccin accent, overlapping angular horizon shapes
+across its lower part, a thin border lit from above, and one symbol in the
+accent, in the mark's line (docs/design-language.md). Each file is named for
+the icon an app's desktop entry asks for.
 
-  draw-apps.py OUTDIR
+  draw-apps.py OUTDIR dark|light
+
+dark draws on Mocha: the tile is the accent sunk into Mocha's darkest tones.
+light draws on Latte, as the image model drew it from the dark icons
+(art/boards/app-icons-light-1.png): a pale tile, the accent 84% toward white,
+and the symbol in Latte's deeper accent.
 """
 import pathlib
 import sys
 
-# Catppuccin Mocha (https://catppuccin.com/palette/).
-CRUST, MANTLE, BASE = "#11111b", "#181825", "#1e1e2e"
+# Catppuccin Mocha and Latte (https://catppuccin.com/palette/).
+CRUST, BASE, WHITE = "#11111b", "#1e1e2e", "#ffffff"
 ACCENTS = {
-    "green": "#a6e3a1", "blue": "#89b4fa", "mauve": "#cba6f7", "peach": "#fab387",
-    "pink": "#f5c2e7", "lavender": "#b4befe", "yellow": "#f9e2af",
+    "dark": {
+        "green": "#a6e3a1", "blue": "#89b4fa", "mauve": "#cba6f7", "peach": "#fab387",
+        "pink": "#f5c2e7", "lavender": "#b4befe", "yellow": "#f9e2af",
+    },
+    "light": {
+        "green": "#40a02b", "blue": "#1e66f5", "mauve": "#8839ef", "peach": "#fe640b",
+        "pink": "#ea76cb", "lavender": "#7287fd", "yellow": "#df8e1d",
+    },
 }
 
 
@@ -24,17 +35,23 @@ def mix(a, b, t):
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(pa, pb))
 
 
-def tile(accent, symbol):
-    ink = ACCENTS[accent]
-    # Dark, desaturated surfaces: the accent sunk into Mocha's darkest tones.
-    top, bottom = mix(ink, BASE, 0.80), mix(ink, CRUST, 0.90)
+def tile(variant, accent, symbol):
+    ink = ACCENTS[variant][accent]
+    if variant == "dark":
+        # Dark, desaturated surfaces: the accent sunk into Mocha's darkest tones.
+        top, bottom = mix(ink, BASE, 0.80), mix(ink, CRUST, 0.90)
+        rim, horizon = (mix(ink, WHITE, 0.35), 0.45), (0.10, 0.16, 0.26)
+    else:
+        # Pale surfaces: the accent lifted toward white, lit white at the rim.
+        top, bottom = mix(ink, WHITE, 0.86), mix(ink, WHITE, 0.82)
+        rim, horizon = (WHITE, 0.85), (0.12, 0.20, 0.34)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
 <defs>
 <linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/>
 </linearGradient>
 <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="{mix(ink, '#ffffff', 0.35)}" stop-opacity="0.45"/>
+<stop offset="0" stop-color="{rim[0]}" stop-opacity="{rim[1]}"/>
 <stop offset="0.5" stop-color="{ink}" stop-opacity="0.16"/>
 <stop offset="1" stop-color="{ink}" stop-opacity="0.10"/>
 </linearGradient>
@@ -42,9 +59,9 @@ def tile(accent, symbol):
 </defs>
 <g clip-path="url(#tile)">
 <rect x="8" y="8" width="112" height="112" fill="url(#surface)"/>
-<polygon points="8,96 34,84 52,92 80,76 104,88 120,82 120,120 8,120" fill="{ink}" opacity="0.10"/>
-<polygon points="8,104 28,96 50,106 76,90 98,100 120,92 120,120 8,120" fill="{ink}" opacity="0.16"/>
-<polygon points="8,114 40,104 62,112 92,98 120,110 120,120 8,120" fill="{ink}" opacity="0.26"/>
+<polygon points="8,96 34,84 52,92 80,76 104,88 120,82 120,120 8,120" fill="{ink}" opacity="{horizon[0]}"/>
+<polygon points="8,104 28,96 50,106 76,90 98,100 120,92 120,120 8,120" fill="{ink}" opacity="{horizon[1]}"/>
+<polygon points="8,114 40,104 62,112 92,98 120,110 120,120 8,120" fill="{ink}" opacity="{horizon[2]}"/>
 </g>
 <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
 <g fill="none" stroke="{ink}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
@@ -75,8 +92,10 @@ ICONS = {
 }
 
 if __name__ == "__main__":
-    out = pathlib.Path(sys.argv[1])
+    out, variant = pathlib.Path(sys.argv[1]), sys.argv[2]
+    if variant not in ACCENTS:
+        sys.exit(f"variant must be one of {', '.join(ACCENTS)}")
     out.mkdir(parents=True, exist_ok=True)
     for name, (accent, symbol) in ICONS.items():
-        (out / f"{name}.svg").write_text(tile(accent, symbol))
+        (out / f"{name}.svg").write_text(tile(variant, accent, symbol))
     print(" ".join(sorted(ICONS)))
