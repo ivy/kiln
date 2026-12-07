@@ -15,6 +15,11 @@ builtin = "Catppuccin"
 [wallpaper.default]
 path = "/usr/share/backgrounds/kiln/dark.png"
 
+# The shell's light or dark mode, from its Dark Mode toggle, sets the matching
+# Kiln theme and wallpaper for everything else.
+[hooks]
+theme_mode_changed = "/usr/libexec/kiln/noctalia-theme-mode"
+
 [lockscreen]
 enabled             = true
 lock_before_suspend = true

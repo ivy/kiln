@@ -1,0 +1,100 @@
+# kiln's Beyond the Horizon palette for Vicinae in light mode: kiln.toml's
+# tokens, each moved from Catppuccin Mocha to its Latte counterpart.
+
+[meta]
+version = 1
+name = "Kiln Light"
+description = "Beyond the Horizon in light: Catppuccin Latte with a mauve accent."
+variant = "light"
+inherits = "vicinae-light"
+icon = "/usr/share/kiln/branding/mark.svg"
+
+[colors.core]
+background = "#eff1f5"            # surface
+secondary_background = "#e6e9ef"
+foreground = "#4c4f69"            # text
+border = "#ccd0da"
+accent = "#8839ef"                # accent
+accent_foreground = "#dce0e8"
+
+[colors.main_window]
+border = "#acb0be"                # border
+footer = { background = "colors.core.secondary_background" }
+
+[colors.settings_window]
+border = "#acb0be"
+
+[colors.accents]
+blue = "#1e66f5"
+green = "#40a02b"
+magenta = "#ea76cb"
+orange = "#fe640b"
+purple = "#8839ef"
+red = "#d20f39"
+yellow = "#df8e1d"
+cyan = "#179299"
+
+[colors.syntax]
+keyword = "colors.accents.purple"
+control_flow = "colors.accents.purple"
+function = "colors.accents.blue"
+type = "colors.accents.yellow"
+string = "colors.accents.green"
+number = "colors.accents.orange"
+constant = "colors.accents.orange"
+attribute = "colors.accents.cyan"
+preprocessor = "colors.accents.magenta"
+special = "colors.accents.magenta"
+error = "colors.accents.red"
+comment = "#8c8fa1"
+heading = "colors.accents.purple"
+emphasis = "colors.accents.magenta"
+link = "colors.accents.blue"
+link_target = "#8c8fa1"
+inline_code = "colors.accents.orange"
+marker = "colors.accents.purple"
+
+[colors.text]
+default = "#4c4f69"
+muted = "#8c8fa1"                 # text-muted
+danger = "#d20f39"                # critical
+success = "#40a02b"               # success
+placeholder = "#8c8fa1"
+selection = { background = "#8839ef", foreground = "#dce0e8" }
+
+[colors.text.links]
+default = "#1e66f5"               # info
+visited = "#8839ef"
+
+[colors.input]
+border = "#acb0be"
+border_focus = "#8839ef"
+border_error = "#d20f39"
+
+[colors.button.primary]
+background = "#ccd0da"            # surface-raised
+foreground = "#4c4f69"
+hover = { background = "#bcc0cc" }
+focus = { outline = "colors.core.accent" }
+
+[colors.list.item.hover]
+foreground = "#4c4f69"
+secondary_foreground = "#5c5f77"
+
+[colors.list.item.selection]
+background = "#ccd0da"
+foreground = "#4c4f69"
+secondary_background = "#bcc0cc"
+secondary_foreground = "#4c4f69"
+
+[colors.grid.item]
+background = "#e6e9ef"
+hover = { outline = "#acb0be" }
+selection = { outline = "#8839ef" }
+
+[colors.scrollbars]
+background = "#bcc0cc"
+
+[colors.loading]
+bar = "#8839ef"
+spinner = "#4c4f69"
