@@ -2,19 +2,15 @@
 
 Build kiln's sealed image with the release keys and push it, signed so devices accept it, to the repository devices pull from, as `candidate`. Moving `candidate` to `stable` is a separate step, after the release is tested.
 
-kiln's own devices pull from a private registry on the build host's tailnet, so images may carry software kiln can't redistribute. `ghcr.io/ivy/kiln` is the public alternative. The repository is an argument, `REPO` below, and nothing in this repository names the private one: keep its name in a file outside the checkout.
+kiln's own devices pull from a private registry on the build host's tailnet, and images carry software kiln can't redistribute, such as 1Password, so `kiln-release` refuses public registries such as `ghcr.io`. The repository is an argument, `REPO` below, and nothing in this repository names the private one: keep its name in a file outside the checkout.
 
 Commands run from a clean checkout on the build host, one build at a time.
 
 ## Before the first release
 
-**Give root a login for REPO's registry.** The release runs as root, because the release keys are root's alone, so it pushes with root's login: podman login's default file (`/run/containers/0/auth.json`, which doesn't survive a reboot), or a file named by `REGISTRY_AUTH_FILE`. For GHCR, a token with `write:packages`:
+**Give root a login for REPO's registry.** The release runs as root, because the release keys are root's alone, so it pushes with root's login: podman login's default file (`/run/containers/0/auth.json`, which doesn't survive a reboot), or a file named by `REGISTRY_AUTH_FILE`.
 
-```bash
-sudo podman login ghcr.io --username ivy
-```
-
-**Devices trust REPO.** A device verifies the signatures through a `policy.json` scope and a `registries.d` entry for REPO. The image carries both for `ghcr.io/ivy/kiln`. For another repository, run on the device, as root, before switching it over:
+**Devices trust REPO.** A device verifies the signatures through a `policy.json` scope and a `registries.d` entry for REPO. The image carries both for `ghcr.io/ivy/kiln`, its public name. For the private repository, run on the device, as root, before switching it over:
 
 ```bash
 /usr/libexec/kiln/trust-registry --reject-others REPO
