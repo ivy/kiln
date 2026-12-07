@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# omarchy-notification-send --exec on kiln: send the notification with a
+# freedesktop "default" action, which Noctalia invokes when it's clicked, and
+# run the command then. Omarchy's own shell reads the command from its
+# omarchy-exec-argv hint instead, and Noctalia doesn't.
+#
+# omarchy-notification-send hands over what it parsed:
+#
+#   notify-exec APP URGENCY ICON TIMEOUT REPLACES PRINT_ID GLYPH IMAGE HEADLINE DESCRIPTION -- COMMAND...
+#
+# The headline and description follow notify-send's "--", so neither can be
+# taken for an option, as omarchy-notification-send guarantees.
+set -euo pipefail
+
+(($# >= 12)) && [[ "${11}" == -- ]] || { echo "usage: notify-exec APP URGENCY ICON TIMEOUT REPLACES PRINT_ID GLYPH IMAGE HEADLINE DESCRIPTION -- COMMAND..." >&2; exit 2; }
+app="$1" urgency="$2" icon="$3" timeout="$4" replaces="$5" print_id="$6" glyph="$7" image="$8"
+headline="$9" description="${10}"
+shift 11
+
+args=(--app-name="${app}" --urgency="${urgency}" --action=default=Open --print-id)
+[[ -z "${icon}" ]] || args+=(--icon="${icon}")
+((timeout < 0)) || args+=(--expire-time="${timeout}")
+((replaces == 0)) || args+=(--replace-id="${replaces}")
+[[ -z "${glyph}" ]] || args+=(--hint="string:omarchy-glyph:${glyph}")
+[[ -z "${image}" ]] || args+=(--hint="string:image-path:${image}")
+
+# notify-send prints the notification's ID, then, once it closes, the action
+# invoked, if any. Only the reader holds the caller's output, as fd 3, and
+# closes it once the ID is written, so a caller reading the ID isn't kept
+# waiting for the click.
+if ((print_id)); then exec 3>&1; else exec 3>/dev/null; fi
+notify-send "${args[@]}" -- "${headline}" "${description}" </dev/null 2>/dev/null 3>&- | {
+  read -r id || exit 0
+  if ((print_id)); then echo "${id}" >&3; fi
+  exec 3>&-
+  read -r action || exit 0
+  [[ "${action}" == default ]] || exit 0
+  exec "$@"
+} >/dev/null 2>&1 &

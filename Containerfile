@@ -254,13 +254,22 @@ RUN plymouth-set-default-theme kiln \
 # (docs/spikes/desktop-stack.md): Omarchy starts its shell through kiln's
 # launcher, which starts Noctalia, and Omarchy's Hyprland defaults load kiln's
 # bindings for them. Omarchy's lock, which closing the lid runs, asks logind,
-# whose Lock signal Noctalia's lock screen answers.
+# whose Lock signal Noctalia's lock screen answers. A notification Omarchy
+# sends with a command to run on click carries a freedesktop default action,
+# which Noctalia invokes, where Omarchy's shell reads its own hint instead; the
+# first-run Wi-Fi notification opens Noctalia's network tab.
 RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hypr/autostart.lua \
     && grep -q 'omarchy-launch-shell' /usr/bin/omarchy-restart-shell \
     && sed -i 's|omarchy-launch-shell|/usr/libexec/kiln/launch-shell|' \
          /usr/share/omarchy/default/hypr/autostart.lua /usr/bin/omarchy-restart-shell \
     && grep -q '^omarchy-shell lock lock' /usr/bin/omarchy-system-lock \
     && sed -i 's|^omarchy-shell lock lock|loginctl lock-session|' /usr/bin/omarchy-system-lock \
+    && grep -qxF 'hint_count=$((${#hints[@]} / 3))' /usr/bin/omarchy-notification-send \
+    && sed -i '/^hint_count=/i ((exec_present == 0)) || exec /usr/libexec/kiln/notify-exec "$app_name" "$urgency" "$app_icon" "$expire_timeout" "$replaces_id" "$print_id" "$glyph" "${image:-}" "$headline" "$description" -- "${exec_args[@]}"' \
+         /usr/bin/omarchy-notification-send \
+    && grep -q -- '--exec omarchy-shell shell toggle omarchy.network$' /usr/share/omarchy/install/user/first-run/wifi.sh \
+    && sed -i 's|--exec omarchy-shell shell toggle omarchy.network$|--exec noctalia msg panel-toggle control-center network|' \
+         /usr/share/omarchy/install/user/first-run/wifi.sh \
     && printf '%s\n' '' '-- kiln: Noctalia, Vicinae and Ghostty.' \
          'dofile("/usr/share/kiln/desktop/hyprland.lua")' >> /usr/share/omarchy/default/hypr/omarchy.lua
 
