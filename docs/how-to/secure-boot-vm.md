@@ -55,4 +55,4 @@ bin/kiln-vm-x86 stop
 bin/kiln-vm-x86 destroy   # removes ~/.cache/kiln/vm/kiln-x86 and its serial socket
 ```
 
-The build host is shared, so `start` refuses while any other kiln VM is running. Each guest is capped at 4 vCPUs and 8 GiB and runs at lower CPU priority.
+The build host is shared, so `start` refuses while any other kiln VM or a `bin/kiln-build` is running, and `bin/kiln-build` refuses while a kiln VM is running. Each guest is capped at 4 vCPUs and 8 GiB and runs at lower CPU priority.

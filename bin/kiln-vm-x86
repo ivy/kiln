@@ -43,8 +43,9 @@
 # systemd reads in a VM: an account for testing (sysusers.extra and
 # passwd.hashed-password.USER), or a unit drop-in.
 #
-# KILN_VM names the guest (default kiln-x86). Only one kiln VM runs at a time:
-# the build host is shared, so start refuses while another is running.
+# KILN_VM names the guest (default kiln-x86). Only one kiln VM or kiln build
+# runs at a time: the build host is shared, so start refuses while another VM
+# or a bin/kiln-build is running.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -149,6 +150,12 @@ start() {
   local other
   if other="$(running_vm)"; then
     die "kiln VM ${other} is running; one at a time on a shared build host"
+  fi
+  # bin/kiln-build's own process, as its shebang runs it, and not a shell
+  # whose command merely mentions it.
+  local builds
+  if builds="$(pgrep -f -- '^([^ ]*/)?bash ([^ ]*/)?bin/kiln-build --sign ')"; then
+    die "a kiln build is running (PID ${builds//$'\n'/, }); start the VM when it finishes: a build and a VM together starve the shared host's memory"
   fi
 
   if [[ -n "${uri}" ]]; then

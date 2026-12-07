@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build kiln's image from the Containerfile with podman, one stage at a time
-# and capped, because the build host is shared.
+# and capped, because the build host is shared. It refuses to start while a
+# kiln VM (bin/kiln-vm-x86) is running: the two together outgrow the memory the
+# owner's session may use, and everything in it stalls.
 #
 #   bin/kiln-build --sign test|release|none [platform] [tag]
 #
@@ -42,11 +44,20 @@ readonly VERSION
 
 die() { echo "kiln-build: $*" >&2; exit 1; }
 
+# The process IDs of running kiln VMs, any user's: bin/kiln-vm-x86 starts each
+# QEMU with its pidfile under ~/.cache/kiln/vm/NAME.
+kiln_vms() { pgrep -f -- '^qemu-system-[^ ]+ .*-pidfile [^ ]*/\.cache/kiln/vm/[^/ ]+/qemu\.pid'; }
+
 main() {
   [[ "${1:-}" == --sign && -n "${2:-}" ]] || die "usage: kiln-build --sign test|release|none [platform] [tag]"
   local sign="$2"
   shift 2
   local platform="${1:-linux/amd64}" tag="${2:-localhost/kiln:latest}"
+
+  local vms
+  if vms="$(kiln_vms)"; then
+    die "a kiln VM is running (PID ${vms//$'\n'/, }); stop it first (bin/kiln-vm-x86 stop): a build and a VM together starve the shared host's memory"
+  fi
 
   local keys=""
   case "${sign}" in
