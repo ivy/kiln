@@ -232,8 +232,14 @@ main() {
     # Without the file catalogers: per-file entries make kiln's SBOM bigger
     # than cosign will read back (COSIGN_MAX_ATTACHMENT_SIZE, 128 MiB). SPDX
     # lists every file a package owns regardless, so the SBOM is CycloneDX.
-    tools syft scan --quiet --select-catalogers=-file \
-      --output "cyclonedx-json=${work}/sbom.cdx.json" "registry:${repo}@${digest}"
+    # --quiet would silence its errors too, so its output goes to a log
+    # that a failure prints.
+    tools syft scan --select-catalogers=-file \
+      --output "cyclonedx-json=${work}/sbom.cdx.json" "registry:${repo}@${digest}" \
+      >"${work}/syft.log" 2>&1 || {
+      cat "${work}/syft.log" >&2
+      die "the SBOM scan of ${repo}@${digest} failed"
+    }
     provenance "${sha}" "${platform}" >"${work}/provenance.json"
     attest "${digest}" cyclonedx "${work}/sbom.cdx.json"
     attest "${digest}" slsaprovenance1 "${work}/provenance.json"

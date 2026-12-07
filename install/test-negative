@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Check that kiln's guarantees fail closed, in the Secure Boot VM.
+
+  install/test-negative IMAGE OLDER
+
+IMAGE is a rehearsal in the local test registry,
+127.0.0.1:5050/kiln-rehearsal@sha256:..., and OLDER an earlier rehearsal
+there that carries a dated tag. It runs on the VM bin/kiln-acceptance
+installed, kiln-sealed, with the disk passphrase that run left in
+~/.cache/kiln/install-test, and ends by reinstalling it.
+
+ 1. A tampered object: in the booted system, one file's composefs object is
+    swapped for other bytes, without fs-verity and then with it; reading the
+    file must fail. The object is put back.
+ 2. Untrusted images: IMAGE's amd64 manifest with an annotation added, so a
+    new image with the same layers, is pushed unsigned and again signed with
+    a key the device doesn't trust, to the repository the device follows;
+    bootc switch must refuse both for their signature and stage nothing.
+ 3. A downgrade: bin/kiln-promote --rehearse must refuse OLDER while stable
+    names a newer release.
+ 4. Firmware with only kiln's release certificates enrolled must refuse the
+    installed disk, whose boot chain the test db key signed. It runs as a
+    second VM on a copy-on-write overlay of the disk.
+ 5. A reinstall onto the same disk, through the same network install, sent
+    to the installer from the firmware's next-boot entry: it must ask for the
+    disk again, and the result must boot and pass the install checks.
+
+Everything printed goes to ~/.cache/kiln/negative/TIME.log as well.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.expanduser("~/.cache/kiln")
+LOGS = os.path.join(CACHE, "negative")
+REGISTRY = "127.0.0.1:5050"
+REPO = "kiln-rehearsal"
+TRACK = f"10.0.2.2:5050/{REPO}:stable"
+FIRMWARE_VM = "kiln-release-firmware"
+
+# Swaps the composefs object behind one file for other bytes, reads the file,
+# and puts the object back. Prints KV lines.
+TAMPER = r"""
+set -u
+f=$(find /usr/share/licenses/bash -type f -print -quit)
+# The object holds the file's bytes; find it by size, then by content.
+obj=$(find /sysroot/composefs/objects -type f -size "$(stat -c %s "$f")c" -exec cmp -s "$f" {} \; -print -quit)
+echo "KV file=$f"
+echo "KV object=$([ -n "$obj" ] && echo found || echo missing)"
+[ -n "$obj" ] || exit 1
+read_it() { echo 3 >/proc/sys/vm/drop_caches; if out=$(cat "$f" 2>&1 >/dev/null); then echo "KV $1=read"; else echo "KV $1=refused: $out"; fi; }
+read_it before
+ro=$(findmnt -no OPTIONS /sysroot | grep -c '^ro')
+[ "$ro" = 0 ] || mount -o remount,rw /sysroot
+mv "$obj" "$obj.kiln-test"
+printf 'tampered\n' >"$obj"
+read_it plain
+# FS_IOC_ENABLE_VERITY with SHA-512 and 4 KiB blocks, as composefs uses; the
+# image has no fsverity command.
+perl -e 'open(my $f, "<", $ARGV[0]) or die "$!\n";
+  my $arg = pack("LLLLQLLQ", 1, 2, 4096, 0, 0, 0, 0, 0) . ("\0" x 88);
+  ioctl($f, 0x40806685, $arg) or die "enable verity: $!\n"' "$obj" &&
+  read_it verity
+rm -f "$obj"
+mv "$obj.kiln-test" "$obj"
+[ "$ro" = 0 ] || mount -o remount,ro /sysroot
+read_it restored
+dmesg | grep -iE 'verity|overlayfs' | tail -2 | sed 's/^/KV dmesg=/'
+"""
+
+
+def tee_to_log():
+    os.makedirs(LOGS, mode=0o700, exist_ok=True)
+    path = os.path.join(LOGS, time.strftime("%Y%m%dT%H%M%S") + ".log")
+    env = dict(os.environ, KILN_NEGATIVE_LOG=path, PYTHONUNBUFFERED="1")
+    child = subprocess.Popen([sys.executable, *sys.argv], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with open(path, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as log:
+        for line in child.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            log.write(line)
+            log.flush()
+    sys.exit(child.wait())
+
+
+def load_test_in_vm():
+    sys.dont_write_bytecode = True
+    path = os.path.join(ROOT, "install/test-in-vm")
+    spec = importlib.util.spec_from_loader("test_in_vm", importlib.machinery.SourceFileLoader("test_in_vm", path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+t = load_test_in_vm() if "KILN_NEGATIVE_LOG" in os.environ else None
+
+
+INDEX = "application/vnd.oci.image.index.v1+json"
+MANIFEST = "application/vnd.oci.image.manifest.v1+json"
+
+
+def registry_get(ref, media_type):
+    """The raw manifest REF names in the test registry, and its digest."""
+    raw = subprocess.run(["curl", "-sf", "-H", f"Accept: {media_type}",
+                          f"http://{REGISTRY}/v2/{REPO}/manifests/{ref}"],
+                         capture_output=True, check=True).stdout
+    return raw, "sha256:" + subprocess.run(["sha256sum"], input=raw, capture_output=True).stdout.decode()[:64]
+
+
+def push_manifest(image, tag, note):
+    """Pushes IMAGE's amd64 manifest under TAG, annotated with NOTE so its
+    digest is new and nothing has signed it, and returns that digest."""
+    raw, _ = registry_get(image.split("@")[1], INDEX)
+    amd64 = next(m["digest"] for m in json.loads(raw)["manifests"] if m["platform"]["architecture"] == "amd64")
+    manifest = json.loads(registry_get(amd64, MANIFEST)[0])
+    manifest.setdefault("annotations", {})["org.kiln.test"] = note
+    subprocess.run(["curl", "-sf", "-X", "PUT", "-H", f"Content-Type: {MANIFEST}",
+                    "--data-binary", "@-", f"http://{REGISTRY}/v2/{REPO}/manifests/{tag}"],
+                   input=json.dumps(manifest).encode(), check=True, capture_output=True)
+    return registry_get(tag, MANIFEST)[1]
+
+
+def sign_untrusted(tag, work):
+    """Signs the index TAG names with a key generated here, which nothing
+    trusts, for the name the guest pulls."""
+    with open(os.path.join(work, "passphrase"), "w") as f:
+        f.write("untrusted-test-key")
+    subprocess.run(["skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(work, "untrusted"),
+                    "--passphrase-file", os.path.join(work, "passphrase")], check=True, capture_output=True)
+    os.makedirs(os.path.join(work, "registries.d"))
+    with open(os.path.join(work, "registries.d/test.yaml"), "w") as f:
+        f.write(f"docker:\n  {REGISTRY}/{REPO}:\n    use-sigstore-attachments: true\n")
+    with open(os.path.join(work, "accept.json"), "w") as f:
+        f.write('{"default": [{"type": "insecureAcceptAnything"}]}')
+    with open(os.path.join(work, "auth.json"), "w") as f:
+        f.write('{"auths": {}}')
+    ref = f"docker://{REGISTRY}/{REPO}:{tag}"
+    subprocess.run(["skopeo", "--policy", os.path.join(work, "accept.json"),
+                    "--registries.d", os.path.join(work, "registries.d"), "copy", "--quiet",
+                    "--preserve-digests",
+                    "--src-tls-verify=false", "--dest-tls-verify=false",
+                    "--sign-by-sigstore-private-key", os.path.join(work, "untrusted.private"),
+                    "--sign-passphrase-file", os.path.join(work, "passphrase"),
+                    "--sign-identity", f"10.0.2.2:5050/{REPO}:{tag}", ref, ref],
+                   check=True, capture_output=True, env=dict(os.environ, REGISTRY_AUTH_FILE=os.path.join(work, "auth.json")))
+
+
+def tampered_object():
+    with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as f:
+        f.write(TAMPER)
+    subprocess.run([os.path.join(ROOT, "bin/kiln-console"), "--put", f.name, "/tmp/tamper.sh"],
+                   check=True, capture_output=True, timeout=300)
+    os.unlink(f.name)
+    out = t.console("bash /tmp/tamper.sh")
+    print(out)
+    kv = dict(re.findall(r"KV (\w+)=(.*)", out))
+    t.check("the file's composefs object is found", kv.get("object") == "found", kv.get("object", ""))
+    t.check("the file reads before tampering", kv.get("before") == "read")
+    t.check("an object swapped for bytes without fs-verity can't be read",
+            kv.get("plain", "").startswith("refused"), kv.get("plain", ""))
+    if kv.get("verity", "").startswith("untested"):
+        t.log(f"an object swapped for bytes with fs-verity of their own: {kv['verity']}")
+    else:
+        t.check("an object swapped for bytes with fs-verity of their own can't be read",
+                kv.get("verity", "").startswith("refused"), kv.get("verity", ""))
+    t.check("the file reads again once its object is back", kv.get("restored") == "read")
+
+
+def untrusted_images(image):
+    with tempfile.TemporaryDirectory() as work:
+        unsigned = push_manifest(image, "negative-unsigned", "unsigned")
+        untrusted = push_manifest(image, "negative-untrusted", "signed with an untrusted key")
+        sign_untrusted("negative-untrusted", work)
+    t.log(f"pushed {REPO}:negative-unsigned ({unsigned[:19]}) and :negative-untrusted ({untrusted[:19]})")
+    for tag, why in [("negative-unsigned", "no signature"), ("negative-untrusted", "an untrusted key")]:
+        out = t.console(f"bootc switch 10.0.2.2:5050/{REPO}:{tag} >/tmp/switch.log 2>&1; echo K'V' exit=$?",
+                        "tail -3 /tmp/switch.log",
+                        "bootc status --format=json | jq -r '\"K\" + \"V staged=\" + (.status.staged.image.imageDigest // \"none\")'",
+                        "bootc status --format=json | jq -r '\"K\" + \"V spec=\" + .spec.image.image'")
+        print(out)
+        kv = dict(re.findall(r"KV (\w+)=(.*)", out))
+        t.check(f"bootc switch refuses an image with {why}", kv.get("exit") not in (None, "0"),
+                f"exit {kv.get('exit')}")
+        t.check(f"the refusal names the signature ({why})", re.search(r"signature", out, re.I) is not None)
+        t.check(f"nothing is staged after refusing an image with {why}", kv.get("staged") == "none",
+                kv.get("staged", ""))
+        t.check(f"the device still follows {TRACK}", kv.get("spec") == TRACK, kv.get("spec", ""))
+
+
+def downgrade(older):
+    r = subprocess.run([os.path.join(ROOT, "bin/kiln-promote"), "--rehearse", f"{REGISTRY}/{REPO}",
+                        older.split("@")[1], "--device", "127.0.0.1"],
+                       text=True, capture_output=True, timeout=900)
+    print(r.stdout + r.stderr)
+    t.check("promotion refuses a downgrade",
+            r.returncode != 0 and "a downgrade is never promoted" in r.stderr, r.stderr.strip()[-200:])
+
+
+def release_firmware():
+    """Boots the installed disk, through an overlay, in firmware that trusts
+    only keys/release."""
+    disk = os.path.join(CACHE, "vm", t.VM, "disk.qcow2")
+    env = dict(os.environ, KILN_VM=FIRMWARE_VM)
+    vm = lambda *a: subprocess.run([os.path.join(ROOT, "bin/kiln-vm-x86"), *a], env=env, check=True,
+                                   stdout=subprocess.DEVNULL)
+    t.vm("stop")
+    vm("destroy")
+    vm("create", "--keys", os.path.join(ROOT, "keys/release"), "--disk-image", disk)
+    try:
+        vm("start")
+        sock = socket.socket(socket.AF_UNIX)
+        for _ in range(100):
+            try:
+                sock.connect(os.path.join(CACHE, f"{FIRMWARE_VM}-serial.sock"))
+                break
+            except OSError:
+                time.sleep(0.2)
+        seen, end = b"", time.time() + 180
+        while time.time() < end:
+            sock.settimeout(5)
+            try:
+                seen += sock.recv(65536)
+            except socket.timeout:
+                pass
+        sock.close()
+        shot = os.path.join(LOGS, time.strftime("%Y%m%dT%H%M%S") + "-release-firmware.png")
+        vm("screenshot", shot)
+        text = t.ANSI.sub("", seen.decode(errors="replace"))
+        t.log(f"release firmware, serial (last lines):\n{text.strip()[-800:]}\nscreenshot: {shot}")
+        t.check("firmware with only the release keys refuses the disk's boot loader",
+                "Access Denied" in text and "Please enter passphrase" not in text)
+    finally:
+        vm("destroy")
+
+
+def reinstall(image):
+    manifest, passphrase, recovery = t.install(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK, False,
+                                               http_boot=True, reinstall=True)
+    try:
+        t.boot(passphrase)
+        t.verify(manifest, TRACK, recovery)
+    finally:
+        t.provision_down()
+
+
+def main():
+    if "KILN_NEGATIVE_LOG" not in os.environ:
+        tee_to_log()
+    args = sys.argv[1:]
+    if len(args) != 2 or not all(a.startswith(f"{REGISTRY}/{REPO}@sha256:") for a in args):
+        sys.exit(__doc__)
+    image, older = args
+    passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
+
+    t.boot(passphrase)
+    tampered_object()
+    untrusted_images(image)
+    downgrade(older)
+    release_firmware()
+    reinstall(image)
+
+    t.log(f"log: {os.environ['KILN_NEGATIVE_LOG']}")
+    if t.failures:
+        sys.exit(f"test-negative: {len(t.failures)} failed: {t.failures}")
+    t.log("all passed")
+
+
+main()

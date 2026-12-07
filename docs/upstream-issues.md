@@ -105,3 +105,11 @@ Upstream fix: watch `org.gnome.desktop.interface` with GSettings' `changed::icon
 Workaround: switch once the reference names a different image, such as the next dev release's `candidate` ([experiment-on-a-device.md](how-to/experiment-on-a-device.md)).
 
 Upstream fix: when the digest matches the booted (or staged) deployment, update the deployment's tracked reference instead of refusing, as the ostree backend's origin rewrite does, and support `bootc edit` on composefs.
+
+## systemd 262: an unanswered passphrase prompt on a gpt-auto root ends in emergency mode after 45 seconds
+
+On an encrypted root found by `systemd-gpt-auto-generator` (no `/etc/crypttab`, no `root=`), the initramfs gives up on the root after `DefaultDeviceTimeoutSec`, which Fedora's systemd sets to 45 seconds, even while the passphrase prompt is still waiting. The generator lifts the job timeout on `dev-mapper-root.device` (`src/gpt-auto-generator/gpt-auto-generator.c`, `add_cryptsetup()`), but `/sysroot` waits on `dev-gpt\x2dauto\x2droot.device`, a different unit until the device appears, which keeps `JobRunningTimeoutUSec=45s`. Seen in the VM on 2026-12-07 with Fedora 45's systemd 262.2 and Fedora 44's: a passphrase not typed within 45 seconds of the prompt gives `Timed out waiting for device dev-gpt\x2dauto\x2droot.device`, then `Entering emergency mode`, and the initramfs's root shell on the screen after Enter. The disk is still locked there.
+
+Workaround: none in kiln yet. A drop-in for that unit in the initramfs with `JobRunningTimeoutSec=infinity` would wait as long as the prompt does. `systemd.default_device_timeout_sec=infinity` on the command line would too, but it applies after switch-root as well, to every device.
+
+Upstream fix: write the same `JobTimeoutSec=infinity` drop-in, or `x-systemd.device-timeout=0`, for the gpt-auto root device the mount waits on when the root is encrypted.

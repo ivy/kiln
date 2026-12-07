@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Upgrade the installed VM three times, roll it back, and take it across a
+Fedora major, checking at each step that local state survives and the ESP
+stays flat.
+
+  install/test-lifecycle GEN1 GEN2 GEN3 [OLDER]
+
+Each argument is a rehearsal in the local test registry,
+127.0.0.1:5050/kiln-rehearsal@sha256:..., different from the one before it:
+GEN1-3 three consecutive releases, and OLDER one built from the previous
+Fedora release. It runs on the VM bin/kiln-acceptance installed, kiln-sealed,
+which follows 10.0.2.2:5050/kiln-rehearsal:stable, with the disk passphrase
+that run left in ~/.cache/kiln/install-test.
+
+ 1. boots the VM and writes local state: an edited /etc file, a new /etc
+    file, a file in /var and one in the owner's home;
+ 2. for each GEN: moves stable to it, runs bootc upgrade, records how long it
+    took and what it fetched, and reboots cleanly; checks that GEN booted,
+    that the one before is the rollback, that the state is intact, and that
+    the ESP still holds two UKIs;
+ 3. bootc rollback and a reboot: GEN2 boots, the state intact;
+ 4. given OLDER, moves stable to it, upgrades and reboots onto the older
+    Fedora, then moves stable to GEN3 and upgrades again: a Fedora major
+    arriving as an ordinary release.
+
+A step's reboot goes through systemctl reboot, never a power-off: bootc
+writes a staged deployment's boot entry at shutdown. Each step prints a
+snapshot line; everything printed goes to ~/.cache/kiln/lifecycle/TIME.log.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.expanduser("~/.cache/kiln")
+LOGS = os.path.join(CACHE, "lifecycle")
+TRACK = "10.0.2.2:5050/kiln-rehearsal:stable"
+# The test registry needs no login, and the user's own auth file may name
+# others it can't read.
+NO_AUTH = os.path.join(LOGS, "no-auth.json")
+STATE = {
+    # path: what's written there; the /etc/hosts line is appended to a file
+    # the image ships, the rest are new.
+    "/etc/hosts": "# kiln-lifecycle: edited locally",
+    "/etc/kiln-lifecycle.conf": "created locally",
+    "/var/lib/kiln-lifecycle/state": "data in /var",
+    "/home/ivy/kiln-lifecycle.txt": "a file in home",
+}
+
+
+def tee_to_log():
+    os.makedirs(LOGS, mode=0o700, exist_ok=True)
+    path = os.path.join(LOGS, time.strftime("%Y%m%dT%H%M%S") + ".log")
+    env = dict(os.environ, KILN_LIFECYCLE_LOG=path, PYTHONUNBUFFERED="1")
+    child = subprocess.Popen([sys.executable, *sys.argv], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with open(path, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as log:
+        for line in child.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            log.write(line)
+            log.flush()
+    sys.exit(child.wait())
+
+
+def load_test_in_vm():
+    sys.dont_write_bytecode = True
+    path = os.path.join(ROOT, "install/test-in-vm")
+    spec = importlib.util.spec_from_loader("test_in_vm", importlib.machinery.SourceFileLoader("test_in_vm", path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+t = load_test_in_vm() if "KILN_LIFECYCLE_LOG" in os.environ else None
+
+
+def amd64(image):
+    """The amd64 image digest in a rehearsal's index, as bootc reports it."""
+    index = json.loads(subprocess.run(
+        ["skopeo", "inspect", "--raw", "--tls-verify=false", f"docker://{image}"],
+        text=True, capture_output=True, check=True, env=dict(os.environ, REGISTRY_AUTH_FILE=NO_AUTH)).stdout)
+    return next(m["digest"] for m in index["manifests"] if m["platform"]["architecture"] == "amd64")
+
+
+def layers(repo, digest):
+    """The image's layers: {digest: compressed size}."""
+    manifest = json.loads(subprocess.run(
+        ["skopeo", "inspect", "--raw", "--tls-verify=false", f"docker://{repo}@{digest}"],
+        text=True, capture_output=True, check=True, env=dict(os.environ, REGISTRY_AUTH_FILE=NO_AUTH)).stdout)
+    return {layer["digest"]: layer["size"] for layer in manifest["layers"]}
+
+
+def snapshot():
+    """The deployments, the ESP and the composefs store, as one dict."""
+    out = t.console(
+        "bootc status --format=json | jq -c '{booted: .status.booted.image.imageDigest, "
+        "rollback: .status.rollback.image.imageDigest, staged: .status.staged.image.imageDigest}' "
+        "| sed 's/^/KV deploy=/'",
+        "echo KV generation=$(cat /usr/share/kiln/lifecycle-generation 2>/dev/null || echo none) fedora=$(rpm -E %fedora)",
+        # The ESP is mounted only while bootc writes to it.
+        "esp=/run/kiln-lifecycle-esp; mkdir -p $esp; mount -o ro $(lsblk -rnpo PATH,PARTTYPE | "
+        "awk '$2 == \"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\" {print $1}') $esp; "
+        "echo KV esp_used=$(df -B1 --output=used $esp | tail -1 | tr -d ' ') "
+        "ukis=$(find $esp -path '*/Linux/*' -name '*.efi' | wc -l) entries=$(ls $esp/loader/entries | wc -l); "
+        "umount $esp",
+        "echo KV images=$(ls /sysroot/composefs/images | wc -l) composefs=$(du -sb /sysroot/composefs | cut -f1) "
+        "deploy_dirs=$(ls /sysroot/state/deploy | wc -l)")
+    snap = {}
+    for line in out.splitlines():
+        m = re.search(r"KV deploy=(\{.*\})", line)
+        if m:
+            snap.update(json.loads(m.group(1)))
+        elif "KV " in line:
+            snap.update(re.findall(r"(\w+)=(\S*)", line.split("KV ", 1)[1]))
+    return snap
+
+
+def show(label, snap):
+    short = lambda d: (d or "-")[7:19]
+    t.log(f"{label}: booted {short(snap.get('booted'))} gen {snap.get('generation')} F{snap.get('fedora')}, "
+          f"rollback {short(snap.get('rollback'))}, ESP {int(snap.get('esp_used', 0)) // 2**20}M "
+          f"{snap.get('ukis')} UKIs {snap.get('entries')} entries, {snap.get('images')} images "
+          f"{int(snap.get('composefs', 0)) // 2**20}M in composefs, {snap.get('deploy_dirs')} state dirs")
+
+
+def write_state():
+    t.console(*(f"printf '%s\\n' '{text}' >> {path}" if path == "/etc/hosts" else
+                f"mkdir -p {os.path.dirname(path)} && printf '%s\\n' '{text}' > {path}"
+                for path, text in STATE.items()),
+              "chown ivy: /home/ivy/kiln-lifecycle.txt")
+
+
+def check_state(when):
+    # Split so the console's echo of the command doesn't match.
+    out = t.console(*(f"grep -qxF '{text}' {path} && echo KV 'kep't {path}" for path, text in STATE.items()))
+    for path in STATE:
+        t.check(f"{when}: {path} kept", f"KV kept {path}" in out)
+
+
+def in_background(name, command, timeout):
+    """Runs a long command as a transient unit, since a console command must
+    finish in two minutes, and returns its output once it exits. A marker
+    the harness looks for is split in the command, since the console echoes
+    the command."""
+    name = re.sub(r"[^A-Za-z0-9-]+", "-", name)
+    logf = f"/var/tmp/{name}.log"
+    out = t.console(f"rm -f {logf}; systemd-run --unit={name} --collect -p StandardOutput=append:{logf} "
+                    f"-p StandardError=append:{logf} bash -c 'start=$(date +%s); {command}; "
+                    f"echo kiln-step-exit=$? seconds=$(( $(date +%s) - start ))' && echo KV 'start'ed")
+    if "KV started" not in out:
+        sys.exit(f"test-lifecycle: couldn't start {name}:\n{out}")
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(20)
+        out = t.console(f"cat {logf}")
+        if "kiln-step-exit=" in out:
+            return out
+    sys.exit(f"test-lifecycle: {name} didn't finish in {timeout}s")
+
+
+def reboot(passphrase):
+    """Reboots the guest cleanly and types the disk passphrase."""
+    t.console("systemd-run --on-active=3 systemctl reboot")
+    s = t.Serial()
+    s.connect()
+    t.unlock(s, passphrase)
+
+
+def upgrade_to(image, step, passphrase, before):
+    """Moves stable to IMAGE, upgrades the guest to it and reboots."""
+    repo = image.split("@")[0]
+    target = amd64(image)
+    t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    have = layers(repo, before["booted"])
+    want = layers(repo, target)
+    new = {d: s for d, s in want.items() if d not in have}
+    t.log(f"{step}: {len(new)} of {len(want)} layers new, {sum(new.values()) // 10**6} MB of "
+          f"{sum(want.values()) // 10**6} MB compressed")
+    out = in_background(f"kiln-lifecycle-{step}", "bootc upgrade", 3600)
+    m = re.search(r"kiln-step-exit=(\d+) seconds=(\d+)", out)
+    t.check(f"{step}: bootc upgrade succeeds", m and m.group(1) == "0", out[-600:])
+    t.log(f"{step}: bootc upgrade took {m.group(2) if m else '?'}s; it printed:\n"
+          + "\n".join(line for line in out.splitlines() if line.strip() and not line.startswith("$")))
+    staged = snapshot()
+    show(f"{step}, staged", staged)
+    t.check(f"{step}: the upgrade is staged", staged.get("staged") == target, str(staged.get("staged")))
+    reboot(passphrase)
+    after = snapshot()
+    show(f"{step}, booted", after)
+    t.check(f"{step}: the new image booted", after.get("booted") == target, str(after.get("booted")))
+    t.check(f"{step}: the image before it is the rollback", after.get("rollback") == before["booted"],
+            str(after.get("rollback")))
+    t.check(f"{step}: the ESP holds two UKIs", after.get("ukis") == "2", str(after.get("ukis")))
+    check_state(step)
+    return after
+
+
+def main():
+    if "KILN_LIFECYCLE_LOG" not in os.environ:
+        tee_to_log()
+    args = sys.argv[1:]
+    if len(args) not in (3, 4) or not all(a.startswith("127.0.0.1:5050/") and "@sha256:" in a for a in args):
+        sys.exit(__doc__)
+    gens, older = args[:3], args[3] if len(args) == 4 else None
+    passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
+    with open(NO_AUTH, "w") as f:
+        f.write('{"auths": {}}')
+
+    t.boot(passphrase)
+    start = snapshot()
+    show("installed", start)
+    write_state()
+    check_state("written")
+
+    snaps = [start]
+    for n, image in enumerate(gens, 1):
+        snaps.append(upgrade_to(image, f"upgrade {n}", passphrase, snaps[-1]))
+    # UKIs from different builds differ by a few MiB; a UKI left behind adds
+    # over 100 MiB.
+    used = [int(s["esp_used"]) for s in snaps[1:]]
+    t.check("ESP usage stays flat across the upgrades", max(used) - min(used) < 16 * 2**20,
+            " ".join(s["esp_used"] for s in snaps))
+
+    out = t.console("bootc rollback 2>&1 | tail -3")
+    print(out)
+    reboot(passphrase)
+    rolled = snapshot()
+    show("rollback, booted", rolled)
+    t.check("bootc rollback boots the previous deployment", rolled.get("booted") == snaps[-2]["booted"],
+            str(rolled.get("booted")))
+    check_state("rollback")
+
+    if older is None:
+        finish()
+    old = upgrade_to(older, "to the older Fedora", passphrase, rolled)
+    t.check("the older image runs the previous Fedora release",
+            int(old.get("fedora", 0)) < int(snaps[-1].get("fedora", 0)), f"F{old.get('fedora')}")
+    major = upgrade_to(gens[-1], "Fedora major upgrade", passphrase, old)
+    t.check("a Fedora major arrives as an ordinary upgrade",
+            int(major.get("fedora", 0)) > int(old.get("fedora", 0)),
+            f"F{old.get('fedora')} -> F{major.get('fedora')}")
+
+    finish()
+
+
+def finish():
+    t.log(f"log: {os.environ['KILN_LIFECYCLE_LOG']}")
+    if t.failures:
+        sys.exit(f"test-lifecycle: {len(t.failures)} failed: {t.failures}")
+    t.log("all passed")
+    sys.exit(0)
+
+
+main()

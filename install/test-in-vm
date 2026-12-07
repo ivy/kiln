@@ -104,8 +104,9 @@ class Serial:
                 time.sleep(0.2)
         sys.exit(f"no serial socket at {SOCK}")
 
-    def expect(self, pattern, timeout):
-        """Reads until pattern appears after the last match; returns the match."""
+    def expect(self, pattern, timeout, required=True):
+        """Reads until pattern appears after the last match; returns the match,
+        or None on timeout when not required."""
         end = time.time() + timeout
         while True:
             m = re.compile(pattern).search(self.seen, self.mark)
@@ -113,6 +114,8 @@ class Serial:
                 self.mark = m.end()
                 return m
             if time.time() > end:
+                if not required:
+                    return None
                 tail = self.seen[-1500:]
                 sys.exit(f"timed out waiting for {pattern!r}; serial ends:\n{tail}")
             self.sock.settimeout(max(0.1, min(5, end - time.time())))
@@ -246,10 +249,14 @@ def installer_report():
           state.get("SecureBoot") == "1" and state.get("SetupMode") == "0" and state.get("kiln") == "yes")
 
 
-def install(image, track, release, http_boot=False):
+def install(image, track, release, http_boot=False, reinstall=False):
+    """Installs IMAGE. With reinstall, onto the disk the VM has already, its
+    firmware sent to the installer's URL for one boot, as a device with an
+    OS is sent there from its boot menu."""
     global KS
     os.makedirs(WORK, mode=0o700, exist_ok=True)
-    vm("destroy")
+    if not reinstall:
+        vm("destroy")
     if release:
         manifest = release_manifest(image)
         keys = os.path.join(ROOT, "keys/release")
@@ -270,12 +277,16 @@ def install(image, track, release, http_boot=False):
             "--expires-in", f"{EXPIRES} minutes", *registry,
             "--console", "ttyS0", "--poweroff", stdout=ks)
 
-    vm("create", "--keys", keys, "--disk-size", "64G")
+    if reinstall:
+        vm("stop")
+    else:
+        vm("create", "--keys", keys, "--disk-size", "64G")
     if http_boot:
         if os.path.exists(os.path.join(PROVISION, "env")):
             provision("down")
         provision("up", "--lan", "10.0.2.2", "--port", PROVISION_PORT, "--kickstart", KS)
-        vm("start", "--http-boot", f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI")
+        shim = f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI"
+        vm("start", "--boot-uri" if reinstall else "--http-boot", shim)
     else:
         oemdrv = os.path.dirname(KS)
         env = dict(os.environ, KILN_TOOLS_VOLUMES=WORK)
@@ -327,19 +338,32 @@ def install(image, track, release, http_boot=False):
     return manifest, passphrase, recovery
 
 
-def boot(passphrase):
+def boot(passphrase, *start):
+    """Boots the installed disk with a serial login, types the passphrase and
+    waits for the login prompt. START is more arguments to kiln-vm-x86 start."""
     vm("stop")
     serial_getty = os.path.join(WORK, "serial-getty.conf")
     with open(serial_getty, "w") as f:
         f.write("[Unit]\nWants=serial-getty@ttyS0.service\n")
-    vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}")
+    vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}", *start)
     s = Serial()
     s.connect()
+    unlock(s, passphrase)
+
+
+def unlock(s, passphrase):
+    """Types the disk passphrase for the boot the serial console S is
+    watching, and waits for the login prompt. A UKI whose stub adds no serial
+    console= asks only on the screen, so then it is typed on the keyboard."""
+    s.expect(r"BdsDxe: starting", 60, required=False)
     # Kernel messages can land in the middle of the prompt on the serial
     # console, so match its first words and let the rest print.
-    s.expect(r"Please enter passphrase", 300)
-    time.sleep(3)
-    s.send(passphrase + "\n")
+    if s.expect(r"Please enter passphrase", 20, required=False):
+        time.sleep(3)
+        s.send(passphrase + "\n")
+    else:
+        log("the passphrase prompt is not on the serial console; typing it on the keyboard")
+        vm("type", os.path.join(WORK, "passphrase"))
     s.expect(r"login: ", 600)
     s.close()
     time.sleep(30)

@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Use the desktop of the VM bin/kiln-acceptance installed as a person would:
+keys and typing at its display, a check of each step over the serial
+console, and a screenshot per step.
+
+  bin/kiln-desktop-check [--gl RENDERNODE]
+
+It boots kiln-sealed, typing the disk passphrase that run left in
+~/.cache/kiln/install-test, and with --gl gives it a GPU with OpenGL on the
+host's RENDERNODE (/dev/dri/renderD*). Then, with Omarchy's own bindings:
+
+  session   SDDM logs the owner in to Hyprland, and Omarchy's shell draws
+            its bar
+  terminal  SUPER+RETURN opens foot, and a command typed into it runs
+  menus     SUPER+ALT+SPACE (apps) and SUPER+SPACE (Omarchy) open the
+            shell's menu, and Escape closes it
+  browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
+  lock      the System menu's Lock engages the lock screen, which the
+            owner's password unlocks
+  theme     the Theme menu switches theme: the background and foot's
+            colours change; then it switches back
+
+The checks run as the owner over the serial console, because the installed
+device takes SSH only over its tailnet. The password is typed from
+~/.cache/kiln/console-password and never printed. Screenshots and the log go
+to ~/.cache/kiln/desktop-check/TIME/.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.expanduser("~/.cache/kiln")
+PASSWORD = os.path.join(CACHE, "console-password")
+PAGE = "/tmp/kiln-desktop-check.html"
+
+
+def load_test_in_vm():
+    sys.dont_write_bytecode = True
+    path = os.path.join(ROOT, "install/test-in-vm")
+    spec = importlib.util.spec_from_loader("test_in_vm", importlib.machinery.SourceFileLoader("test_in_vm", path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def tee_to(path):
+    """Runs this script again with everything it prints also saved to PATH."""
+    env = dict(os.environ, KILN_DESKTOP_CHECK_DIR=os.path.dirname(path), PYTHONUNBUFFERED="1")
+    child = subprocess.Popen([sys.executable, *sys.argv], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with open(path, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as log:
+        for line in child.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            log.write(line)
+            log.flush()
+    sys.exit(child.wait())
+
+
+if "KILN_DESKTOP_CHECK_DIR" not in os.environ:
+    out = os.path.join(CACHE, "desktop-check", time.strftime("%Y%m%dT%H%M%S"))
+    os.makedirs(out, mode=0o700)
+    tee_to(os.path.join(out, "check.log"))
+
+OUT = os.environ["KILN_DESKTOP_CHECK_DIR"]
+t = load_test_in_vm()
+os.environ["KILN_VM"] = t.VM
+
+
+def as_owner(*commands):
+    """Runs COMMANDS as the owner over the serial console, in the graphical
+    session's Hyprland instance, and returns what they print."""
+    env = ("export OMARCHY_PATH=/usr/share/omarchy "
+           "HYPRLAND_INSTANCE_SIGNATURE=$(ls -t $XDG_RUNTIME_DIR/hypr | head -1) "
+           "WAYLAND_DISPLAY=$(cd $XDG_RUNTIME_DIR && ls wayland-[0-9] | head -1); ")
+    return subprocess.run([os.path.join(ROOT, "bin/kiln-console"), *(env + c for c in commands)],
+                          text=True, capture_output=True, timeout=600).stdout
+
+
+def user(*commands):
+    """The KEY=VALUE pairs COMMANDS print after a KV marker, which each
+    command spells split, as K'V', so the console's echo of it doesn't match."""
+    return dict(re.findall(r"KV (\w+)=(\S*)", as_owner(*commands)))
+
+
+def keys(*chords):
+    t.vm("keys", *chords)
+
+
+def typed(text):
+    """Types TEXT, then Enter, at the display."""
+    path = os.path.join(OUT, "typed.txt")
+    with open(path, "w") as f:
+        f.write(text + "\n")
+    t.vm("type", path)
+    os.remove(path)
+
+
+def shot(name):
+    path = os.path.join(OUT, f"{name}.png")
+    t.vm("screenshot", path)
+    t.log(f"screenshot {path}")
+
+
+def clients():
+    """CLASS|TITLE for each window Hyprland has."""
+    out = as_owner("hyprctl -j clients | jq -r '.[] | \"K\" + \"V client=\\(.class)|\\(.title)\"'")
+    return [c.rstrip() for c in re.findall(r"KV client=(.*)", out)]
+
+
+def layers():
+    """The namespaces of the layer-shell surfaces Hyprland draws."""
+    out = as_owner("hyprctl -j layers | jq -r '.[].levels[][] | \"K\" + \"V layer=\" + .namespace'")
+    return re.findall(r"KV layer=(\S+)", out)
+
+
+def wait_for(what, test, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        value = test()
+        if value:
+            return value
+        time.sleep(3)
+    t.log(f"gave up waiting for {what}")
+    return None
+
+
+def running(name):
+    return lambda: user(f"pgrep -u \"$(id -u)\" -x {name} >/dev/null && echo K'V' up=yes").get("up") == "yes"
+
+
+def session():
+    hypr = wait_for("Hyprland", running("Hyprland"), 300)
+    t.check("session: SDDM logged the owner in to Hyprland", bool(hypr))
+    bar = wait_for("the bar", lambda: "omarchy-bar" in layers(), 120)
+    time.sleep(10)
+    shot("session")
+    t.check("session: Omarchy's shell draws its bar", bool(bar), f"layers {layers()}")
+    kv = user("echo K'V' sessions=$(loginctl list-sessions --no-legend | awk -v u=$(id -un) "
+              "'$3 == u && $4 == \"seat0\"' | wc -l)")
+    t.check("session: one graphical session on seat0", kv.get("sessions") == "1", kv.get("sessions", ""))
+    return bool(hypr)
+
+
+def terminal():
+    before = clients()
+    keys("meta_l+ret")
+    foot = wait_for("foot", lambda: [c for c in clients() if c.startswith("foot|")], 30)
+    t.check("terminal: SUPER+RETURN opens foot", bool(foot), f"windows {clients() or before}")
+    if not foot:
+        shot("terminal")
+        return
+    time.sleep(2)
+    typed("echo kiln > /tmp/kiln-typed")
+    time.sleep(2)
+    shot("terminal")
+    kv = user("echo K'V' typed=$(cat /tmp/kiln-typed 2>/dev/null)")
+    t.check("terminal: text typed into foot runs", kv.get("typed") == "kiln", kv.get("typed", ""))
+    keys("meta_l+w")
+    time.sleep(2)
+
+
+def menus():
+    for name, chord in [("apps", "meta_l+alt+spc"), ("omarchy", "meta_l+spc")]:
+        keys(chord)
+        shown = wait_for(f"the {name} menu", lambda: "omarchy-menu" in layers(), 20)
+        time.sleep(1)
+        shot(f"menu-{name}")
+        t.check(f"menus: the {name} menu opens", bool(shown), f"layers {layers()}")
+        keys("esc")
+        gone = wait_for(f"the {name} menu to close", lambda: "omarchy-menu" not in layers(), 20)
+        t.check(f"menus: Escape closes the {name} menu", bool(gone))
+
+
+def browser():
+    as_owner(f"printf '<title>kiln-desktop-check</title><h1>kiln desktop check</h1>\\n' > {PAGE}")
+    keys("meta_l+shift+ret")
+    window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith("foot|")], 60)
+    t.check("browser: SUPER+SHIFT+RETURN opens the browser", bool(window), f"windows {clients()}")
+    if not window:
+        shot("browser")
+        return
+    time.sleep(5)
+    keys("ctrl+l")
+    time.sleep(1)
+    typed(f"file://{PAGE}")
+    page = wait_for("the local page", lambda: [c for c in clients() if "kiln-desktop-check" in c], 30)
+    time.sleep(2)
+    shot("browser")
+    t.check("browser: it loads a local page", bool(page), f"windows {clients()}")
+    keys("meta_l+w")
+    time.sleep(2)
+
+
+def is_locked():
+    return user("echo K'V' locked=$(omarchy-shell lock isLocked)").get("locked") == "true"
+
+
+def lock():
+    keys("meta_l+esc")
+    time.sleep(2)
+    typed("Lock")
+    locked = wait_for("the lock screen", is_locked, 20)
+    time.sleep(3)
+    shot("lock")
+    t.check("lock: the System menu's Lock engages the lock screen", bool(locked))
+    if not locked:
+        keys("esc")
+        return
+    t.vm("type", PASSWORD)
+    unlocked = wait_for("the unlock", lambda: not is_locked(), 30)
+    time.sleep(2)
+    shot("unlocked")
+    t.check("lock: the owner's password unlocks it", bool(unlocked))
+
+
+def theme_state():
+    kv = user("echo K'V' theme=$(cat ~/.local/state/omarchy/current/theme.name)",
+              "echo K'V' background=$(readlink ~/.local/state/omarchy/current/background)",
+              "echo K'V' foot=$(md5sum < ~/.local/state/omarchy/current/theme/foot.ini | cut -c1-12)")
+    return kv
+
+
+def pick_theme(name):
+    keys("meta_l+shift+ctrl+spc")
+    time.sleep(3)
+    typed(name)
+    time.sleep(15)
+
+
+def theme():
+    before = theme_state()
+    t.log(f"theme before: {before}")
+    target = "Tokyo Night" if before.get("theme") != "tokyo-night" else "Kiln"
+    pick_theme(target)
+    after = theme_state()
+    t.log(f"theme after: {after}")
+    keys("meta_l+ret")
+    time.sleep(3)
+    shot("theme")
+    keys("meta_l+w")
+    t.check(f"theme: picking {target} in the Theme menu switches theme", after.get("theme") != before.get("theme"),
+            f"{before.get('theme')} -> {after.get('theme')}")
+    t.check("theme: the background changes", after.get("background") != before.get("background"))
+    t.check("theme: foot's colours change", after.get("foot") != before.get("foot"))
+    if before.get("theme") and after.get("theme") != before.get("theme"):
+        # Put the theme back by name: the menu's filter can rank another
+        # theme first, such as Kiln Light for "kiln".
+        # The next start powers the VM off, so write the change to disk.
+        as_owner(f"omarchy-theme-set {before['theme']} >/dev/null 2>&1; sync")
+        time.sleep(10)
+        back = theme_state()
+        t.check("theme: switching back restores the theme", back.get("theme") == before.get("theme"),
+                back.get("theme", ""))
+
+
+def main():
+    args = sys.argv[1:]
+    start = []
+    if args[:1] == ["--gl"] and len(args) == 2:
+        start = ["--gl", args[1]]
+    elif args:
+        sys.exit(__doc__)
+    t.log(f"display: {'virtio-vga-gl on ' + args[1] if start else 'virtio-vga'}")
+    passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
+    t.boot(passphrase, *start)
+    if session():
+        terminal()
+        menus()
+        browser()
+        lock()
+        theme()
+    t.log(f"screenshots and log: {OUT}")
+    if t.failures:
+        sys.exit(f"kiln-desktop-check: {len(t.failures)} failed: {t.failures}")
+    t.log("all passed")
+
+
+main()

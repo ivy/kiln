@@ -35,6 +35,8 @@ A release's SBOM and provenance are cosign attestations stored as OCI referrers 
 
 Promoting the release `stable` names already changes nothing.
 
+`--rehearse` runs the same checks against the local test registry's rehearsals (`bin/kiln-release --rehearse`), verifying signatures with the test image key, so a VM test can exercise them.
+
 ## Retention
 
 - **`kiln` keeps everything**: every release, with its tags, signatures and attestations, and every `stable-` record. A release that shouldn't be installed is withdrawn by never promoting it.

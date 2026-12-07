@@ -8,13 +8,20 @@
 #   bin/kiln-vm-x86 create [--keys DIR | --setup-mode] [--disk-size SIZE] [--disk-image IMG]
 #   bin/kiln-vm-x86 start [--cdrom ISO] [--seed DIR] [--http-boot URL | --boot-uri URL]
 #                         [--extra-disk QCOW2] [--credential NAME=FILE]... [--tap IFNAME]
+#                         [--gl RENDERNODE]
 #   bin/kiln-vm-x86 status | stop | destroy
 #   bin/kiln-vm-x86 screenshot FILE.png
 #   bin/kiln-vm-x86 type FILE
+#   bin/kiln-vm-x86 keys CHORD...
 #
 # type presses the keys for FILE's first line, then Enter, at the guest's
 # display, as at a greeter's password field; the text never reaches a command
-# line or the output.
+# line or the output. keys presses each CHORD in turn: QEMU key codes joined
+# by +, such as meta_l+ret or esc.
+#
+# --gl gives the guest a virtio GPU with OpenGL, rendered on the host's
+# RENDERNODE (/dev/dri/renderD*) with no window, for a compositor that needs
+# 3D; screenshot still works.
 #
 # --http-boot hands the URL out over DHCP, as a LAN's DHCP server would; the
 # firmware tries PXE first and reaches HTTP boot after about two minutes.
@@ -121,7 +128,7 @@ seed_iso() {
 }
 
 start() {
-  local cdrom="" seed="" url="" uri="" extra="" tap="" creds=()
+  local cdrom="" seed="" url="" uri="" extra="" tap="" rendernode="" creds=()
   while (($#)); do
     case "$1" in
       --cdrom) cdrom="$(realpath "$2")"; shift 2 ;;
@@ -130,6 +137,7 @@ start() {
       --boot-uri) uri="$2"; shift 2 ;;
       --extra-disk) extra="$(realpath "$2")"; shift 2 ;;
       --tap) tap="$2"; shift 2 ;;
+      --gl) rendernode="$2"; shift 2 ;;
       --credential)
         [[ "$2" == *=* && -r "${2#*=}" ]] || die "start: --credential takes NAME=FILE, not $2"
         creds+=(-smbios "type=11,value=io.systemd.credential.binary:${2%%=*}=$(base64 -w0 <"${2#*=}")")
@@ -180,10 +188,14 @@ start() {
     -device virtio-rng-pci
     -chardev "socket,id=ser0,path=${SERIAL},server=on,wait=off,logfile=${DIR}/serial.log"
     -serial chardev:ser0
-    -device virtio-vga -display none
     -qmp "unix:${DIR}/qmp.sock,server=on,wait=off"
     -pidfile "${DIR}/qemu.pid" -daemonize
   )
+  if [[ -n "${rendernode}" ]]; then
+    args+=(-device virtio-vga-gl -display "egl-headless,rendernode=${rendernode}")
+  else
+    args+=(-device virtio-vga -display none)
+  fi
   if [[ -n "${cdrom}" ]]; then
     args+=(-drive "if=none,id=cd0,media=cdrom,readonly=on,file=${cdrom}"
       -device ide-cd,drive=cd0,bootindex=0)
@@ -286,5 +298,14 @@ case "${1:-}" in
     qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"png\"}}" >/dev/null
     ;;
   type) type_line "${2:?usage: kiln-vm-x86 type FILE}" ;;
-  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot|type" ;;
+  keys)
+    shift
+    (($#)) || die "usage: kiln-vm-x86 keys CHORD..."
+    for chord in "$@"; do
+      keys="$(tr '+' '\n' <<<"${chord}" | python3 -c 'import json, sys; print(json.dumps([{"type": "qcode", "data": k} for k in sys.stdin.read().split()]))')"
+      qmp "{\"execute\": \"send-key\", \"arguments\": {\"keys\": ${keys}}}" >/dev/null
+      sleep 0.3
+    done
+    ;;
+  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot|type|keys" ;;
 esac

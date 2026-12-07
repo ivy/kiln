@@ -66,3 +66,36 @@ With no argument it first rehearses a release of the checkout (`bin/kiln-release
 7. The saved log must hold none of the secrets the run used.
 
 Everything printed is also saved in `~/.cache/kiln/acceptance/`. A run that stops early takes provisioning down and leaves the VM, `kiln-sealed`, for inspection.
+
+## Upgrade it, roll it back and cross a Fedora major
+
+[test-lifecycle](../../install/test-lifecycle) takes the VM `bin/kiln-acceptance` left and runs it through a device's life, checking each step over the serial console. It needs four rehearsals in the local registry, each different from the one before: three consecutive releases, and one built from the previous Fedora major (`BASE` and `BUILDER` pointed at its `fedora-bootc` and `fedora` pins).
+
+```bash
+install/test-lifecycle 127.0.0.1:5050/kiln-rehearsal@sha256:… … … [OLDER]
+```
+
+It writes local state (an edited `/etc/hosts`, a new file in `/etc`, one in `/var` and one in the owner's home), then for each release moves `stable` to it, signed with the test key for the name the guest follows, runs `bootc upgrade` and reboots with `systemctl reboot`. Each step prints a snapshot: booted and rollback digests, ESP usage, UKIs and loader entries on the ESP, images and size of `/sysroot/composefs`. Then `bootc rollback`, and with `OLDER`, an upgrade onto the older Fedora and back. The log is in `~/.cache/kiln/lifecycle/`; what it found is in [device-lifecycle.md](../reference/device-lifecycle.md).
+
+The VM's disk passphrase is typed at the serial console's prompt, or on the keyboard when the prompt is only on the screen.
+
+## Check what it refuses
+
+[test-negative](../../install/test-negative) checks that the same VM fails closed, then reinstalls it. It takes a rehearsal that is neither the booted image nor its rollback, and an older dated rehearsal:
+
+```bash
+install/test-negative 127.0.0.1:5050/kiln-rehearsal@sha256:… 127.0.0.1:5050/kiln-rehearsal@sha256:…
+```
+
+It swaps one file's composefs object for other bytes and reads the file; pushes the first rehearsal's image, altered by an annotation, unsigned and signed with a throwaway key, and runs `bootc switch` to each; asks `bin/kiln-promote --rehearse` to promote the older rehearsal; boots the disk, through an overlay, in a second VM whose firmware enrolls only `keys/release`; and reinstalls the disk through the network install, sent there by the firmware's next-boot entry. The log is in `~/.cache/kiln/negative/`; what it found is in [what-a-device-refuses.md](../reference/what-a-device-refuses.md).
+
+## Use its desktop
+
+[kiln-desktop-check](../../bin/kiln-desktop-check) boots the same VM and uses the Omarchy desktop as a person would, with Omarchy's own bindings pressed at the display: the session and its bar, foot from `SUPER+RETURN` running a typed command, the apps and Omarchy menus, the browser loading a local page, the lock screen and its password, and a theme switch that changes the background and foot's colours. Each step is checked over the serial console and saved as a screenshot in `~/.cache/kiln/desktop-check/TIME/`.
+
+```bash
+bin/kiln-desktop-check                          # virtio-vga, software rendering
+bin/kiln-desktop-check --gl /dev/dri/renderD128 # virtio-vga-gl on a host GPU
+```
+
+Checks run over the serial console, not SSH: a bootstrapped device takes SSH only over its tailnet.
