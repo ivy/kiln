@@ -66,3 +66,15 @@ With no argument it first rehearses a release of the checkout (`bin/kiln-release
 7. The saved log must hold none of the secrets the run used.
 
 Everything printed is also saved in `~/.cache/kiln/acceptance/`. A run that stops early takes provisioning down and leaves the VM, `kiln-sealed`, for inspection.
+
+## Upgrade it, roll it back and cross a Fedora major
+
+[test-lifecycle](../../install/test-lifecycle) takes the VM `bin/kiln-acceptance` left and runs it through a device's life, checking each step over the serial console. It needs four rehearsals in the local registry, each different from the one before: three consecutive releases, and one built from the previous Fedora major (`BASE` and `BUILDER` pointed at its `fedora-bootc` and `fedora` pins).
+
+```bash
+install/test-lifecycle 127.0.0.1:5050/kiln-rehearsal@sha256:… … … [OLDER]
+```
+
+It writes local state (an edited `/etc/hosts`, a new file in `/etc`, one in `/var` and one in the owner's home), then for each release moves `stable` to it, signed with the test key for the name the guest follows, runs `bootc upgrade` and reboots with `systemctl reboot`. Each step prints a snapshot: booted and rollback digests, ESP usage, UKIs and loader entries on the ESP, images and size of `/sysroot/composefs`. Then `bootc rollback`, and with `OLDER`, an upgrade onto the older Fedora and back. The log is in `~/.cache/kiln/lifecycle/`; what it found is in [device-lifecycle.md](../reference/device-lifecycle.md).
+
+The VM's disk passphrase is typed at the serial console's prompt, or on the keyboard when the prompt is only on the screen.

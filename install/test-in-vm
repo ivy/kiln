@@ -104,8 +104,9 @@ class Serial:
                 time.sleep(0.2)
         sys.exit(f"no serial socket at {SOCK}")
 
-    def expect(self, pattern, timeout):
-        """Reads until pattern appears after the last match; returns the match."""
+    def expect(self, pattern, timeout, required=True):
+        """Reads until pattern appears after the last match; returns the match,
+        or None on timeout when not required."""
         end = time.time() + timeout
         while True:
             m = re.compile(pattern).search(self.seen, self.mark)
@@ -113,6 +114,8 @@ class Serial:
                 self.mark = m.end()
                 return m
             if time.time() > end:
+                if not required:
+                    return None
                 tail = self.seen[-1500:]
                 sys.exit(f"timed out waiting for {pattern!r}; serial ends:\n{tail}")
             self.sock.settimeout(max(0.1, min(5, end - time.time())))
@@ -328,6 +331,8 @@ def install(image, track, release, http_boot=False):
 
 
 def boot(passphrase):
+    """Boots the installed disk with a serial login, types the passphrase and
+    waits for the login prompt."""
     vm("stop")
     serial_getty = os.path.join(WORK, "serial-getty.conf")
     with open(serial_getty, "w") as f:
@@ -335,11 +340,22 @@ def boot(passphrase):
     vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}")
     s = Serial()
     s.connect()
+    unlock(s, passphrase)
+
+
+def unlock(s, passphrase):
+    """Types the disk passphrase for the boot the serial console S is
+    watching, and waits for the login prompt. A UKI whose stub adds no serial
+    console= asks only on the screen, so then it is typed on the keyboard."""
+    s.expect(r"BdsDxe: starting", 60, required=False)
     # Kernel messages can land in the middle of the prompt on the serial
     # console, so match its first words and let the rest print.
-    s.expect(r"Please enter passphrase", 300)
-    time.sleep(3)
-    s.send(passphrase + "\n")
+    if s.expect(r"Please enter passphrase", 20, required=False):
+        time.sleep(3)
+        s.send(passphrase + "\n")
+    else:
+        log("the passphrase prompt is not on the serial console; typing it on the keyboard")
+        vm("type", os.path.join(WORK, "passphrase"))
     s.expect(r"login: ", 600)
     s.close()
     time.sleep(30)
