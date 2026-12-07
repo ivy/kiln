@@ -36,7 +36,7 @@ bootc switch REPO:candidate
    sudo REGISTRY_AUTH_FILE=/path/to/auth.json bin/kiln-release REPO
    ```
 
-   It builds with `bin/kiln-build --sign release`, then:
+   It copies the pinned base images into `REPO`'s registry under `kiln-base/` (`bin/kiln-bases copy`): each is pulled from upstream by its pinned digest, checked against the pin and signed with the image key, so the build host's policy can require that signature when a later build pulls it. A pin already copied is only checked. A pin upstream has dropped and that was never copied can't be copied: pin the current digest. It then builds with `bin/kiln-build --sign release`, which pulls any pin missing from the image store from that copy, then:
    - pushes the image by digest, and an OCI index holding it under `FEDORA.YYYYMMDD.N`
    - signs the index and the image with the image key, as sigstore attachments
    - attaches a CycloneDX SBOM (syft, packages without their file lists) and SLSA provenance (the commit and the pinned base images) to the image as cosign attestations
@@ -51,8 +51,19 @@ bootc switch REPO:candidate
    skopeo inspect --raw --no-creds docker://REPO:candidate
    ```
 
+4. **Run it on a device.** On the laptop, `sudo bootc switch REPO:candidate` (or `bootc upgrade`, if it follows `candidate` already), reboot, and use it.
+
+5. **Promote it** once it has run well there:
+
+   ```bash
+   sudo REGISTRY_AUTH_FILE=/path/to/auth.json bin/kiln-promote REPO sha256:INDEX --device HOST
+   ```
+
+   `INDEX` is the digest the release printed. It verifies the signature, refuses a release older than `stable` and any development repository's image, and asks `HOST` over ssh, as the user who ran sudo, whether it booted that image sealed with its system and desktop session running. Only then does it tag the index `stable-FEDORA.YYYYMMDD.N`, which never moves, and move `stable`. `KILN_SSH` names a command to use instead of `ssh`.
+
 ## Notes
 
 - Nothing is recorded in a transparency log: the signing configuration names no Fulcio or Rekor service. A device trusts the keys in its own `policy.json` and nothing else ([crypto-inventory.md](../reference/crypto-inventory.md)).
 - Only amd64 is released: arm64 isn't sealed yet.
+- The build host's container policy accepts `REGISTRY/kiln-base` only signed with kiln's image key. That scope, and the copy of `image.pub` it names, are part of the build host's own configuration, so rotating the image key means updating it there too.
 - Every image ever signed stays acceptable to a device under the policy. A release that shouldn't be installed is withdrawn by never promoting it, and by retiring the image key if it must be refused outright.

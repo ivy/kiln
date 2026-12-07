@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Keep kiln's pinned base images pullable after their registry drops them.
+#
+#   sudo bin/kiln-bases copy MIRROR   copy each pin into MIRROR and sign it
+#   bin/kiln-bases pull [MIRROR]      put each pin in the local image store
+#
+# kiln pins its bases by digest (bin/kiln-bases list prints them), and
+# quay.io stops serving a replaced digest within about a day. MIRROR, such as
+# registry.example:5443/kiln-base, is a repository namespace kiln controls on
+# its private registry; the public repository can't name it, so the
+# Containerfiles and provenance keep naming the upstream reference.
+#
+# copy pulls each pin from upstream by digest into
+# MIRROR/<upstream repository>:sha256-<digest>, index and every image in it,
+# with digests preserved; checks that the copy's digest is the pin, since
+# Fedora publishes no signatures for these images to check instead; and signs
+# the index and each image with the release image key, naming that reference.
+# A pin MIRROR holds already is checked and left alone. It runs as root, for
+# the release keys and root's login for the registry (podman login's default
+# file, or REGISTRY_AUTH_FILE), with the host's skopeo and jq.
+#
+# pull does nothing for a pin the local store holds. Otherwise it pulls the
+# pin's copy from MIRROR by digest, which the host's policy must accept only
+# signed with kiln's image key, and names it <upstream repository>:kiln-base,
+# so the pinned upstream reference resolves to it without a pull from
+# upstream. Without MIRROR (or KILN_BASE_MIRROR), it leaves the pin to podman.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly KEYS=/var/lib/kiln/keys
+
+die() { echo "kiln-bases: $*" >&2; exit 1; }
+
+# The pinned references: Containerfile's ARGs, the tools image's FROM and the
+# installer test's guest image.
+pins() {
+  {
+    sed -n 's/^ARG [A-Z]*=\([^ ]*@sha256:[0-9a-f]\{64\}\)$/\1/p' "${ROOT}/Containerfile"
+    sed -n 's/^FROM \([^ ]*@sha256:[0-9a-f]\{64\}\)$/\1/p' "${ROOT}/tools/Containerfile"
+    sed -n 's/^readonly FEDORA="\([^"]*@sha256:[0-9a-f]\{64\}\)"$/\1/p' "${ROOT}/install/test-provision"
+  } | sort -u
+}
+
+# repo:tag@sha256:hex -> repo
+repository() { local ref="${1%@*}"; [[ "${ref##*/}" == *:* ]] && ref="${ref%:*}"; echo "${ref}"; }
+
+# Runs the host's skopeo with the registry login. Not kiln-tools: its image
+# is built from one of the pins this copies.
+skopeo_() { REGISTRY_AUTH_FILE="${auth}" skopeo "$@"; }
+
+# Prints the SHA-256 of REF's manifest as the registry serves it.
+manifest_digest() { skopeo_ inspect --raw "docker://$1" </dev/null | sha256sum | cut -d' ' -f1; }
+
+copy() {
+  local mirror="$1"
+  [[ ${EUID} -eq 0 ]] || die "copy signs with root's keys: run it with sudo"
+  [[ -r "${KEYS}/image.private" ]] || die "can't read the image key in ${KEYS}"
+  auth="${REGISTRY_AUTH_FILE:-/run/containers/0/auth.json}"
+  [[ -r "${auth}" ]] || die "can't read ${auth}: run sudo podman login ${mirror%%/*}, or set REGISTRY_AUTH_FILE"
+  command -v skopeo >/dev/null || die "copy needs skopeo on the host"
+  command -v jq >/dev/null || die "copy needs jq on the host"
+  work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-bases.XXXXXX")"
+  trap 'rm -rf "${work}"' EXIT
+  # skopeo's own checks: signatures are verified where they're consumed, by
+  # the host's policy when a build pulls the copy.
+  echo '{"default": [{"type": "insecureAcceptAnything"}]}' >"${work}/accept.json"
+  mkdir "${work}/registries.d"
+  printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "${mirror}" >"${work}/registries.d/mirror.yaml"
+
+  local pin
+  while read -r -u 3 pin; do
+    local hex="${pin##*@sha256:}" upstream copy
+    upstream="$(repository "${pin}")"
+    copy="${mirror}/${upstream}:sha256-${hex}"
+    if [[ "$(manifest_digest "${copy}" 2>/dev/null)" == "${hex}" ]]; then
+      echo "kiln-bases: ${pin} is in ${mirror} already" >&2
+      continue
+    fi
+    echo "kiln-bases: copying ${pin}" >&2
+    skopeo_ copy --quiet --all --preserve-digests --policy "${work}/accept.json" \
+      "docker://${upstream}@sha256:${hex}" "docker://${copy}" </dev/null ||
+      die "can't copy ${pin} from upstream: if it's gone, pin the current digest"
+    [[ "$(manifest_digest "${copy}")" == "${hex}" ]] || die "${copy} isn't ${pin}: refusing to sign it"
+    local digest
+    for digest in "sha256:${hex}" $(skopeo_ inspect --raw "docker://${copy}" </dev/null |
+      jq -r '.manifests[]?.digest'); do
+      skopeo_ --policy "${work}/accept.json" --registries.d "${work}/registries.d" copy --quiet \
+        --preserve-digests --multi-arch index-only \
+        --sign-by-sigstore-private-key "${KEYS}/image.private" \
+        --sign-passphrase-file "${KEYS}/image.passphrase" --sign-identity "${copy}" \
+        "docker://${copy%:*}@${digest}" "docker://${copy%:*}@${digest}" </dev/null
+    done
+  done 3< <(pins)
+}
+
+pull() {
+  local mirror="${1:-${KILN_BASE_MIRROR:-}}" pin
+  [[ -n "${mirror}" ]] || return 0
+  while read -r -u 3 pin; do
+    podman image exists "${pin}" && continue
+    local hex="${pin##*@sha256:}" upstream id
+    upstream="$(repository "${pin}")"
+    echo "kiln-bases: pulling ${pin} from ${mirror}" >&2
+    id="$(podman pull --quiet "docker://${mirror}/${upstream}@sha256:${hex}" </dev/null)" ||
+      die "can't pull ${pin} from ${mirror}: run sudo bin/kiln-bases copy ${mirror}"
+    podman tag "${id}" "${upstream}:kiln-base"
+    podman image exists "${pin}" || die "${pin} doesn't resolve to the copy pulled from ${mirror}"
+  done 3< <(pins)
+}
+
+case "${1:-}" in
+  list) pins ;;
+  copy) [[ $# -eq 2 ]] || die "usage: kiln-bases copy MIRROR"; copy "$2" ;;
+  pull) [[ $# -le 2 ]] || die "usage: kiln-bases pull [MIRROR]"; pull "${2:-}" ;;
+  *) die "usage: kiln-bases list | copy MIRROR | pull [MIRROR]" ;;
+esac

@@ -5,6 +5,8 @@
 # the calling user. It shares the host's network, so registries on the host's
 # loopback are reachable. KILN_TOOLS_VOLUMES names more directories to mount the same
 # way, separated by spaces. Run as root, it uses root's own image store.
+# KILN_BASE_MIRROR, if set, is where its pinned base comes from when the image
+# store lacks it (bin/kiln-bases).
 #
 #   bin/kiln-tools virt-fw-vars --help
 #   KILN_TOOLS_INTERACTIVE=1 bin/kiln-tools bash
@@ -18,6 +20,8 @@ readonly IMAGE="localhost/kiln-tools:${TAG}"
 
 if ! podman image exists "${IMAGE}"; then
   mkdir -p "${CACHE}"
+  # Its pinned base, from kiln's copy when upstream has dropped it.
+  "${ROOT}/bin/kiln-bases" pull
   nice podman build --quiet --jobs 1 --memory 4g -t "${IMAGE}" "${ROOT}/tools" \
     >/dev/null 2>"${CACHE}/kiln-tools-build.log" || {
     cat "${CACHE}/kiln-tools-build.log" >&2

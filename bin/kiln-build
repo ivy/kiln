@@ -18,6 +18,10 @@
 # then builds Containerfile.seal, uncached, which makes the UKI from the
 # chunked image and adds it, so the composefs digest is the chunked image's.
 #
+# The pinned base images come from KILN_BASE_MIRROR, kiln's copies of them,
+# when the image store lacks them and it is set (bin/kiln-bases), so a build
+# works after upstream drops a pin.
+#
 # KILN_SB_KEY_SOURCE says how the key is read: "file" (the default), or
 # "provider:NAME" for an OpenSSL provider such as pkcs11, with db.key holding
 # the key's URI instead of the key. KILN_BUILD_MEMORY and KILN_BUILD_CPUS
@@ -45,6 +49,8 @@ main() {
     none) ;;
     *) die "--sign takes test, release or none, not ${sign}" ;;
   esac
+
+  "${ROOT}/bin/kiln-bases" pull
 
   local args=(
     --platform "${platform}" --jobs 1 --memory "${MEMORY}"
