@@ -1,0 +1,18 @@
+[Unit]
+Description=Wipe a one-shot TPM2 disk key and keep the desktop locked
+Documentation=file:///usr/libexec/kiln/unattended-boot
+# Before the display manager reads its autologin setting.
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target display-manager.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+# Stays active, so a later transaction that pulls in sysinit.target doesn't
+# run it again.
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kiln/unattended-boot disarm
+
+[Install]
+WantedBy=sysinit.target

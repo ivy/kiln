@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Reboot a kiln device with no one at the keyboard, once, and come up locked
+# (docs/how-to/reboot-unattended.md).
+#
+#   unattended-boot arm [--reboot]   enroll a one-shot TPM2 key for the root
+#                                    volume, unlocking with a key read from
+#                                    stdin; --reboot reboots afterwards
+#   unattended-boot disarm           at boot: if a TPM2 key is enrolled, wipe
+#                                    it and keep the display manager from
+#                                    logging anyone in automatically
+#   unattended-boot release          let the display manager log the owner in
+#                                    as usual, after an unattended boot
+#
+# Runs as root.
+set -euo pipefail
+
+readonly MAPPING=root
+readonly STATE=/run/kiln/unattended-boot
+readonly AUTOLOGIN=/etc/sddm.conf.d/kiln-autologin.conf
+# PCR 7 holds the Secure Boot policy, which stays the same across kiln
+# updates, so a key armed before an upgrade still unlocks the new deployment.
+readonly PCRS=7
+
+die() {
+  echo "unattended-boot: $*" >&2
+  exit 1
+}
+
+root_device() {
+  local dev
+  dev="$(cryptsetup status "${MAPPING}" | awk '$1 == "device:" { print $2 }')"
+  [[ -b "${dev}" ]] || die "no block device behind /dev/mapper/${MAPPING}"
+  printf '%s\n' "${dev}"
+}
+
+# luksDump writes part of the header to stderr, which would land in the journal.
+has_tpm2_token() {
+  [[ "$(cryptsetup luksDump "$1" 2>/dev/null)" == *systemd-tpm2* ]]
+}
+
+arm() {
+  local reboot=false dev
+  case "${1-}" in
+    --reboot) reboot=true ;;
+    '') ;;
+    *) die "unknown option: $1" ;;
+  esac
+  [[ ! -t 0 ]] || die "arm reads the volume's key from stdin"
+  dev="$(root_device)"
+
+  # The key passes through a file that only root can read, in memory, and is
+  # gone when this exits.
+  KEYFILE="$(umask 077 && mktemp -p /run unattended-boot.XXXXXXXX)"
+  trap 'rm -f "${KEYFILE}"' EXIT
+  cat >"${KEYFILE}"
+  [[ -s "${KEYFILE}" ]] || die "no key on stdin"
+
+  # One TPM2 key at a time, so disarm's wipe accounts for every one.
+  if has_tpm2_token "${dev}"; then
+    systemd-cryptenroll --wipe-slot=tpm2 "${dev}" </dev/null
+  fi
+  systemd-cryptenroll --unlock-key-file="${KEYFILE}" --tpm2-device=auto \
+    --tpm2-pcrs="${PCRS}" "${dev}" </dev/null
+  rm -f "${KEYFILE}"
+  echo "unattended-boot: armed ${dev} for one boot"
+
+  if "${reboot}"; then
+    systemctl reboot
+  fi
+}
+
+disarm() {
+  local dev
+  dev="$(root_device)"
+  has_tpm2_token "${dev}" || exit 0
+
+  # Whoever unlocked the disk on this boot, no one has shown they are the
+  # owner, so the display manager asks for a password instead of logging the
+  # owner in. Its unit binds this file over the autologin file.
+  install -d -m 0755 "${STATE}"
+  printf '[Autologin]\nUser=\n' >"${STATE}/sddm.conf"
+  if [[ -e "${AUTOLOGIN}" ]]; then
+    chcon --reference="${AUTOLOGIN}" "${STATE}/sddm.conf" || true
+  fi
+
+  systemd-cryptenroll --wipe-slot=tpm2 "${dev}" </dev/null
+  ! has_tpm2_token "${dev}" || die "a TPM2 key is still enrolled on ${dev}"
+  echo "unattended-boot: wiped the one-shot TPM2 key from ${dev}"
+}
+
+release() {
+  [[ -e "${STATE}/sddm.conf" ]] || die "this boot was not unattended"
+  rm -f "${STATE}/sddm.conf"
+  systemctl restart display-manager.service
+}
+
+case "${1-}" in
+  arm) shift && arm "$@" ;;
+  disarm) disarm ;;
+  release) release ;;
+  *) die "usage: unattended-boot arm [--reboot] | disarm | release" ;;
+esac
