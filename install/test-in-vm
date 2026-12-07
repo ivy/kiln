@@ -392,6 +392,34 @@ def unlock(s, passphrase):
     console("dmesg --console-level emerg")
 
 
+def deployments():
+    """The digests of the booted and rollback deployments."""
+    out = console("bootc status --format=json | jq -r '\"KV booted=\\(.status.booted.image.imageDigest) "
+                  "rollback=\\(.status.rollback.image.imageDigest)\"'")
+    m = re.search(r"KV booted=(sha256:\w+) rollback=(sha256:\w+|null)", out)
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def reboot():
+    """Starts a clean reboot and returns the serial console watching it."""
+    console("systemd-run --on-active=3 systemctl reboot")
+    s = Serial()
+    s.connect()
+    return s
+
+
+def log_in(s, passphrase):
+    """Types the passphrase at the prompt as soon as it appears, and waits for
+    the login prompt."""
+    s.expect(r"Please enter passphrase", 120)
+    time.sleep(3)
+    s.send(passphrase + "\n")
+    s.expect(r"login: ", 600)
+    s.close()
+    time.sleep(30)
+    console("dmesg --console-level emerg")
+
+
 def verify(manifest, track, recovery):
     out = console("bootc status --format=json | jq -cM '{spec: .spec.image.image, booted: .status.booted.image.imageDigest}'",
                   "cat /proc/cmdline | grep -o 'composefs.digest=[^ ]*' | cut -c1-40",

@@ -69,34 +69,9 @@ def screenshot(name):
     t.vm("screenshot", os.path.join(OUT, name))
 
 
-def deployments():
-    out = t.console("bootc status --format=json | jq -r '\"KV booted=\\(.status.booted.image.imageDigest) "
-                    "rollback=\\(.status.rollback.image.imageDigest)\"'")
-    m = re.search(r"KV booted=(sha256:\w+) rollback=(sha256:\w+|null)", out)
-    return (m.group(1), m.group(2)) if m else (None, None)
-
-
-def reboot():
-    """Starts a clean reboot and returns the serial console watching it."""
-    t.console("systemd-run --on-active=3 systemctl reboot")
-    s = t.Serial()
-    s.connect()
-    return s
-
-
 def prompt(s):
     s.expect(r"Please enter passphrase", 120)
     time.sleep(3)
-
-
-def log_in(s, passphrase):
-    """Types the passphrase at the prompt and waits for the login prompt."""
-    prompt(s)
-    s.send(passphrase + "\n")
-    s.expect(r"login: ", 600)
-    s.close()
-    time.sleep(30)
-    t.console("dmesg --console-level emerg")
 
 
 def main():
@@ -107,7 +82,7 @@ def main():
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
 
     t.boot(passphrase)
-    before, _ = deployments()
+    before, _ = t.deployments()
     target = t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
     if target == before:
         t.log("the VM runs IMAGE already")
@@ -116,7 +91,7 @@ def main():
         t.check("bootc upgrade succeeds", "kiln-step-exit=0 " in out, out[-600:])
 
     # 2. A passphrase typed long after the prompt.
-    s = reboot()
+    s = t.reboot()
     prompt(s)
     t.log(f"waiting {WAIT}s at the passphrase prompt")
     time.sleep(WAIT)
@@ -128,12 +103,12 @@ def main():
     s.close()
     time.sleep(30)
     t.console("dmesg --console-level emerg")
-    booted, rollback = deployments()
+    booted, rollback = t.deployments()
     t.check("the passphrase typed late boots IMAGE", booted == target, str(booted))
     t.check("the command line carries rd.shell=0", "rd.shell=0" in t.console("cat /proc/cmdline"))
 
     # 3. Wrong passphrases until systemd-cryptsetup gives up.
-    s = reboot()
+    s = t.reboot()
     prompt(s)
     attempts = 0
     while t.alive() and attempts < 5:
@@ -171,13 +146,13 @@ def main():
     t.vm("keys", "down", "ret")
     # The previous deployment may predate the unlock's fix and give up 45 s
     # after its prompt, so the passphrase goes in at once.
-    log_in(s, passphrase)
-    booted, _ = deployments()
+    t.log_in(s, passphrase)
+    booted, _ = t.deployments()
     t.check("the boot menu's second entry boots the previous deployment", booted == rollback, str(booted))
 
     # 5. Back to the default entry.
-    log_in(reboot(), passphrase)
-    booted, _ = deployments()
+    t.log_in(t.reboot(), passphrase)
+    booted, _ = t.deployments()
     t.check("the default entry boots IMAGE again", booted == target, str(booted))
 
     t.log(f"output: {OUT}")
