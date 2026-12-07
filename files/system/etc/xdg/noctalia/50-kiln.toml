@@ -1,0 +1,134 @@
+# kiln's defaults for Noctalia, its desktop shell: kiln's palette, type and
+# wallpaper (docs/design-language.md), its bar and dock, and the jobs
+# Omarchy's shell would do: the polkit agent, and locking when idle and before
+# sleep.
+
+[shell]
+font_family  = "Inter"
+polkit_agent = true
+# The first-run wizard chooses the wallpaper, mode and palette, which this
+# file sets.
+setup_wizard_enabled = false
+telemetry_enabled    = false
+
+# Light by day and dark by night, at sunrise and sunset where the laptop is.
+# The light-or-dark key (Super+Shift+Ctrl+Space) sets one of them until
+# `noctalia msg theme-mode-set auto`.
+[theme]
+mode    = "auto"
+source  = "builtin"
+builtin = "Catppuccin"
+
+# Where the laptop is, from its public IP address, which Noctalia sends to
+# api.noctalia.dev. It sets sunrise and sunset for the theme and night light,
+# and the forecast, which comes from Open-Meteo. The system timezone follows
+# the same address separately (/usr/libexec/kiln/set-timezone).
+[location]
+auto_locate = true
+
+[weather]
+enabled = true
+unit    = "imperial"
+
+[wallpaper.default]
+path = "/usr/share/backgrounds/kiln/dark.png"
+
+# The shell's light or dark mode, from its schedule or the light-or-dark key,
+# sets the matching Kiln theme and wallpaper for everything else.
+[hooks]
+theme_mode_changed = "/usr/libexec/kiln/noctalia-theme-mode"
+
+[lockscreen]
+enabled             = true
+lock_before_suspend = true
+blurred_desktop     = false
+wallpaper           = "/usr/share/backgrounds/kiln/dark.png"
+
+[idle.behavior.lock]
+timeout = 300
+action  = "lock"
+enabled = true
+
+[idle.behavior.screen-off]
+timeout = 330
+action  = "screen_off"
+enabled = true
+
+# The bar: minimal chrome (docs/design-language.md). Workspaces and the time,
+# and on the right only what needs a glance: the tray, unread notifications,
+# the network, volume and battery, whose numbers appear on hover; the battery
+# hides while full. Everything else lives in the control center. kiln's mark
+# opens the launcher.
+[bar.default]
+position = "top"
+thickness = 32
+start  = ["kiln", "workspaces"]
+center = ["clock"]
+end    = ["tray", "notifications", "network", "volume", "battery", "control-center"]
+
+[widget.kiln]
+type = "custom_button"
+custom_image = "/usr/share/kiln/branding/mark.svg"
+custom_image_colorize = true
+tooltip = "Launcher"
+
+[widget.clock]
+format = "{:%H:%M}"
+tooltip_format = "{:%A, %d %B %Y}"
+
+[widget.workspaces]
+style = "regular"
+
+[widget.notifications]
+hide_when_no_unread = true
+
+[widget.network]
+show_label = false
+
+[widget.volume]
+show_label = true
+peek = true
+
+[widget.battery]
+peek = true
+hide_when_full = true
+
+[widget.control-center]
+glyph = "adjustments-horizontal"
+
+[widget.kiln.actions]
+left = "exec vicinae toggle"
+
+[widget.tray]
+hidden = ["vicinae"]
+
+# The dock (docs/dock-and-app-icons.md) shows on an empty workspace and hides
+# once it has windows, so it never takes room from a tiled window. It floats
+# above the screen's edge on a dark, translucent surface with a fine border;
+# the focused app is at full strength and the rest a little subdued, a running
+# app has a dot beneath it, and the pointer lifts an icon only slightly. Its
+# icons are the Kiln icon theme's, which the Kiln Omarchy themes select.
+[dock]
+enabled            = true
+position           = "bottom"
+smart_auto_hide    = true
+reserve_space      = false
+margin_edge        = 10
+icon_size          = 44
+main_axis_padding  = 12
+cross_axis_padding = 8
+item_spacing       = 8
+radius             = 22
+background_opacity = 0.78
+compositor_blur    = true
+border             = "#585b70"
+border_width       = 1.0
+shadow             = true
+active_scale       = 1.0
+inactive_scale     = 1.0
+active_opacity     = 1.0
+inactive_opacity   = 0.88
+magnification      = true
+magnification_scale = 1.12
+show_dots          = true
+pinned = ["com.mitchellh.ghostty", "chromium", "org.gnome.Nautilus", "md.obsidian.Obsidian", "com.onepassword.OnePassword"]

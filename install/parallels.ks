@@ -51,10 +51,12 @@ systemctl set-default graphical.target
 install -d -m 0755 /etc/sddm.conf.d
 printf '[Autologin]\nUser=ivy\nSession=omarchy.desktop\n' >/etc/sddm.conf.d/autologin.conf
 chmod 0644 /etc/sddm.conf.d/autologin.conf
-# Omarchy's own "Stay Awake" toggle (omarchy-toggle-idle) is this marker.
+# Noctalia owns idle; the account's own config turns off kiln's idle lock and
+# screen-off (/etc/xdg/noctalia/50-kiln.toml).
 home="$(getent passwd ivy | cut -d: -f6)"
-install -d -o ivy -g ivy "${home}/.local" "${home}/.local/state" "${home}/.local/state/omarchy" "${home}/.local/state/omarchy/indicators"
-install -o ivy -g ivy -m 0644 /dev/null "${home}/.local/state/omarchy/indicators/stay-awake"
+install -d -o ivy -g ivy "${home}/.config" "${home}/.config/noctalia"
+printf '%s\n' '[idle.behavior.lock]' 'enabled = false' '' '[idle.behavior.screen-off]' 'enabled = false' \
+  | install -o ivy -g ivy -m 0644 /dev/stdin "${home}/.config/noctalia/90-stay-awake.toml"
 %end
 
 # sshd is on for the Mac to manage the guest, so the guest's firewall opens

@@ -161,7 +161,7 @@ RUN --mount=type=tmpfs,target=/run \
     && dnf -y config-manager setopt \
          'rpmfusion-free*.includepkgs=ffmpeg,ffmpeg-libs,libavdevice,x264-libs,x265-libs,libde265,vvdec-libs,vvenc-libs,libheif-freeworld,obs-studio-plugin-x264' \
          'rpmfusion-nonfree*.includepkgs=intel-media-driver,fdk-aac' \
-    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker; do \
+    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker quadratech188/vicinae scottames/ghostty; do \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
@@ -250,6 +250,20 @@ RUN plymouth-set-default-theme kiln \
          sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
        done
 
+# kiln's desktop is Noctalia, Vicinae and Ghostty on Omarchy's Hyprland
+# (docs/spikes/desktop-stack.md): Omarchy starts its shell through kiln's
+# launcher, which starts Noctalia, and Omarchy's Hyprland defaults load kiln's
+# bindings for them. Omarchy's lock, which closing the lid runs, asks logind,
+# whose Lock signal Noctalia's lock screen answers.
+RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hypr/autostart.lua \
+    && grep -q 'omarchy-launch-shell' /usr/bin/omarchy-restart-shell \
+    && sed -i 's|omarchy-launch-shell|/usr/libexec/kiln/launch-shell|' \
+         /usr/share/omarchy/default/hypr/autostart.lua /usr/bin/omarchy-restart-shell \
+    && grep -q '^omarchy-shell lock lock' /usr/bin/omarchy-system-lock \
+    && sed -i 's|^omarchy-shell lock lock|loginctl lock-session|' /usr/bin/omarchy-system-lock \
+    && printf '%s\n' '' '-- kiln: Noctalia, Vicinae and Ghostty.' \
+         'dofile("/usr/share/kiln/desktop/hyprland.lua")' >> /usr/share/omarchy/default/hypr/omarchy.lua
+
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
 # kernel-modules-hook and has no counterpart. kiln adds its first-boot
@@ -316,11 +330,26 @@ FROM rootfs AS kernel
 RUN --network=none mkdir /kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /kernel
 
+# kiln's icons in Noctalia's bar (kiln#124): a copy of the installed Noctalia's
+# icon font, with the Tabler glyphs the bar's state widgets draw replaced by
+# kiln's (image/noctalia-icons/). The font tools stay in this stage; the copy
+# goes to /usr/share/kiln/noctalia-assets, where launch-shell points Noctalia.
+FROM rootfs AS noctalia-icons
+RUN dnf -y install fontforge python3-fontforge potrace ImageMagick librsvg2-tools
+COPY image/noctalia-icons/ /var/tmp/noctalia-icons/
+RUN cd /var/tmp/noctalia-icons \
+    && python3 draw.py svg \
+    && mkdir -p /out/fonts \
+    && cp /usr/share/noctalia/assets/fonts/tabler.json /out/fonts/ \
+    && python3 patch-font.py /usr/share/noctalia/assets/fonts/noctalia-tabler.ttf \
+         /out/fonts/tabler.json svg /out/fonts/noctalia-tabler.ttf
+
 # The rootfs as installed: signed systemd-boot, and no kernel or initramfs,
 # which live in the UKI. The split moves them by rename, so its output must be
 # on the rootfs; it is deleted in the same step and never reaches a layer.
 FROM rootfs AS rootfs-split
 COPY --from=sdboot-signed /out/ /usr/lib/systemd/boot/efi/
+COPY --from=noctalia-icons /out/ /usr/share/kiln/noctalia-assets/
 RUN --network=none mkdir /var/tmp/kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /var/tmp/kernel \
     && rm -rf /var/tmp/kernel \

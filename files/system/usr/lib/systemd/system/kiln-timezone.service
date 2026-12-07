@@ -1,0 +1,9 @@
+[Unit]
+Description=Set the timezone to where the laptop is
+Documentation=file:///usr/libexec/kiln/set-timezone
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/set-timezone

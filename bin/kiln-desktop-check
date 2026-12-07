@@ -7,18 +7,18 @@ console, and a screenshot per step.
 
 It boots kiln-sealed, typing the disk passphrase that run left in
 ~/.cache/kiln/install-test, and with --gl gives it a GPU with OpenGL on the
-host's RENDERNODE (/dev/dri/renderD*). Then, with Omarchy's own bindings:
+host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
 
-  session   SDDM logs the owner in to Hyprland, and Omarchy's shell draws
-            its bar
-  terminal  SUPER+RETURN opens foot, and a command typed into it runs
-  menus     SUPER+ALT+SPACE (apps) and SUPER+SPACE (Omarchy) open the
-            shell's menu, and Escape closes it
+  session   SDDM logs the owner in to Hyprland, and Noctalia draws its bar
+  terminal  SUPER+RETURN opens Ghostty, and a command typed into it runs
+  menus     SUPER+SPACE opens Vicinae and SUPER+ALT+SPACE Noctalia's
+            control center, and Escape closes each
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
             owner's password unlocks
-  theme     the Theme menu switches theme: the background and foot's
-            colours change; then it switches back
+  theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
+            Kiln or Kiln Light theme, its background and Ghostty's colours;
+            again switches back
 
 The checks run as the owner over the serial console, because the installed
 device takes SSH only over its tailnet. The password is typed from
@@ -130,6 +130,11 @@ def wait_for(what, test, timeout=60):
     return None
 
 
+def noctalia():
+    """Noctalia's state: whether it's locked."""
+    return user("noctalia msg status | jq -r '\"K\" + \"V locked=\\(.locked)\"'")
+
+
 def running(name):
     return lambda: user(f"pgrep -u \"$(id -u)\" -x {name} >/dev/null && echo K'V' up=yes").get("up") == "yes"
 
@@ -137,22 +142,25 @@ def running(name):
 def session():
     hypr = wait_for("Hyprland", running("Hyprland"), 300)
     t.check("session: SDDM logged the owner in to Hyprland", bool(hypr))
-    bar = wait_for("the bar", lambda: "omarchy-bar" in layers(), 120)
+    bar = wait_for("the bar", lambda: [n for n in layers() if n.startswith("noctalia-bar-")], 120)
     time.sleep(10)
     shot("session")
-    t.check("session: Omarchy's shell draws its bar", bool(bar), f"layers {layers()}")
+    t.check("session: Noctalia draws its bar", bool(bar), f"layers {layers()}")
     kv = user("echo K'V' sessions=$(loginctl list-sessions --no-legend | awk -v u=$(id -un) "
               "'$3 == u && $4 == \"seat0\"' | wc -l)")
     t.check("session: one graphical session on seat0", kv.get("sessions") == "1", kv.get("sessions", ""))
     return bool(hypr)
 
 
+TERMINAL = "com.mitchellh.ghostty|"
+
+
 def terminal():
     before = clients()
     keys("meta_l+ret")
-    foot = wait_for("foot", lambda: [c for c in clients() if c.startswith("foot|")], 30)
-    t.check("terminal: SUPER+RETURN opens foot", bool(foot), f"windows {clients() or before}")
-    if not foot:
+    ghostty = wait_for("Ghostty", lambda: [c for c in clients() if c.startswith(TERMINAL)], 30)
+    t.check("terminal: SUPER+RETURN opens Ghostty", bool(ghostty), f"windows {clients() or before}")
+    if not ghostty:
         shot("terminal")
         return
     time.sleep(2)
@@ -160,27 +168,33 @@ def terminal():
     time.sleep(2)
     shot("terminal")
     kv = user("echo K'V' typed=$(cat /tmp/kiln-typed 2>/dev/null)")
-    t.check("terminal: text typed into foot runs", kv.get("typed") == "kiln", kv.get("typed", ""))
+    t.check("terminal: text typed into Ghostty runs", kv.get("typed") == "kiln", kv.get("typed", ""))
     keys("meta_l+w")
     time.sleep(2)
 
 
 def menus():
-    for name, chord in [("apps", "meta_l+alt+spc"), ("omarchy", "meta_l+spc")]:
+    shown = {
+        "Vicinae": lambda: "vicinae" in layers(),
+        # The control center is attached to the bar, and Noctalia's status
+        # names only free-standing panels.
+        "the control center": lambda: "noctalia-attached-panel" in layers(),
+    }
+    for name, chord in [("Vicinae", "meta_l+spc"), ("the control center", "meta_l+alt+spc")]:
         keys(chord)
-        shown = wait_for(f"the {name} menu", lambda: "omarchy-menu" in layers(), 20)
+        opened = wait_for(name, shown[name], 20)
         time.sleep(1)
-        shot(f"menu-{name}")
-        t.check(f"menus: the {name} menu opens", bool(shown), f"layers {layers()}")
+        shot("menu-" + name.split()[-1].lower())
+        t.check(f"menus: {chord} opens {name}", bool(opened), f"layers {layers()}")
         keys("esc")
-        gone = wait_for(f"the {name} menu to close", lambda: "omarchy-menu" not in layers(), 20)
-        t.check(f"menus: Escape closes the {name} menu", bool(gone))
+        gone = wait_for(f"{name} to close", lambda: not shown[name](), 20)
+        t.check(f"menus: Escape closes {name}", bool(gone))
 
 
 def browser():
     as_owner(f"printf '<title>kiln-desktop-check</title><h1>kiln desktop check</h1>\\n' > {PAGE}")
     keys("meta_l+shift+ret")
-    window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith("foot|")], 60)
+    window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith(TERMINAL)], 60)
     t.check("browser: SUPER+SHIFT+RETURN opens the browser", bool(window), f"windows {clients()}")
     if not window:
         shot("browser")
@@ -198,13 +212,14 @@ def browser():
 
 
 def is_locked():
-    return user("echo K'V' locked=$(omarchy-shell lock isLocked)").get("locked") == "true"
+    return noctalia().get("locked") == "true"
 
 
 def lock():
     keys("meta_l+esc")
     time.sleep(2)
-    typed("Lock")
+    # 1 is Lock in Noctalia's session menu.
+    keys("1")
     locked = wait_for("the lock screen", is_locked, 20)
     time.sleep(3)
     shot("lock")
@@ -220,43 +235,35 @@ def lock():
 
 
 def theme_state():
-    kv = user("echo K'V' theme=$(cat ~/.local/state/omarchy/current/theme.name)",
-              "echo K'V' background=$(readlink ~/.local/state/omarchy/current/background)",
-              "echo K'V' foot=$(md5sum < ~/.local/state/omarchy/current/theme/foot.ini | cut -c1-12)")
-    return kv
-
-
-def pick_theme(name):
-    keys("meta_l+shift+ctrl+spc")
-    time.sleep(3)
-    typed(name)
-    time.sleep(15)
+    return user("echo K'V' theme=$(cat ~/.local/state/omarchy/current/theme.name)",
+                "echo K'V' background=$(noctalia msg wallpaper-get)",
+                "echo K'V' ghostty=$(md5sum < ~/.local/state/omarchy/current/theme/ghostty.conf | cut -c1-12)")
 
 
 def theme():
     before = theme_state()
     t.log(f"theme before: {before}")
-    target = "Tokyo Night" if before.get("theme") != "tokyo-night" else "Kiln"
-    pick_theme(target)
-    after = theme_state()
+    keys("meta_l+shift+ctrl+spc")
+    after = wait_for("the theme to change", lambda: (s := theme_state()).get("theme") != before.get("theme") and s, 60)
+    after = after or theme_state()
     t.log(f"theme after: {after}")
     keys("meta_l+ret")
     time.sleep(3)
     shot("theme")
     keys("meta_l+w")
-    t.check(f"theme: picking {target} in the Theme menu switches theme", after.get("theme") != before.get("theme"),
-            f"{before.get('theme')} -> {after.get('theme')}")
+    # The theme follows the sun, so either may be first.
+    other = {"kiln": "kiln-light", "kiln-light": "kiln"}
+    t.check("theme: SUPER+SHIFT+CTRL+SPACE switches between Kiln and Kiln Light",
+            other.get(before.get("theme")) == after.get("theme"), f"{before.get('theme')} -> {after.get('theme')}")
     t.check("theme: the background changes", after.get("background") != before.get("background"))
-    t.check("theme: foot's colours change", after.get("foot") != before.get("foot"))
-    if before.get("theme") and after.get("theme") != before.get("theme"):
-        # Put the theme back by name: the menu's filter can rank another
-        # theme first, such as Kiln Light for "kiln".
-        # The next start powers the VM off, so write the change to disk.
-        as_owner(f"omarchy-theme-set {before['theme']} >/dev/null 2>&1; sync")
-        time.sleep(10)
-        back = theme_state()
-        t.check("theme: switching back restores the theme", back.get("theme") == before.get("theme"),
-                back.get("theme", ""))
+    t.check("theme: Ghostty's colours change", after.get("ghostty") != before.get("ghostty"))
+    keys("meta_l+shift+ctrl+spc")
+    back = wait_for("the theme to change back", lambda: (s := theme_state()).get("theme") == before.get("theme") and s, 60)
+    # The next start powers the VM off, so write the change to disk.
+    as_owner("sync")
+    t.check("theme: pressing it again switches back", bool(back), theme_state().get("theme", ""))
+    # Return the shell to following the sun.
+    as_owner("noctalia msg theme-mode-set auto >/dev/null; sync")
 
 
 def main():

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Set the system timezone to the one the public IP address is in, as
+# Omarchy's setup does with tzupdate, whenever a network comes up
+# (/usr/lib/NetworkManager/dispatcher.d/90-kiln-timezone). tzupdate asks
+# public geolocation services; a lookup that fails or names no known zone
+# leaves the timezone as it is.
+set -euo pipefail
+
+zone="$(tzupdate --print-only --timeout 15)" || { echo "set-timezone: no timezone found" >&2; exit 0; }
+if ! timedatectl list-timezones | grep -qxF -- "${zone}"; then
+  echo "set-timezone: '${zone}' isn't a known timezone" >&2
+  exit 0
+fi
+if [[ "$(timedatectl show --property=Timezone --value)" != "${zone}" ]]; then
+  timedatectl set-timezone "${zone}"
+  echo "set-timezone: now ${zone}" >&2
+fi

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# When the laptop reaches the internet on a new network, set the timezone to
+# where it is (kiln-timezone.service).
+set -euo pipefail
+
+case "${2:-}" in
+  up | connectivity-change) ;;
+  *) exit 0 ;;
+esac
+[[ "${CONNECTIVITY_STATE:-$(nmcli -t -g CONNECTIVITY general)}" =~ ^(FULL|full)$ ]] || exit 0
+systemctl start --no-block kiln-timezone.service
