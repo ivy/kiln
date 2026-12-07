@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Install kiln with install/kiln.ks in the Secure Boot VM and check the result.
 
-  install/test-in-vm [--bootstrap] IMAGE@DIGEST TRACK
-  install/test-in-vm [--bootstrap] --release IMAGE@DIGEST TRACK
+  install/test-in-vm [--bootstrap] [--http-boot] IMAGE@DIGEST TRACK
+  install/test-in-vm [--bootstrap] [--http-boot] --release IMAGE@DIGEST TRACK
 
 IMAGE and TRACK are as the guest reaches them, such as
 10.0.2.2:5050/kiln-rehearsal@sha256:... and 10.0.2.2:5050/kiln-rehearsal:stable,
@@ -28,6 +28,12 @@ With --bootstrap, it runs bin/kiln-bootstrap instead of waiting for the key
 to expire, with Tailscale in dry-run and a test key pinned as the owner's, and
 checks the device afterwards, again after a reboot.
 
+With --http-boot, the installer and the Kickstart come over the network
+instead: bin/kiln-provision serves them from this host without a gateway, the
+VM's firmware HTTP-boots Fedora's shim from the URL qemu's DHCP hands out, and
+the Secure Boot state the Kickstart reports to that server is checked.
+Provisioning stays up until the device is bootstrapped, or checked.
+
 The VM is kiln-sealed. Its disk keeps the install for inspection afterwards.
 """
 import calendar
@@ -49,6 +55,12 @@ SOCK = os.path.join(CACHE, f"{VM}-serial.sock")
 FEDORA_ISO = os.path.join(CACHE, "images/Fedora-Everything-netinst-x86_64-45-1.4.iso")
 ISO = os.path.join(WORK, "installer.iso")
 SSH_KEY = os.path.join(CACHE, "vm-ssh-key")
+PROVISION = os.path.join(WORK, "provision")
+# The guest reaches this host's loopback as 10.0.2.2 on qemu's user network.
+PROVISION_PORT = os.environ.get("KILN_TEST_PROVISION_PORT", "8089")
+PROVISION_URL = f"http://10.0.2.2:{PROVISION_PORT}"
+# The Kickstart the install was rendered with.
+KS = os.path.join(WORK, "oemdrv/ks.cfg")
 EXPIRES = int(os.environ.get("EXPIRES", "25"))
 # systemd-cryptenroll's recovery key: eight groups of eight modhex characters.
 RECOVERY = re.compile(r"\b(?:[cbdefghijklnrtuv]{8}-){7}[cbdefghijklnrtuv]{8}\b")
@@ -209,7 +221,33 @@ def release_manifest(image):
     return next(m["digest"] for m in index["manifests"] if m["platform"]["architecture"] == "amd64")
 
 
-def install(image, track, release):
+def provision(*args):
+    env = dict(os.environ, KILN_PROVISION_DIR=PROVISION)
+    return run(os.path.join(ROOT, "bin/kiln-provision"), *args, env=env)
+
+
+def provision_down():
+    if os.path.exists(os.path.join(PROVISION, "env")):
+        provision("down")
+        check("provisioning is down", not os.path.exists(PROVISION))
+
+
+def installer_report():
+    """Checks what the Kickstart reported to the provisioning server: the
+    firmware fetched the shim over HTTP, and Secure Boot was on, out of setup
+    mode, with kiln's db certificate enrolled."""
+    served = open(os.path.join(PROVISION, "http.log")).read()
+    check("the firmware fetched the shim over HTTP", "GET /f45/EFI/BOOT/BOOTX64.EFI" in served)
+    check("the installer fetched the Kickstart over HTTP", "GET /ks.cfg" in served)
+    m = re.search(r"GET /report\?stage=start&(\S+)", served)
+    state = dict(kv.split("=", 1) for kv in m.group(1).split("&") if "=" in kv) if m else {}
+    log(f"the installer reported Secure Boot state {state}")
+    check("Secure Boot is enforced in the installer",
+          state.get("SecureBoot") == "1" and state.get("SetupMode") == "0" and state.get("kiln") == "yes")
+
+
+def install(image, track, release, http_boot=False):
+    global KS
     os.makedirs(WORK, mode=0o700, exist_ok=True)
     vm("destroy")
     if release:
@@ -220,21 +258,31 @@ def install(image, track, release):
         manifest = sign_for_guest(image, track)
         keys = os.path.join(CACHE, "test-keys")
         registry = ["--insecure-registry", image.split("/")[0]]
-    installer_iso()
-    oemdrv = os.path.join(WORK, "oemdrv")
-    os.makedirs(oemdrv, exist_ok=True)
-    with open(os.path.join(oemdrv, "ks.cfg"), "w") as ks:
+    if http_boot:
+        KS = os.path.join(WORK, "ks.cfg")
+    else:
+        installer_iso()
+        os.makedirs(os.path.dirname(KS), exist_ok=True)
+    with open(KS, "w") as ks:
         run(os.path.join(ROOT, "bin/kiln-kickstart"), "--image", image, "--track", track,
             "--pubkey", os.path.join(keys, "image.pub"), "--bootstrap-key", SSH_KEY + ".pub",
             "--expires-in", f"{EXPIRES} minutes", *registry,
             "--console", "ttyS0", "--poweroff", stdout=ks)
-    env = dict(os.environ, KILN_TOOLS_VOLUMES=WORK)
-    run(os.path.join(ROOT, "bin/kiln-tools"), "xorriso", "-as", "mkisofs", "-quiet", "-V", "OEMDRV",
-        "-o", os.path.join(WORK, "oemdrv.iso"), oemdrv, env=env)
-    run("qemu-img", "convert", "-O", "qcow2", os.path.join(WORK, "oemdrv.iso"), os.path.join(WORK, "oemdrv.qcow2"))
 
     vm("create", "--keys", keys, "--disk-size", "64G")
-    vm("start", "--cdrom", ISO, "--extra-disk", os.path.join(WORK, "oemdrv.qcow2"))
+    if http_boot:
+        if os.path.exists(os.path.join(PROVISION, "env")):
+            provision("down")
+        provision("up", "--lan", "10.0.2.2", "--port", PROVISION_PORT, "--kickstart", KS)
+        vm("start", "--http-boot", f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI")
+    else:
+        oemdrv = os.path.dirname(KS)
+        env = dict(os.environ, KILN_TOOLS_VOLUMES=WORK)
+        run(os.path.join(ROOT, "bin/kiln-tools"), "xorriso", "-as", "mkisofs", "-quiet", "-V", "OEMDRV",
+            "-o", os.path.join(WORK, "oemdrv.iso"), oemdrv, env=env)
+        run("qemu-img", "convert", "-O", "qcow2", os.path.join(WORK, "oemdrv.iso"),
+            os.path.join(WORK, "oemdrv.qcow2"))
+        vm("start", "--cdrom", ISO, "--extra-disk", os.path.join(WORK, "oemdrv.qcow2"))
     s = Serial()
     s.connect()
     passphrase = secrets.token_hex(12)
@@ -273,6 +321,8 @@ def install(image, track, release):
             break
         time.sleep(1)
     check("the installer powers off", not alive())
+    if http_boot:
+        installer_report()
     return manifest, passphrase, recovery
 
 
@@ -331,7 +381,7 @@ def verify(manifest, track, recovery):
 
 
 def expiry():
-    m = re.search(r"BOOTSTRAP_EXPIRY='(\d{12})Z'", open(os.path.join(WORK, "oemdrv/ks.cfg")).read())
+    m = re.search(r"BOOTSTRAP_EXPIRY='(\d{12})Z'", open(KS).read())
     expiry = calendar.timegm(time.strptime(m.group(1), "%Y%m%d%H%M"))
     wait = expiry - time.time() + 90
     if wait > 0:
@@ -367,7 +417,7 @@ def run_bootstrap(config, password):
     return os.waitstatus_to_exitcode(status), out.decode(errors="replace").replace(password, "<password>")
 
 
-def bootstrap_device(passphrase):
+def bootstrap_device(passphrase, before_reboot=lambda: None):
     password = open(os.path.join(CACHE, "console-password")).read().strip()
     config = os.path.join(WORK, "config")
     owner_key = os.path.join(WORK, "owner-key")
@@ -427,28 +477,31 @@ def bootstrap_device(passphrase):
     again = device()
     check("a second run changes nothing", all(
         (x in again) == (x in first) for x in (want, "lan-rules=0", "tmpfiles-keys=0", "hostname=kiln-test")))
+    before_reboot()
     boot(passphrase)
     closed("after a reboot")
 
 
 def main():
     args = sys.argv[1:]
-    bootstrap = "--bootstrap" in args
-    release = "--release" in args
-    args = [a for a in args if a not in ("--bootstrap", "--release")]
+    flags = ("--bootstrap", "--release", "--http-boot")
+    bootstrap, release, http_boot = (f in args for f in flags)
+    args = [a for a in args if a not in flags]
     if len(args) != 2:
         sys.exit(__doc__)
     image, track = args
-    manifest, passphrase, recovery = install(image, track, release)
+    manifest, passphrase, recovery = install(image, track, release, http_boot)
     boot(passphrase)
     verify(manifest, track, recovery)
     if bootstrap:
-        bootstrap_device(passphrase)
+        bootstrap_device(passphrase, before_reboot=provision_down)
     else:
         expiry()
+        provision_down()
     if failures:
         sys.exit(f"test-in-vm: {len(failures)} failed: {failures}")
     log("all passed")
 
 
-main()
+if __name__ == "__main__":
+    main()
