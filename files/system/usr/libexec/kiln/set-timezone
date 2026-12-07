@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Set the system timezone to the one the public IP address is in, as
-# Omarchy's setup does with tzupdate, whenever a network comes up
-# (/usr/lib/NetworkManager/dispatcher.d/90-kiln-timezone). tzupdate asks
+# Set the system timezone to the one the public IP address is in, whenever a
+# network comes up (/usr/lib/NetworkManager/dispatcher.d/90-kiln-timezone). tzupdate asks
 # public geolocation services; a lookup that fails or names no known zone
 # leaves the timezone as it is.
 set -euo pipefail
