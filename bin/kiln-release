@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Build, push, sign and attest a kiln release.
 #
-#   sudo bin/kiln-release                ghcr.io/ivy/kiln, signed with the release keys
+#   sudo bin/kiln-release REPO           REPO, signed with the release keys
 #   bin/kiln-release --rehearse [IMAGE]  the local test registry, signed with the test keys
+#
+# REPO is the repository devices pull, such as ghcr.io/ivy/kiln. The signatures
+# name it, so it must be the name devices pull by, not another route to the
+# same registry.
 #
 # A release is an OCI index holding kiln's sealed amd64 image, pushed by
 # digest and then tagged:
@@ -16,8 +20,8 @@
 # arm64 isn't sealed yet, so it isn't released.
 #
 # A release builds from a clean checkout, as root: the release keys in
-# /var/lib/kiln/keys are root's alone. Pushing to ghcr.io uses root's registry
-# login (sudo podman login ghcr.io).
+# /var/lib/kiln/keys are root's alone. Pushing uses root's login for REPO's
+# registry: podman login's default file, or REGISTRY_AUTH_FILE.
 #
 # --rehearse runs the same steps against KILN_RELEASE_REPO (default
 # 127.0.0.1:5050/kiln-rehearsal) over plain HTTP, as the calling user with
@@ -116,12 +120,14 @@ provenance() {
 }
 
 main() {
-  local rehearse="" image=""
+  local rehearse="" image="" target=""
   if [[ "${1:-}" == --rehearse ]]; then
     rehearse=1
     image="${2:-}"
-  elif [[ $# -gt 0 ]]; then
-    die "usage: kiln-release [--rehearse [IMAGE]]"
+  elif [[ $# -eq 1 && "$1" != -* ]]; then
+    target="$1"
+  else
+    die "usage: kiln-release REPO | --rehearse [IMAGE]"
   fi
 
   local sign platform=linux/amd64
@@ -134,7 +140,7 @@ main() {
     insecure=1
     tls=(--src-tls-verify=false --dest-tls-verify=false)
   else
-    repo=ghcr.io/ivy/kiln
+    repo="${target}"
     keys=/var/lib/kiln/keys
     sign="release"
     [[ ${EUID} -eq 0 ]] || die "a release signs with root's keys: run it with sudo"
@@ -152,8 +158,8 @@ main() {
     auth="/run/containers/${EUID}/auth.json"
   fi
   readonly auth
-  if [[ -z "${insecure}" ]] && ! jq -e '.auths["ghcr.io"]' "${auth}" >/dev/null 2>&1; then
-    die "no ghcr.io login in ${auth}: run sudo podman login ghcr.io"
+  if [[ -z "${insecure}" ]] && ! jq -e --arg registry "${repo%%/*}" '.auths[$registry]' "${auth}" >/dev/null 2>&1; then
+    die "no ${repo%%/*} login in ${auth}: run sudo podman login ${repo%%/*}, or set REGISTRY_AUTH_FILE"
   fi
 
   local sha

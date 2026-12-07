@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Trust kiln's image key for another repository, so the device can update from
+# it: a private registry, for one, whose name the image can't carry
+# (docs/how-to/publish-a-release.md).
+#
+#   trust-registry REPO    such as registry.example:5443/kiln
+#
+# Adds a policy.json scope for REPO that accepts only images signed with the
+# keys in /usr/share/kiln/keys and naming REPO, and a registries.d entry that
+# reads their signatures from sigstore attachments. Running it again changes
+# nothing. Runs as root.
+set -euo pipefail
+
+readonly POLICY=/etc/containers/policy.json
+readonly REGISTRIES_D=/etc/containers/registries.d
+readonly KEY=/usr/share/kiln/keys/image.pub
+
+die() {
+  echo "trust-registry: $*" >&2
+  exit 1
+}
+
+[[ $# -eq 1 ]] || die "usage: trust-registry REPO"
+repo="$1"
+[[ "${repo}" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] || die "not a repository: ${repo}"
+[[ -r "${KEY}" ]] || die "no image key at ${KEY}"
+
+# Written beside the policy and renamed over it, so a failure never leaves a
+# half-written policy, which would refuse every pull.
+tmp="$(mktemp "${POLICY}.XXXXXX")"
+trap 'rm -f "${tmp}"' EXIT
+jq --arg repo "${repo}" --arg key "${KEY}" '
+  .transports.docker[$repo] = [{
+    type: "sigstoreSigned",
+    keyPaths: [$key],
+    signedIdentity: {type: "matchRepository"}
+  }]' "${POLICY}" >"${tmp}"
+chmod 0644 "${tmp}"
+chcon --reference="${POLICY}" "${tmp}"
+mv "${tmp}" "${POLICY}"
+
+printf 'docker:\n  %s:\n    use-sigstore-attachments: true\n' "${repo}" \
+  >"${REGISTRIES_D}/kiln-${repo//[^a-z0-9.-]/_}.yaml"
+echo "trust-registry: ${repo} trusts kiln's image key"
