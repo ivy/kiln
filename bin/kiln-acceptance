@@ -122,8 +122,8 @@ def after_reboot(t, track):
     repo = track.rsplit(":", 1)[0]
     out = t.console("bootc upgrade --check >/tmp/upgrade-check 2>&1; echo check-exit=$?; tail -5 /tmp/upgrade-check",
                     "bootc status --format=json | jq -r .spec.image.image",
-                    f"jq -c --arg r {repo} '.transports.docker[$r][0] | {{type, keyPaths}}' /etc/containers/policy.json",
-                    f"jq -c --arg r {repo.split('/')[0]} '.transports.docker[$r]' /etc/containers/policy.json")
+                    f"jq -cM --arg r {repo} '.transports.docker[$r][0] | {{type, keyPaths}}' /etc/containers/policy.json",
+                    f"jq -cM --arg r {repo.split('/')[0]} '.transports.docker[$r]' /etc/containers/policy.json")
     print(out)
     t.check("the device accepts updates from its repository only signed with kiln's image key",
             '"type":"sigstoreSigned"' in out and "/usr/share/kiln/keys/image.pub" in out)
