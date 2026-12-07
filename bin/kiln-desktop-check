@@ -131,8 +131,8 @@ def wait_for(what, test, timeout=60):
 
 
 def noctalia():
-    """Noctalia's state: whether it's locked, and the panel it shows."""
-    return user("noctalia msg status | jq -r '\"K\" + \"V locked=\\(.locked) panel=\\(.activePanelId)\"'")
+    """Noctalia's state: whether it's locked."""
+    return user("noctalia msg status | jq -r '\"K\" + \"V locked=\\(.locked)\"'")
 
 
 def running(name):
@@ -176,7 +176,9 @@ def terminal():
 def menus():
     shown = {
         "Vicinae": lambda: "vicinae" in layers(),
-        "the control center": lambda: noctalia().get("panel") == "control-center",
+        # The control center is attached to the bar, and Noctalia's status
+        # names only free-standing panels.
+        "the control center": lambda: "noctalia-attached-panel" in layers(),
     }
     for name, chord in [("Vicinae", "meta_l+spc"), ("the control center", "meta_l+alt+spc")]:
         keys(chord)

@@ -29,7 +29,7 @@ kiln runs Noctalia in place of Omarchy's Quickshell shell, Vicinae as the launch
 - **Light and dark**: Super+Shift+Ctrl+Space toggles Noctalia between light and dark, and its hook (`/usr/libexec/kiln/noctalia-theme-mode`) sets the Kiln or Kiln Light Omarchy theme to match. Omarchy's theme menu is gone; `omarchy-theme-set` still switches themes from a terminal.
 - **Gone**, with no Noctalia counterpart: the keybinding cheat sheets (Super+K, Super+Alt+K, Super+Ctrl+K), Share (Super+Ctrl+S), reminders (Super+Ctrl+R) and the numbered bar-panel keys (Super+Ctrl+1 to 9).
 
-Omarchy's `omarchy-system-lock`, which closing the lid runs, asks logind to lock (`loginctl lock-session`) instead of calling Omarchy's shell. Noctalia's first-run wizard is off, because kiln's `/etc/xdg/noctalia/50-kiln.toml` already sets what it asks. Omarchy helpers that show an OSD or refresh the bar through its shell still run; the shell call does nothing, and Noctalia draws its own volume and brightness OSD.
+Omarchy's `omarchy-system-lock`, which closing the lid runs, asks logind to lock (`loginctl lock-session`) instead of calling Omarchy's shell. Noctalia's first-run wizard is off, because kiln's `/etc/xdg/noctalia/50-kiln.toml` already sets what it asks, and every account starts past Vicinae's, which asks for a theme and a hotkey kiln sets (`/usr/share/user-tmpfiles.d/kiln-vicinae.conf`). Omarchy helpers that show an OSD or refresh the bar through its shell still run; the shell call does nothing, and Noctalia draws its own volume and brightness OSD.
 
 ## Updates and rollback
 
