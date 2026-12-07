@@ -34,6 +34,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK = "10.0.2.2:5050/kiln-rehearsal:stable"
+DEV = "$(ip -o route show default | awk '{print $5; exit}')"
 OUT = os.path.join(os.path.expanduser("~/.cache/kiln/update"), time.strftime("%Y%m%dT%H%M%S"))
 
 
@@ -165,12 +166,17 @@ def main():
     t.check("it downloads nothing", s.get("download") == "inactive" and s.get("staged") == "none",
             f"download {s.get('download')}, staged {s.get('staged')}")
     seen = wait_for("the owner's notification", lambda: (n := notified()).startswith("available") and n, 60)
+    t.check("it names NEW and the metered link", seen == f"available_{new_version}_0_yes", str(seen))
     time.sleep(2)
     screenshot("metered-offer.png")
     t.check("the owner is told NEW is on offer", bool(seen), notified())
 
-    # 3. A download stops when the link turns metered.
+    # 3. A download stops when the link turns metered. The host's registry is
+    # so close that a download would finish before NetworkManager reports the
+    # change, so the guest drops what arrives faster than 40 Mbit/s meanwhile.
     rx0 = int(state().get("rx", "0"))
+    t.console(f"tc qdisc add dev {DEV} handle ffff: ingress && tc filter add dev {DEV} parent ffff: "
+              "matchall action police rate 40mbit burst 1m drop")
     set_metered("no")
     started = wait_for("the download", lambda: state().get("status") == "downloading", 60)
     t.check("an unmetered link starts the download", bool(started))
@@ -185,6 +191,8 @@ def main():
         t.check("turning metered stops the download", s.get("download") == "inactive")
         t.check("nothing is staged", s.get("staged") == "none", s.get("staged", ""))
         t.check("NEW is on offer again", s.get("status") == "available", s.get("status", ""))
+
+    t.console(f"tc qdisc del dev {DEV} ingress")
 
     # 4. On an unmetered link NEW is staged, without a reboot.
     rx1 = int(state().get("rx", "0"))

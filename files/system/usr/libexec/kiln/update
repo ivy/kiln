@@ -32,7 +32,8 @@ unmetered() {
 
 read_state() {
   local key="$1"
-  sed -n "s/^${key}=//p" "${STATE}" 2>/dev/null | head -1
+  [[ -r "${STATE}" ]] || return 0
+  sed -n "s/^${key}=//p" "${STATE}" | head -1
 }
 
 write_state() {
@@ -56,8 +57,14 @@ tracked() {
   bootc status --format=json | jq -r 'select(.spec.image.transport == "registry") | .spec.image.image'
 }
 
+# The release staged for the next boot. bootc's status leaves the version out
+# on the composefs backend, so it comes from the staged digest's label.
 staged_version() {
-  bootc status --format=json | jq -r '.status.staged.image.version // .status.staged.image.image.image // empty'
+  local ref digest
+  ref="$(tracked)"
+  digest="$(bootc status --format=json | jq -r '.status.staged.image.imageDigest // empty')"
+  [[ -n "${ref}" && -n "${digest}" ]] || return 0
+  version_of "${ref%:*}@${digest}"
 }
 
 firmware() {
@@ -78,7 +85,9 @@ check() {
   ref="$(tracked)"
   [[ -n "${ref}" ]] || { log "this device follows no registry image"; return 0; }
   out="$(bootc upgrade --check 2>&1)" || { log "${out}"; return 1; }
-  if grep -q 'already staged' <<<"${out}"; then
+  # bootc says "Update already staged" or "No changes in staged image" when
+  # the newest release waits for the next boot.
+  if grep -q -e 'already staged' -e 'No changes in staged image' <<<"${out}"; then
     write_state staged "$(staged_version)"
   elif grep -q '^No changes in' <<<"${out}"; then
     write_state current

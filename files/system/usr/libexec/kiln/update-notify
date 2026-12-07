@@ -21,8 +21,11 @@ metered="$(value metered)"
 firmware="$(value firmware)"
 release="kiln${version:+ ${version}}"
 
-# Each finding is told once, however often the check repeats it.
-finding="${status} ${version} ${metered} ${firmware}"
+# Each finding is told once, however often the check repeats it. A release on
+# offer is told again when the link turns metered, since then it waits for
+# the owner.
+finding="${status} ${version} ${firmware}"
+[[ "${status}" != available ]] || finding+=" ${metered}"
 [[ "$(cat "${SEEN}" 2>/dev/null)" != "${finding}" ]] || exit 0
 mkdir -p "${SEEN%/*}"
 echo "${finding}" >"${SEEN}"
