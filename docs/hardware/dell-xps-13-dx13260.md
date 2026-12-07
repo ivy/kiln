@@ -188,7 +188,18 @@ The CPU is family 6, model 204 (`0xCC`), stepping 3, from the CPUID `000C06C3` t
 ### Wi-Fi and Bluetooth
 
 - **Wi-Fi.** Dell fits the BE211 to Core Ultra models (`documented`, *Specifications*). `iwlwifi` maps `0xE440`/`0xE340` to the `sc` MAC and names the WH radio "BE211" (`source`, v7.3.6 `drivers/net/wireless/intel/iwlwifi/pcie/drv.c`). Fedora 45 ships `iwlwifi-sc-a0-wh-b0-c101` through `c109` (`source`, `linux-firmware` 20261124). On this unit it is `8086:e440`, and `iwlwifi` loads `sc-a0-wh-b0-c107.ucode` (version 107.1b444747.0) with the `iwlmld` op mode (`measured`). On a 6 GHz access point that offers HE but not EHT, it associated at 160 MHz with a receive rate of 960 Mbit/s (HE-MCS 9, one stream) (`measured`, `iw dev wlp0s20f3 link`); the phy advertises EHT capabilities (`measured`, `iw phy`).
-- **Wi-Fi 7 (EHT) receive bug.** Omarchy disables 802.11be on `8086:e440` and `8086:272b` because "iwlwifi's EHT RX path is broken", citing the XPS 14 and 16 (`source`, Omarchy v4.0.4 `install/hardware/intel/fix-wifi7-eht.sh`). Whether the bug affects this model on kernel 7.3.6 is `unknown`.
+- **Wi-Fi 7 (EHT) receive bug.** Omarchy disables 802.11be on `8086:e440` and `8086:272b` because "iwlwifi's EHT RX path is broken", citing the XPS 14 and 16 (`source`, Omarchy v4.0.4 `install/hardware/intel/fix-wifi7-eht.sh`). Whether the bug affects this model on kernel 7.3.6 is `unknown`. kiln doesn't run Omarchy's install-time hardware fixes, and on this unit `iwlwifi`'s `disable_11be` is `N` and the phy advertises EHT, so 802.11be is on (`measured`, `/sys/module/iwlwifi/parameters`, `iw phy`).
+- **Throughput.** On a 6 GHz Wi-Fi 6E access point (HE only, 160 MHz, signal −59 to −60 dBm), the link received at HE-MCS 6 to 8 with two streams (1297 to 1730 Mbit/s) and transmitted at HE-MCS 3 to 4 (576 to 865 Mbit/s) (`measured`, `iw dev wlp0s20f3 link`, 2026-12-07). Over a gigabit WAN, four parallel HTTPS downloads moved 751 to 805 Mbit/s, while the round-trip time to 1.1.1.1 rose from 13 ms idle to an average of 21 to 23 ms and a maximum of 52 ms; four parallel uploads moved 195 Mbit/s, averaging 16 ms with a maximum of 34 ms (`measured`, commands below). Power save was off and the regulatory domain was US (`measured`, `iw dev wlp0s20f3 get power_save`, `iw reg get`). Whether the upload is held back by the transmit rate or by the site's WAN is `unknown`: telling them apart needs `iperf3` to a wired host on the same LAN, and none was available. No EHT access point has been measured.
+
+```bash
+iw dev wlp0s20f3 link
+ping -i 0.2 1.1.1.1    # alongside each transfer, for latency under load
+# Four of these in parallel, each four times in a row:
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' 'https://speed.cloudflare.com/__down?bytes=25000000'
+# Four of these in parallel, each sending 50 MB from /dev/urandom:
+curl -s -o /dev/null --data-binary @up.bin 'https://speed.cloudflare.com/__up'
+```
+
 - **Bluetooth.** Dell documents Bluetooth 6.0 (`documented`, *Specifications*). `btintel_pcie` binds `0xE476` (PTL-H404) and `0xE376` (PTL-H484) (`source`, v7.3.6 `drivers/bluetooth/btintel_pcie.c`). It loads `intel/ibt-00a0-01a1-iml.sfi` and `ibt-00a0-01a1-pci.sfi`, firmware version 110-44.26, build 2026.44, with DDC parameters from `ibt-00a0-01a1-pci.ddc` (`measured`, kernel log). On Wildcat Lake, `btintel_pcie` fails to enter D2 on every s2idle suspend with Omarchy's kernel (`report`, [omarchy#21216](https://github.com/omacom/omarchy/issues/21216); other platform).
 
 ### Audio
