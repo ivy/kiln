@@ -439,7 +439,7 @@ def bootstrap_device(passphrase, before_reboot=lambda: None):
     print(out)
     check("kiln-bootstrap succeeds", status == 0, f"exit {status}")
     check("it would enroll the device in Tailscale under its hostname",
-          "dry run: tailscale up --hostname=kiln-test --netfilter-mode=on" in out)
+          "dry run: tailscale up --hostname=kiln-test --netfilter-mode=nodivert" in out)
     check("it prints the host keys' fingerprints", "SSH host keys of kiln-test:" in out and "SHA256:" in out)
 
     def device():
