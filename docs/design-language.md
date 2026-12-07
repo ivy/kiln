@@ -34,6 +34,13 @@ A state is never shown by colour alone: an icon or a word goes with it.
 - The wordmark is `kiln` in lowercase, light weight and widely letter-spaced.
 - The wallpapers are the same night sky and mountains, in dark and light variants.
 
+## Iconography
+
+- Icons are the mark's line: one weight, round caps and joins, straight segments and gentle angles, in `accent` on dark surfaces.
+- Status icons sit on a 24-unit grid. A level (signal, volume, charge) is shown by how many parts are lit, and the unlit parts are drawn as hairlines rather than in a fainter colour, so they survive a one-colour icon font.
+- App icons are rounded night-sky tiles with layered peaks along the foot and one glyph on them, installed as the Kiln icon theme. Apps without one keep Yaru's purple icons.
+- Generated art starts from [art/style.md](../art/style.md) and is kept with a record of how it was made ([art/README.md](../art/README.md)).
+
 ## Interaction
 
 - Tiling first and keyboard first, and everything is also reachable with a pointer.

@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        4.kiln%{?dist}
+Release:        5.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -16,6 +16,7 @@ BuildArch:      noarch
 
 BuildRequires:  ImageMagick
 BuildRequires:  librsvg2-tools
+BuildRequires:  python3
 BuildRequires:  rsms-inter-fonts
 # Image.Text, for messages, needs the label plugin; Plymouth's dracut module
 # copies the theme's Inter into the initramfs.
@@ -28,8 +29,9 @@ kiln's Beyond the Horizon look: a Plymouth theme with the night sky over the
 mountains, kiln's mark and wordmark, a progress bar while booting and an
 "Unlock Disk" field for the disk passphrase; an SDDM login screen with the
 time, the owner's name and a password field; the dark and light
-wallpapers; and the Kiln and Kiln Light desktop themes for Omarchy, in
-Catppuccin Mocha and Latte with a mauve accent.
+wallpapers; the Kiln and Kiln Light desktop themes for Omarchy, in
+Catppuccin Mocha and Latte with a mauve accent; and the Kiln icon theme,
+whose app icons are night-sky tiles with a mauve line glyph.
 
 %prep
 %setup -q -c -T
@@ -46,6 +48,8 @@ install -d %{buildroot}%{_datadir}/sddm/themes
 cp -a sddm/kiln %{buildroot}%{_datadir}/sddm/themes/kiln
 install -d %{buildroot}%{_datadir}/omarchy/themes
 cp -a out/omarchy-themes/. %{buildroot}%{_datadir}/omarchy/themes/
+install -d %{buildroot}%{_datadir}/icons
+cp -a out/icons/Kiln %{buildroot}%{_datadir}/icons/Kiln
 install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
 install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymouth-fonts.conf
 
@@ -55,9 +59,13 @@ install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymo
 %{_datadir}/sddm/themes/kiln
 %{_datadir}/omarchy/themes/kiln
 %{_datadir}/omarchy/themes/kiln-light
+%{_datadir}/icons/Kiln
 %{_datadir}/kiln/branding
 
 %changelog
+* Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-5.kiln
+- The Kiln icon theme, with app icons in kiln's look, for the Kiln theme
+
 * Sun Dec 06 2026 Ivy Evans <ivy@ivyevans.net> - 1-4.kiln
 - Inter as the boot splash's text font in the initramfs
 

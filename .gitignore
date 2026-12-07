@@ -1,2 +1,5 @@
 /out/
 bin/__pycache__/
+
+# Secrets for local tools, such as bin/kiln-art's OPENAI_API_KEY.
+.env

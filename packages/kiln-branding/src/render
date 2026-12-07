@@ -5,8 +5,9 @@
 #   OUT/backgrounds/kiln/    the wallpapers
 #   OUT/omarchy-themes/      the Kiln and Kiln Light Omarchy themes, whose
 #                            backgrounds link to the wallpapers
+#   OUT/icons/Kiln/          the Kiln icon theme: app icons over Yaru's
 # Sizes are for a screen 1600 pixels tall; the theme scales them to the screen.
-# Needs rsvg-convert, ImageMagick and the Inter font.
+# Needs rsvg-convert, ImageMagick, Python 3 and the Inter font.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,3 +53,8 @@ for variant in kiln:dark kiln-light:light; do
   magick "${BACKGROUNDS}/${wallpaper}.png" -filter Lanczos -resize 900x -strip \
     -define png:exclude-chunks=date,time,tEXt,zTXt,iTXt "${OMARCHY_THEMES}/${theme}/preview.png"
 done
+
+# The Kiln icon theme, which the Kiln Omarchy theme selects.
+mkdir -p "${OUT}/icons/Kiln"
+install -m 0644 "${SRC}/icons/index.theme" "${OUT}/icons/Kiln/"
+python3 "${SRC}/icons/draw-apps.py" "${OUT}/icons/Kiln/scalable/apps" >/dev/null

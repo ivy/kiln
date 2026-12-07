@@ -1,0 +1,31 @@
+{
+  "generated": "2026-12-07T08:57:56+00:00",
+  "endpoint": "edits",
+  "model": "gpt-image-2.6-sunburst",
+  "style": null,
+  "prompt": "A design board of 16 user-interface icons for a desktop status bar, arranged in a clean 4x4 grid on a flat very dark navy background (#11111b), each icon drawn in a single soft lavender-mauve line (#cba6f7) of uniform stroke weight with round caps and round joins, no fills, no gradients, no shadows, no text labels. The style matches the reference image: an icon language built from straight line segments and gentle angles, like a minimalist mountain-line logo, precise and quiet. Icons, in order: (1) launcher / search, (2) control center sliders, (3) notification bell, (4) notification bell with a dot, (5) wifi full strength, (6) wifi two bars, (7) wifi disconnected, (8) ethernet cable, (9) speaker volume high, (10) speaker volume low, (11) speaker muted, (12) battery full, (13) battery half, (14) battery low, (15) battery charging, (16) power. Every icon sits on the same invisible 24x24 grid, same optical size, generous whitespace between icons.",
+  "size": "1024x1024",
+  "quality": "high",
+  "background": "auto",
+  "output_format": "png",
+  "references": [
+    {
+      "file": "art/references/mark.png",
+      "sha256": "057f56b7c4c914e1c8d045fc152a3a498f0d2c53412400d311985b6c07e0ec44"
+    }
+  ],
+  "output_sha256": "4126c182a58b756d68eb4973458db41154219467a4d6fe81d47edc19c34d73bf",
+  "usage": {
+    "input_tokens": 1280,
+    "input_tokens_details": {
+      "image_tokens": 1024,
+      "text_tokens": 256
+    },
+    "output_tokens": 1756,
+    "output_tokens_details": {
+      "image_tokens": 1756,
+      "text_tokens": 0
+    },
+    "total_tokens": 3036
+  }
+}
