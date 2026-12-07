@@ -38,9 +38,11 @@ if skopeo inspect --raw "docker://${repo}:git-${sha:0:12}" >/dev/null 2>&1 ||
 fi
 git cat-file -e "${sha}^{commit}" 2>/dev/null || git fetch --quiet origin
 work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-dev.XXXXXX")"
-cleanup() { git worktree remove --force "${work}" 2>/dev/null || rm -rf "${work}"; }
+cleanup() { git -C "${checkout}" worktree remove --force "${work}" 2>/dev/null || rm -rf "${work}"; }
 trap cleanup EXIT
 git worktree add --quiet --detach "${work}" "${sha}"
+# From the worktree: kiln-tools runs its container in the current directory.
+cd "${work}"
 sudo -n env ${auth:+REGISTRY_AUTH_FILE="${auth}"} "${work}/bin/kiln-release" "${repo}"'
 
 main() {
