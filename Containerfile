@@ -77,6 +77,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/ttf-ia-writer /packages/ttf-ia-writer
 RUN /packages/rpmbuild ttf-ia-writer /out
 
+FROM ${BUILDER} AS pkg-ttf-firacode-nerd-mono
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/ttf-firacode-nerd-mono /packages/ttf-firacode-nerd-mono
+RUN /packages/rpmbuild ttf-firacode-nerd-mono /out
+
 FROM ${BUILDER} AS pkg-ttf-jetbrains-mono-nerd-basic
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/ttf-jetbrains-mono-nerd-basic /packages/ttf-jetbrains-mono-nerd-basic
@@ -121,6 +126,7 @@ COPY --from=pkg-omawrite /out/RPMS/ /omawrite/
 COPY --from=pkg-tensaku /out/RPMS/ /tensaku/
 COPY --from=pkg-tobi-try /out/RPMS/ /tobi-try/
 COPY --from=pkg-ttf-ia-writer /out/RPMS/ /ttf-ia-writer/
+COPY --from=pkg-ttf-firacode-nerd-mono /out/RPMS/ /ttf-firacode-nerd-mono/
 COPY --from=pkg-ttf-jetbrains-mono-nerd-basic /out/RPMS/ /ttf-jetbrains-mono-nerd-basic/
 COPY --from=pkg-ttfx /out/RPMS/ /ttfx/
 COPY --from=pkg-tzupdate /out/RPMS/ /tzupdate/
@@ -204,13 +210,22 @@ RUN --mount=type=tmpfs,target=/run \
 # kiln's own boot splash, disk unlock, login screen and desktop theme, from
 # kiln-branding, in place of Omarchy's. The initramfs regenerated below takes
 # the Plymouth theme and its font. A new account starts on the Kiln theme,
-# where Omarchy's first login picks Tokyo Night.
+# where Omarchy's first login picks Tokyo Night, and with FiraCode Nerd Font
+# Mono wherever Omarchy names its monospace font, JetBrains Mono.
 RUN plymouth-set-default-theme kiln \
     && sed -i 's/^Theme=.*/Theme=kiln/' /usr/share/omarchy/etc-overrides/plymouth-plymouthd.conf \
     && grep -q '^Current=omarchy$' /etc/sddm.conf.d/10-theme.conf \
     && sed -i 's/^Current=.*/Current=kiln/' /etc/sddm.conf.d/10-theme.conf \
     && [ "$(grep -c 'omarchy-theme-set "Tokyo Night"' /usr/share/omarchy/install/user/theme.sh)" = 2 ] \
-    && sed -i 's/omarchy-theme-set "Tokyo Night"/omarchy-theme-set Kiln/' /usr/share/omarchy/install/user/theme.sh
+    && sed -i 's/omarchy-theme-set "Tokyo Night"/omarchy-theme-set Kiln/' /usr/share/omarchy/install/user/theme.sh \
+    && for file in /usr/share/fontconfig/conf.avail/50-omarchy.conf /usr/share/omarchy/default/foot/screensaver.ini \
+         /etc/skel/.config/alacritty/alacritty.toml /usr/share/omarchy/config/alacritty/alacritty.toml \
+         /etc/skel/.config/foot/foot.ini /usr/share/omarchy/config/foot/foot.ini \
+         /etc/skel/.config/ghostty/config /usr/share/omarchy/config/ghostty/config \
+         /etc/skel/.config/kitty/kitty.conf /usr/share/omarchy/config/kitty/kitty.conf; do \
+         grep -q 'JetBrainsMono Nerd Font' "${file}" || { echo "${file} no longer names JetBrains Mono" >&2; exit 1; }; \
+         sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
+       done
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's
