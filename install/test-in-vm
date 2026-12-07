@@ -249,10 +249,14 @@ def installer_report():
           state.get("SecureBoot") == "1" and state.get("SetupMode") == "0" and state.get("kiln") == "yes")
 
 
-def install(image, track, release, http_boot=False):
+def install(image, track, release, http_boot=False, reinstall=False):
+    """Installs IMAGE. With reinstall, onto the disk the VM has already, its
+    firmware sent to the installer's URL for one boot, as a device with an
+    OS is sent there from its boot menu."""
     global KS
     os.makedirs(WORK, mode=0o700, exist_ok=True)
-    vm("destroy")
+    if not reinstall:
+        vm("destroy")
     if release:
         manifest = release_manifest(image)
         keys = os.path.join(ROOT, "keys/release")
@@ -273,12 +277,16 @@ def install(image, track, release, http_boot=False):
             "--expires-in", f"{EXPIRES} minutes", *registry,
             "--console", "ttyS0", "--poweroff", stdout=ks)
 
-    vm("create", "--keys", keys, "--disk-size", "64G")
+    if reinstall:
+        vm("stop")
+    else:
+        vm("create", "--keys", keys, "--disk-size", "64G")
     if http_boot:
         if os.path.exists(os.path.join(PROVISION, "env")):
             provision("down")
         provision("up", "--lan", "10.0.2.2", "--port", PROVISION_PORT, "--kickstart", KS)
-        vm("start", "--http-boot", f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI")
+        shim = f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI"
+        vm("start", "--boot-uri" if reinstall else "--http-boot", shim)
     else:
         oemdrv = os.path.dirname(KS)
         env = dict(os.environ, KILN_TOOLS_VOLUMES=WORK)

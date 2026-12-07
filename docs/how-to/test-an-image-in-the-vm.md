@@ -78,3 +78,13 @@ install/test-lifecycle 127.0.0.1:5050/kiln-rehearsal@sha256:… … … [OLDER]
 It writes local state (an edited `/etc/hosts`, a new file in `/etc`, one in `/var` and one in the owner's home), then for each release moves `stable` to it, signed with the test key for the name the guest follows, runs `bootc upgrade` and reboots with `systemctl reboot`. Each step prints a snapshot: booted and rollback digests, ESP usage, UKIs and loader entries on the ESP, images and size of `/sysroot/composefs`. Then `bootc rollback`, and with `OLDER`, an upgrade onto the older Fedora and back. The log is in `~/.cache/kiln/lifecycle/`; what it found is in [device-lifecycle.md](../reference/device-lifecycle.md).
 
 The VM's disk passphrase is typed at the serial console's prompt, or on the keyboard when the prompt is only on the screen.
+
+## Check what it refuses
+
+[test-negative](../../install/test-negative) checks that the same VM fails closed, then reinstalls it. It takes a rehearsal that is neither the booted image nor its rollback, and an older dated rehearsal:
+
+```bash
+install/test-negative 127.0.0.1:5050/kiln-rehearsal@sha256:… 127.0.0.1:5050/kiln-rehearsal@sha256:…
+```
+
+It swaps one file's composefs object for other bytes and reads the file; pushes the first rehearsal's image, altered by an annotation, unsigned and signed with a throwaway key, and runs `bootc switch` to each; asks `bin/kiln-promote --rehearse` to promote the older rehearsal; boots the disk, through an overlay, in a second VM whose firmware enrolls only `keys/release`; and reinstalls the disk through the network install, sent there by the firmware's next-boot entry. The log is in `~/.cache/kiln/negative/`; what it found is in [what-a-device-refuses.md](../reference/what-a-device-refuses.md).
