@@ -44,6 +44,10 @@ ssh -p 2222 127.0.0.1
 
 `bin/kiln-console` logs in with the password in `~/.cache/kiln/console-password`.
 
+`bin/kiln-vm-x86 keys CHORD...` presses keys at the guest's display, QEMU key codes joined by `+` (`meta_l+ret`, `esc`), and `type FILE` types a file's first line and Enter, as at a password field, without the text reaching a command line.
+
+The display is `virtio-vga` with no 3D acceleration, on which Hyprland renders in software. `start --gl /dev/dri/renderD128` gives the guest `virtio-vga-gl` instead, rendered on that host GPU with `egl-headless`; screenshots work either way.
+
 ## Stop and clean up
 
 ```bash
