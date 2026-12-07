@@ -2,6 +2,7 @@
 # Promote a verified kiln release from candidate to stable.
 #
 #   sudo bin/kiln-promote REPO DIGEST --device HOST
+#   bin/kiln-promote --rehearse REPO DIGEST --device HOST
 #
 # DIGEST is a release's index in REPO, as bin/kiln-release printed it. kiln is
 # tested on the device it runs on, not in a VM first (docs/reference/
@@ -21,25 +22,42 @@
 # does: podman login's default file, or REGISTRY_AUTH_FILE. HOST is reached
 # over ssh as the user who ran sudo; KILN_SSH names a command to use instead
 # of ssh, such as a script that adds options.
+#
+# --rehearse runs the same checks against a rehearsal (bin/kiln-release
+# --rehearse): a plain-HTTP registry, no login, signatures verified against
+# the test image key in ~/.cache/kiln/test-keys, as the calling user.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-readonly KEY="${ROOT}/keys/release/image.pub"
 readonly DATED='^[0-9]+\.[0-9]{8}\.[0-9]+$'
 
 log() { echo "kiln-promote: $*" >&2; }
 die() { log "$*"; exit 1; }
 
 # Runs skopeo in kiln's tools container with the registry login readable.
+# Over plain HTTP, the subcommand's TLS options follow it.
 skopeo_() {
+  local command="$1"
+  shift
+  local tls=()
+  if [[ -n "${insecure}" ]]; then
+    case "${command}" in
+      copy) tls=(--src-tls-verify=false --dest-tls-verify=false) ;;
+      *) tls=(--tls-verify=false) ;;
+    esac
+  fi
   KILN_TOOLS_VOLUMES="$(dirname "${auth}") ${work}" "${ROOT}/bin/kiln-tools" \
-    env REGISTRY_AUTH_FILE="${auth}" skopeo "$@"
+    env REGISTRY_AUTH_FILE="${auth}" skopeo "${command}" "${tls[@]}" "$@"
 }
 
-# Runs a command on the device, as the user who ran sudo.
+# Runs a command on the device, as the user who ran sudo, if anyone did.
 on_device() {
-  runuser -u "${SUDO_USER}" -- "${KILN_SSH:-ssh}" "${device}" "$@"
+  if [[ -n "${SUDO_USER:-}" ]]; then
+    runuser -u "${SUDO_USER}" -- "${KILN_SSH:-ssh}" "${device}" "$@"
+  else
+    "${KILN_SSH:-ssh}" "${device}" "$@"
+  fi
 }
 
 # Prints the dated release tag that names DIGEST, if one does.
@@ -55,24 +73,34 @@ dated_tag() {
 }
 
 main() {
-  [[ $# -eq 4 && "$3" == --device ]] || die "usage: kiln-promote REPO DIGEST --device HOST"
+  insecure=""
+  key="${ROOT}/keys/release/image.pub"
+  if [[ "${1:-}" == --rehearse ]]; then
+    insecure=1
+    key="${HOME}/.cache/kiln/test-keys/image.pub"
+    shift
+  fi
+  [[ $# -eq 4 && "$3" == --device ]] || die "usage: kiln-promote [--rehearse] REPO DIGEST --device HOST"
   repo="$1"
   local digest="$2"
   device="$4"
   [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || die "DIGEST is sha256:<64 hex digits>, not ${digest}"
-  [[ ${EUID} -eq 0 && -n "${SUDO_USER:-}" ]] || die "promotion pushes with root's login: run it with sudo"
+  [[ -n "${insecure}" || (${EUID} -eq 0 && -n "${SUDO_USER:-}") ]] ||
+    die "promotion pushes with root's login: run it with sudo"
   case "${repo##*/}" in
     *-dev) die "${repo} is a development repository; its images are never promoted" ;;
   esac
-  if [[ -n "${REGISTRY_AUTH_FILE:-}" ]]; then
+  work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-promote.XXXXXX")"
+  trap 'rm -rf "${work}"' EXIT
+  if [[ -n "${insecure}" ]]; then
+    auth="${work}/auth.json"
+    echo '{"auths": {}}' >"${auth}"
+  elif [[ -n "${REGISTRY_AUTH_FILE:-}" ]]; then
     auth="${REGISTRY_AUTH_FILE}"
   else
     auth="/run/containers/0/auth.json"
   fi
   [[ -r "${auth}" ]] || die "can't read ${auth}: run sudo podman login ${repo%%/*}, or set REGISTRY_AUTH_FILE"
-
-  work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-promote.XXXXXX")"
-  trap 'rm -rf "${work}"' EXIT
   echo '{"default": [{"type": "insecureAcceptAnything"}]}' >"${work}/accept.json"
 
   tags="$(skopeo_ list-tags "docker://${repo}" | "${ROOT}/bin/kiln-tools" jq -r '.Tags[]')"
@@ -88,10 +116,11 @@ main() {
   log "${repo}@${digest} is release ${dated}"
 
   log "verifying its signature"
-  KILN_TOOLS_VOLUMES="$(dirname "${auth}")" "${ROOT}/bin/kiln-tools" env REGISTRY_AUTH_FILE="${auth}" \
-    cosign verify --key "${KEY}" --insecure-ignore-tlog=true "${repo}@${digest}" >/dev/null 2>"${work}/cosign" || {
+  KILN_TOOLS_VOLUMES="$(dirname "${auth}") $(dirname "${key}")" "${ROOT}/bin/kiln-tools" \
+    env REGISTRY_AUTH_FILE="${auth}" cosign verify --key "${key}" --insecure-ignore-tlog=true \
+    ${insecure:+--allow-http-registry} "${repo}@${digest}" >/dev/null 2>"${work}/cosign" || {
     grep -v WARNING "${work}/cosign" >&2
-    die "the signature on ${repo}@${digest} doesn't verify against ${KEY}"
+    die "the signature on ${repo}@${digest} doesn't verify against ${key}"
   }
 
   local stable=""
