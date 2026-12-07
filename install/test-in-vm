@@ -162,6 +162,27 @@ def console(*commands):
     return out.stdout
 
 
+def in_background(name, command, timeout):
+    """Runs a long command as a transient unit, since a console command must
+    finish in two minutes, and returns its output once it exits. A marker
+    the harness looks for is split in the command, since the console echoes
+    the command."""
+    name = re.sub(r"[^A-Za-z0-9-]+", "-", name)
+    logf = f"/var/tmp/{name}.log"
+    out = console(f"rm -f {logf}; systemd-run --unit={name} --collect -p StandardOutput=append:{logf} "
+                  f"-p StandardError=append:{logf} bash -c 'start=$(date +%s); {command}; "
+                  f"echo kiln-step-exit=$? seconds=$(( $(date +%s) - start ))' && echo KV 'start'ed")
+    if "KV started" not in out:
+        sys.exit(f"couldn't start {name}:\n{out}")
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(20)
+        out = console(f"cat {logf}")
+        if "kiln-step-exit=" in out:
+            return out
+    sys.exit(f"{name} didn't finish in {timeout}s")
+
+
 def sign_for_guest(image, track):
     """Tags IMAGE's digest as TRACK and signs it for the name the guest uses."""
     host = lambda ref: ref.replace("10.0.2.2:", "127.0.0.1:", 1)

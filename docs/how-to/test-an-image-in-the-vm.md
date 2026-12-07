@@ -79,6 +79,16 @@ It writes local state (an edited `/etc/hosts`, a new file in `/etc`, one in `/va
 
 The VM's disk passphrase is typed at the serial console's prompt, or on the keyboard when the prompt is only on the screen.
 
+## Check the unlock
+
+[test-unlock](../../install/test-unlock) takes the same VM and a rehearsal, upgrades to it unless the VM runs it already, and checks what happens at the disk passphrase prompt: a passphrase typed five minutes late still boots, wrong ones power the VM off without a shell, and holding Space at power-on shows the boot menu, whose second entry boots the previous deployment.
+
+```bash
+install/test-unlock 127.0.0.1:5050/kiln-rehearsal@sha256:…
+```
+
+`KILN_UNLOCK_WAIT` sets the wait in seconds. Screenshots and the log are in `~/.cache/kiln/unlock/TIME/`.
+
 ## Check what it refuses
 
 [test-negative](../../install/test-negative) checks that the same VM fails closed, then reinstalls it. It takes a rehearsal that is neither the booted image nor its rollback, and an older dated rehearsal:

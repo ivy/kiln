@@ -43,5 +43,7 @@ These survive every upgrade, the rollback and both Fedora majors:
 
 ## Booting
 
-- **The disk passphrase must be typed within 45 seconds of the prompt.** After that the initramfs gives up waiting for the root device and enters emergency mode ([upstream-issues.md](../upstream-issues.md#systemd-262-an-unanswered-passphrase-prompt-on-a-gpt-auto-root-ends-in-emergency-mode-after-45-seconds)).
+- **The disk passphrase prompt waits as long as the owner takes.** In the VM a passphrase typed five minutes after the prompt unlocks and boots (`install/test-unlock`).
+- **A second wrong passphrase powers the device off**, with no shell offered. systemd-cryptsetup makes three tries, and in a boot from a measured UKI the first goes to the TPM (systemd's `src/cryptsetup/cryptsetup.c`), so two are left for passphrases. The command line carries `rd.shell=0`, so any failure before the root is mounted does the same.
+- **The boot menu reaches the previous deployment**: holding Space as the device starts shows systemd-boot's menu, and its second entry boots the rollback.
 - **Fedora 44's systemd-stub adds no serial `console=`**, unlike Fedora 45's, so a Fedora 44 build asks for the passphrase only on the screen; the VM tests type it on the keyboard then.

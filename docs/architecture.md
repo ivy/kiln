@@ -96,6 +96,7 @@ The OS, the device's identity, the developer environment and user data each have
 Unlocking the disk and logging in are separate acts, and only the second says who is at the keyboard:
 
 - **The disk** unlocks with the owner's passphrase at the console, or the recovery key.
+- **The unlock prompt waits** as long as the owner takes. A failed unlock, or any other failure before the root is mounted, power the device off: the initramfs never opens a shell, because its root shell asks for no password and runs inside the measured boot that the TPM unlocks for. A deployment that won't boot is left from the boot menu for the previous one.
 - **The session** follows. After the disk unlocks at the console the display manager logs the owner in, because the disk's secret was typed at the keyboard. That includes the recovery key: whether a recovery-key unlock should end at the login screen instead is open.
 - **Unattended reboots**, such as an agent applying an update, unlock the disk once from the TPM through a key that is wiped early in the next boot, and that boot ends at the login screen ([reboot-unattended.md](how-to/reboot-unattended.md)).
 - **The session locks before the machine sleeps:** the desktop shell holds a sleep-delay inhibitor until its lock screen is up, and resuming needs the owner's password.
