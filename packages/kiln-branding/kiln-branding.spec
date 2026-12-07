@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        6.kiln%{?dist}
+Release:        7.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -30,8 +30,8 @@ mountains, kiln's mark and wordmark, a progress bar while booting and an
 "Unlock Disk" field for the disk passphrase; an SDDM login screen with the
 time, the owner's name and a password field; the dark and light
 wallpapers; the Kiln and Kiln Light desktop themes for Omarchy, in
-Catppuccin Mocha and Latte with a mauve accent; and the Kiln icon theme,
-whose app icons are dark tiles tinted from each app's accent.
+Catppuccin Mocha and Latte with a mauve accent; and the Kiln and Kiln Light
+icon themes, whose app icons are tiles tinted from each app's accent.
 
 %prep
 %setup -q -c -T
@@ -49,7 +49,7 @@ cp -a sddm/kiln %{buildroot}%{_datadir}/sddm/themes/kiln
 install -d %{buildroot}%{_datadir}/omarchy/themes
 cp -a out/omarchy-themes/. %{buildroot}%{_datadir}/omarchy/themes/
 install -d %{buildroot}%{_datadir}/icons
-cp -a out/icons/Kiln %{buildroot}%{_datadir}/icons/Kiln
+cp -a out/icons/Kiln out/icons/Kiln-Light %{buildroot}%{_datadir}/icons/
 install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
 install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymouth-fonts.conf
 
@@ -60,9 +60,13 @@ install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymo
 %{_datadir}/omarchy/themes/kiln
 %{_datadir}/omarchy/themes/kiln-light
 %{_datadir}/icons/Kiln
+%{_datadir}/icons/Kiln-Light
 %{_datadir}/kiln/branding
 
 %changelog
+* Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-7.kiln
+- The Kiln Light icon theme, pale tiles for light mode, for Kiln Light
+
 * Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-6.kiln
 - App icons redrawn to the dock and app icon style guide, with a gallery icon
 - Kiln Light uses the Kiln icon theme too

@@ -40,6 +40,8 @@ Use Catppuccin Mocha as the foundation, with distinct application accents.
 
 Backgrounds should use darker, desaturated derivatives of their corresponding accent colours. Foreground symbols should provide clear contrast without appearing luminous.
 
+In light mode the icons take Catppuccin Latte's accents on pale tiles, the accent lifted toward white, with the symbol in the deeper accent. They were drawn by giving the image model the dark icons as a reference ([art/boards/app-icons-light-1.png](../art/boards/app-icons-light-1.png)), so the two sets keep one geometry.
+
 ## Dock surface
 
 - Floating, horizontally centred container.

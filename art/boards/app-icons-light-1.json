@@ -1,0 +1,34 @@
+{
+  "generated": "2026-12-07T09:34:11+00:00",
+  "endpoint": "edits",
+  "model": "gpt-image-2.6-sunburst",
+  "size": "1536x1024",
+  "quality": "high",
+  "background": "auto",
+  "output_format": "png",
+  "style": {
+    "file": "art/style.md",
+    "sha256": "09edda709e6a2f1cbb90ca6d1e22c0b4b8d81bf239d7c58314437a6bf265f75b"
+  },
+  "prompt": "The light-mode versions of the six application icons in the reference image, for a light desktop theme in Catppuccin Latte (base #eff1f5, mantle #e6e9ef, crust #dce0e8, text #4c4f69). Lay them out exactly as in the reference: the same 3x2 grid, the same rounded-square tiles, the same symbols at the same size and position, the same overlapping angular horizon shapes across the lower part of each tile, and the same thin border lit from above. Follow the reference's layout and geometry, not its colours. In light mode each tile is a pale, softly tinted surface derived from its app's Latte accent (terminal green #40a02b, browser blue #1e66f5, files mauve #8839ef, notes yellow #df8e1d, passwords peach #fe640b, gallery pink #ea76cb), the horizon shapes are gentle mid-tone washes of that accent, and the symbol is drawn in the deeper accent so it has clear contrast on the pale tile without looking luminous. Matte, engineered, not decorated: no stars, no glow, no gloss, no shadows beyond a faint one under each tile. Background: flat #e6e9ef.",
+  "references": [
+    {
+      "file": "art/references/app-icons-dark.png",
+      "sha256": "27221be727d94096568750e243d49881be279a7ef1750d2106717f0e866af0f0"
+    }
+  ],
+  "output_sha256": "9e19dc859a8276fe31898ecc160420144863c556a89d449b493bb02fdf80daa7",
+  "usage": {
+    "input_tokens": 1135,
+    "input_tokens_details": {
+      "image_tokens": 704,
+      "text_tokens": 431
+    },
+    "output_tokens": 1372,
+    "output_tokens_details": {
+      "image_tokens": 1372,
+      "text_tokens": 0
+    },
+    "total_tokens": 2507
+  }
+}
