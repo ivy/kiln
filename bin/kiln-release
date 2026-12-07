@@ -29,7 +29,8 @@
 # --rehearse runs the same steps against KILN_RELEASE_REPO (default
 # 127.0.0.1:5050/kiln-rehearsal) over plain HTTP, as the calling user with
 # ~/.cache/kiln/test-keys. Given IMAGE, a local image built with
-# bin/kiln-build --sign test, it releases that instead of building.
+# bin/kiln-build --sign test, it releases that instead of building; its boot
+# menu entry keeps the version it was built with (KILN_VERSION).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -197,18 +198,29 @@ main() {
     log "copying the pinned base images to ${KILN_BASE_MIRROR}"
     REGISTRY_AUTH_FILE="${auth}" "${ROOT}/bin/kiln-bases" copy "${KILN_BASE_MIRROR}"
   fi
+  # The dated tag is decided before the build, which writes it into the UKI
+  # for the boot menu, from the Fedora release of the base image.
+  local fedora base
   if [[ -z "${image}" ]]; then
-    image="localhost/kiln:release-${sha:0:12}"
-    log "building ${image}, signed with the ${sign} db key"
-    "${ROOT}/bin/kiln-build" --sign "${sign}" "${platform}" "${image}"
+    "${ROOT}/bin/kiln-bases" pull
+    base="$(sed -n 's/^ARG BASE=//p' "${ROOT}/Containerfile")"
+    fedora="$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "${base}")"
+    fedora="${fedora%%.*}"
+  else
+    fedora="$(podman run --rm --entrypoint rpm "${image}" -E %fedora)"
   fi
-  local fedora
-  fedora="$(podman run --rm --entrypoint rpm "${image}" -E %fedora)"
   date="$(date -u +%Y%m%d)"
   while grep -qxF "${fedora}.${date}.${serial}" <<<"${existing}"; do
     serial=$((serial + 1))
   done
   dated="${fedora}.${date}.${serial}"
+  if [[ -z "${image}" ]]; then
+    image="localhost/kiln:release-${sha:0:12}"
+    log "building ${image} as ${dated}, signed with the ${sign} db key"
+    KILN_VERSION="${dated}" "${ROOT}/bin/kiln-build" --sign "${sign}" "${platform}" "${image}"
+    [[ "$(podman run --rm --entrypoint rpm "${image}" -E %fedora)" == "${fedora}" ]] ||
+      die "${image} isn't built on Fedora ${fedora}, which its base image's label names"
+  fi
 
   # Pushes the image by digest and the index under its dated tag.
   log "pushing ${repo}:${dated}"

@@ -22,6 +22,10 @@
 # when the image store lacks them and it is set (bin/kiln-bases), so a build
 # works after upstream drops a pin.
 #
+# KILN_VERSION names the release the build becomes, such as 45.20261207.8,
+# for the boot menu (Containerfile.seal); bin/kiln-release sets it, and it
+# defaults to dev.SHA, the checkout's commit.
+#
 # KILN_SB_KEY_SOURCE says how the key is read: "file" (the default), or
 # "provider:NAME" for an OpenSSL provider such as pkcs11, with db.key holding
 # the key's URI instead of the key. KILN_BUILD_MEMORY and KILN_BUILD_CPUS
@@ -33,6 +37,8 @@ readonly ROOT
 readonly MEMORY="${KILN_BUILD_MEMORY:-12g}"
 readonly CPUS="${KILN_BUILD_CPUS:-8}"
 readonly KEY_SOURCE="${KILN_SB_KEY_SOURCE:-file}"
+VERSION="${KILN_VERSION:-dev.$(git -C "${ROOT}" rev-parse --short=12 HEAD)}"
+readonly VERSION
 
 die() { echo "kiln-build: $*" >&2; exit 1; }
 
@@ -50,6 +56,8 @@ main() {
     *) die "--sign takes test, release or none, not ${sign}" ;;
   esac
 
+  # os-release's VERSION_ID: lower-case letters, digits, ".", "_" and "-".
+  [[ "${VERSION}" =~ ^[0-9a-z._-]+$ ]] || die "KILN_VERSION '${VERSION}' isn't a valid os-release VERSION_ID"
   "${ROOT}/bin/kiln-bases" pull
 
   local args=(
@@ -80,7 +88,8 @@ main() {
   mkdir "${work}/context"
   nice podman build "${args[@]}" --no-cache --file "${ROOT}/Containerfile.seal" \
     --build-arg "SPLIT=${chunked}" --build-arg "KERNEL=$(cat "${work}/kernel")" \
-    --build-arg "TOOLS=$(cat "${work}/tools")" --tag "${tag}" "${work}/context"
+    --build-arg "TOOLS=$(cat "${work}/tools")" --build-arg "KILN_VERSION=${VERSION}" \
+    --tag "${tag}" "${work}/context"
   verify_seal "${tag}" "${chunked}" "$(cat "${work}/tools")"
 }
 
@@ -97,11 +106,16 @@ import glob, pefile
 (uki,) = glob.glob("/sealed/boot/EFI/Linux/*.efi")
 pe = pefile.PE(uki)
 (cmdline,) = [s.get_data().rstrip(b"\0").decode() for s in pe.sections if s.Name.rstrip(b"\0") == b".cmdline"]
-print(*[w.split("=", 1)[1] for w in cmdline.split() if w.startswith("composefs.digest=")])')"
+(osrel,) = [s.get_data().rstrip(b"\0").decode() for s in pe.sections if s.Name.rstrip(b"\0") == b".osrel"]
+print(*[w.split("=", 1)[1] for w in cmdline.split() if w.startswith("composefs.digest=")],
+      *[l.split("=", 1)[1] for l in osrel.splitlines() if l.startswith("VERSION_ID=")])')"
+  local version
+  read -r carried version <<<"${carried}"
+  [[ "${version}" == "${VERSION}" ]] || die "the UKI names release '${version}', not ${VERSION}"
   # The command line names the digest's format before it (v1-sha512-12:).
   [[ -n "${computed}" && "${carried#*:}" == "${computed}" ]] ||
     die "the UKI carries composefs digest '${carried}', but the image's is '${computed}'"
-  echo "kiln-build: ${sealed} carries composefs digest ${carried}" >&2
+  echo "kiln-build: ${sealed} carries composefs digest ${carried}, as release ${version}" >&2
 }
 
 # Splits image SPLIT into layers with the chunkah in image TOOLS, and prints

@@ -45,5 +45,5 @@ These survive every upgrade, the rollback and both Fedora majors:
 
 - **The disk passphrase prompt waits as long as the owner takes.** In the VM a passphrase typed five minutes after the prompt unlocks and boots (`install/test-unlock`).
 - **A second wrong passphrase powers the device off**, with no shell offered. systemd-cryptsetup makes three tries, and in a boot from a measured UKI the first goes to the TPM (systemd's `src/cryptsetup/cryptsetup.c`), so two are left for passphrases. The command line carries `rd.shell=0`, so any failure before the root is mounted does the same.
-- **The boot menu reaches the previous deployment**: holding Space as the device starts shows systemd-boot's menu, and its second entry boots the rollback.
+- **The boot menu reaches the previous deployment**: holding Space as the device starts shows systemd-boot's menu. Each entry names its release, such as `kiln 45.20261207.8`; the first is the default and the second boots the rollback. A local build reads `kiln dev.SHA`, its commit. The name lives only in the UKI's copy of os-release (`Containerfile.seal`), so the running system still reports Fedora.
 - **Fedora 44's systemd-stub adds no serial `console=`**, unlike Fedora 45's, so a Fedora 44 build asks for the passphrase only on the screen; the VM tests type it on the keyboard then.
