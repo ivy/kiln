@@ -1,0 +1,6 @@
+# Self-refresh limited to PSR1, as Omarchy's kernel limits the XPS 13
+# DX13260's panel, to test whether Panel Replay with Selective Update causes
+# the flicker on the boot passphrase screen (kiln#108,
+# docs/hardware/dell-xps-13-dx13260-kernel.md). It costs battery at the
+# desktop. Only Intel's xe driver reads these.
+kargs = ["xe.enable_psr=1", "xe.enable_panel_replay=0"]
