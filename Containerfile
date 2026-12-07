@@ -182,6 +182,18 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \
     && rm -rf /var/tmp/kiln-rpms
 
+# bootc 1.17.5 replaces a staged UKI's boot entries when it stages another
+# release. With release names in the entries, Fedora's stable 1.17.1 keeps the
+# earlier entry, and the next garbage collection leaves the device unable to
+# update or finalize (docs/upstream-issues.md). It comes from Fedora's
+# updates-testing until stable reaches it. The build fails once the base's
+# bootc is no longer 1.17.1, so this step is reviewed then.
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
+    --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
+    [ "$(rpm -q --qf '%{VERSION}' bootc)" = 1.17.1 ] \
+    && dnf -y --enablerepo=updates-testing upgrade bootc-1.17.5-1.fc45 \
+    && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' bootc)" = 1.17.5-1.fc45 ]
+
 # systemd-boot in place of bootupd, GRUB and shim: the firmware trusts kiln's
 # db key directly, so shim has no place in the chain. Without ostree's
 # prepare-root.conf, and with /usr/lib/composefs/setup-root-conf.toml from
