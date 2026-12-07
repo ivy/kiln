@@ -18,7 +18,10 @@ in ~/.cache/kiln/install-test.
     offer again;
  4. marks the link unmetered: NEW is staged, without a reboot, and the owner
     is told it starts at the next restart;
- 5. reboots: NEW boots.
+ 5. moves stable back to OLD and then to NEW again while NEW is staged: each
+    check stages the release on offer in place of the staged one, leaving
+    one staged boot entry and bootc able to report its status;
+ 6. reboots: NEW boots.
 
 It records how many bytes the download after the stopped one moved, to show
 whether bootc reuses what the stopped one fetched. Screenshots and everything
@@ -209,7 +212,21 @@ def main():
     screenshot("staged.png")
     t.check("the owner is told NEW starts at the next restart", bool(seen), notified())
 
-    # 5. The next boot is NEW.
+    # 5. A release on offer while another is staged takes its place.
+    old_version = version_of(old)
+    for image, version in ((old, old_version), (new, new_version)):
+        t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+        t.console("systemctl start kiln-update.service")
+        restaged = wait_for(f"{version} to be staged", lambda: state().get("staged") == version, 1800)
+        t.check(f"staging {version} over the staged release works", bool(restaged), state().get("staged", ""))
+        # entries.staged holds the next boot's menu: the staged release, and
+        # the booted one as its rollback.
+        entries = kv("esp=$(lsblk -no PATH,PARTTYPE | awk 'tolower($2) ~ /c12a7328/ {print $1; exit}'); "
+                     "mkdir -p /tmp/esp && mount -o ro \"$esp\" /tmp/esp && "
+                     "echo K'V' staged_entries=$(ls /tmp/esp/loader/entries.staged | grep -c '^bootc_'); umount /tmp/esp")
+        t.check("one release is staged", entries.get("staged_entries") == "2", str(entries))
+
+    # 6. The next boot is NEW.
     t.log_in(t.reboot(), passphrase)
     version = kv("echo K'V' version=$(bootc status --format=json | jq -r .status.booted.image.version)").get("version")
     t.check("NEW boots after a restart", version == new_version, str(version))
