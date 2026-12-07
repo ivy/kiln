@@ -89,3 +89,11 @@ Workaround: `bin/kiln-vm` adds, deletes and re-adds the port.
 ## Parallels Desktop 27: `prlctl send-key-event --key` takes undocumented codes
 
 `prlctl send-key-event --help` says `--key` is a "Parallels virtual keycode" and documents no values; the keys tried were ignored. `--scancode` with PS/2 set 1 codes works and is what the console typing helper uses.
+
+## Noctalia 5.6: a change to the GSettings icon theme reaches app icons only at the next minute
+
+Noctalia resolves application icons from the GSettings `icon-theme` first (`src/system/icon_resolver.cpp`), but `IconThemePollSource` (`src/system/icon_theme_poll_source.cpp`) watches only the icon directories and the GTK `settings.ini` files with inotify, and rechecks everything else once a minute. Omarchy changes the icon theme only through GSettings, so after the kiln#120 trial's light/dark switch the dock keeps the previous theme's app icons for up to 60 seconds while everything else has already switched. Seen on the XPS on 2026-12-07: the dock's icons followed 60 to 75 seconds after the switch, logged as `system icons changed; refreshing icon consumers`.
+
+Workaround: none; kiln lives with the lag. Writing a GTK `settings.ini` only to wake the watcher would add a second place the icon theme is recorded.
+
+Upstream fix: watch `org.gnome.desktop.interface` with GSettings' `changed::icon-theme` signal, which Noctalia already links GIO for, alongside the inotify watches.
