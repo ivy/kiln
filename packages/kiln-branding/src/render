@@ -3,6 +3,8 @@
 #   OUT/plymouth/kiln/       the Plymouth theme: kiln.plymouth, kiln.script and
 #                            its images
 #   OUT/backgrounds/kiln/    the wallpapers
+#   OUT/omarchy-themes/      the Kiln and Kiln Light Omarchy themes, whose
+#                            backgrounds link to the wallpapers
 # Sizes are for a screen 1600 pixels tall; the theme scales them to the screen.
 # Needs rsvg-convert, ImageMagick and the Inter font.
 set -euo pipefail
@@ -12,6 +14,7 @@ readonly SRC
 readonly OUT="${1:?output directory}"
 readonly THEME="${OUT}/plymouth/kiln"
 readonly BACKGROUNDS="${OUT}/backgrounds/kiln"
+readonly OMARCHY_THEMES="${OUT}/omarchy-themes"
 
 
 mkdir -p "${THEME}" "${BACKGROUNDS}"
@@ -39,3 +42,13 @@ resize "${SRC}/art/wallpaper-dark.png" "${BACKGROUNDS}/dark.png"
 resize "${SRC}/art/wallpaper-light.png" "${BACKGROUNDS}/light.png"
 
 install -m 0644 "${SRC}/plymouth/kiln.plymouth" "${SRC}/plymouth/kiln.script" "${THEME}/"
+
+# Omarchy's theme picker shows preview.png.
+for variant in kiln:dark kiln-light:light; do
+  theme="${variant%%:*}" wallpaper="${variant#*:}"
+  mkdir -p "${OMARCHY_THEMES}/${theme}/backgrounds"
+  install -m 0644 "${SRC}/omarchy-themes/${theme}"/* "${OMARCHY_THEMES}/${theme}/"
+  ln -s "/usr/share/backgrounds/kiln/${wallpaper}.png" "${OMARCHY_THEMES}/${theme}/backgrounds/1-kiln.png"
+  magick "${BACKGROUNDS}/${wallpaper}.png" -filter Lanczos -resize 900x -strip \
+    -define png:exclude-chunks=date,time,tEXt,zTXt,iTXt "${OMARCHY_THEMES}/${theme}/preview.png"
+done

@@ -201,13 +201,16 @@ RUN --mount=type=tmpfs,target=/run \
     && bash /var/tmp/kiln-scripts/omarchy-system.sh \
     && rm -rf /var/tmp/kiln-scripts
 
-# kiln's own boot splash, disk unlock and login screen, from kiln-branding, in
-# place of Omarchy's. The initramfs regenerated below takes the Plymouth theme
-# and its font.
+# kiln's own boot splash, disk unlock, login screen and desktop theme, from
+# kiln-branding, in place of Omarchy's. The initramfs regenerated below takes
+# the Plymouth theme and its font. A new account starts on the Kiln theme,
+# where Omarchy's first login picks Tokyo Night.
 RUN plymouth-set-default-theme kiln \
     && sed -i 's/^Theme=.*/Theme=kiln/' /usr/share/omarchy/etc-overrides/plymouth-plymouthd.conf \
     && grep -q '^Current=omarchy$' /etc/sddm.conf.d/10-theme.conf \
-    && sed -i 's/^Current=.*/Current=kiln/' /etc/sddm.conf.d/10-theme.conf
+    && sed -i 's/^Current=.*/Current=kiln/' /etc/sddm.conf.d/10-theme.conf \
+    && [ "$(grep -c 'omarchy-theme-set "Tokyo Night"' /usr/share/omarchy/install/user/theme.sh)" = 2 ] \
+    && sed -i 's/omarchy-theme-set "Tokyo Night"/omarchy-theme-set Kiln/' /usr/share/omarchy/install/user/theme.sh
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's

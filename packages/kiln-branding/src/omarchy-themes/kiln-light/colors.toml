@@ -1,0 +1,35 @@
+# kiln's light palette (docs/design-language.md): Catppuccin Latte with a mauve
+# accent.
+mode = "light"
+
+accent = "#8839ef"
+selection = "#ccd0da"
+muted = "#acb0be"
+
+background = "#eff1f5"
+dark_background = "#e6e9ef"
+darker_background = "#dce0e8"
+lighter_background = "#ccd0da"
+
+foreground = "#4c4f69"
+dark_foreground = "#8c8fa1"
+light_foreground = "#5c5f77"
+bright_foreground = "#4c4f69"
+
+hyprland_active_border = "rgba(8839efee)"
+
+red = "#d20f39"
+yellow = "#df8e1d"
+orange = "#fe640b"
+green = "#40a02b"
+cyan = "#179299"
+blue = "#1e66f5"
+magenta = "#ea76cb"
+brown = "#6c2715"
+
+bright_red = "#d20f39"
+bright_yellow = "#df8e1d"
+bright_green = "#40a02b"
+bright_cyan = "#179299"
+bright_blue = "#1e66f5"
+bright_magenta = "#ea76cb"
