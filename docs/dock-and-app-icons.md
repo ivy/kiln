@@ -36,6 +36,7 @@ Use Catppuccin Mocha as the foundation, with distinct application accents.
 | Passwords | Peach | `#fab387` |
 | Gallery | Pink | `#f5c2e7` |
 | Settings | Lavender | `#b4befe` |
+| Notes | Yellow | `#f9e2af` |
 
 Backgrounds should use darker, desaturated derivatives of their corresponding accent colours. Foreground symbols should provide clear contrast without appearing luminous.
 

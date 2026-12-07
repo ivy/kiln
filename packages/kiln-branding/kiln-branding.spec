@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        5.kiln%{?dist}
+Release:        6.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -31,7 +31,7 @@ mountains, kiln's mark and wordmark, a progress bar while booting and an
 time, the owner's name and a password field; the dark and light
 wallpapers; the Kiln and Kiln Light desktop themes for Omarchy, in
 Catppuccin Mocha and Latte with a mauve accent; and the Kiln icon theme,
-whose app icons are night-sky tiles with a mauve line glyph.
+whose app icons are dark tiles tinted from each app's accent.
 
 %prep
 %setup -q -c -T
@@ -63,6 +63,10 @@ install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymo
 %{_datadir}/kiln/branding
 
 %changelog
+* Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-6.kiln
+- App icons redrawn to the dock and app icon style guide, with a gallery icon
+- Kiln Light uses the Kiln icon theme too
+
 * Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-5.kiln
 - The Kiln icon theme, with app icons in kiln's look, for the Kiln theme
 

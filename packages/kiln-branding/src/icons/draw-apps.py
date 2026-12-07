@@ -1,58 +1,82 @@
-"""Draw kiln's app icons as SVG: a night-sky tile with the mark's peaks along
-its foot, and one glyph in the mark's line language (docs/design-language.md).
-Each file is named for the icon an app's desktop entry asks for.
+"""Draw kiln's app icons as SVG, to docs/dock-and-app-icons.md: a rounded tile
+tinted dark from the app's Catppuccin Mocha accent, overlapping angular
+horizon shapes across its lower part, a thin border lit from above, and one
+symbol in the accent, in the mark's line (docs/design-language.md). Each
+file is named for the icon an app's desktop entry asks for.
 
   draw-apps.py OUTDIR
 """
 import pathlib
 import sys
 
-OUT = pathlib.Path(sys.argv[1])
-OUT.mkdir(parents=True, exist_ok=True)
+# Catppuccin Mocha (https://catppuccin.com/palette/).
+CRUST, MANTLE, BASE = "#11111b", "#181825", "#1e1e2e"
+ACCENTS = {
+    "green": "#a6e3a1", "blue": "#89b4fa", "mauve": "#cba6f7", "peach": "#fab387",
+    "pink": "#f5c2e7", "lavender": "#b4befe", "yellow": "#f9e2af",
+}
 
-ACCENT, CRUST, MANTLE, SURFACE0, SURFACE2 = "#cba6f7", "#11111b", "#181825", "#313244", "#585b70"
-STARS = [(30, 22, 1.2), (52, 14, 0.9), (88, 20, 1.1), (104, 34, 0.8), (22, 40, 0.8), (76, 30, 0.7)]
+
+def mix(a, b, t):
+    """a blended toward b by t, as #rrggbb."""
+    pa = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    pb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(pa, pb))
 
 
-def tile(glyph):
-    stars = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#cdd6f4" opacity="0.55"/>' for x, y, r in STARS)
+def tile(accent, symbol):
+    ink = ACCENTS[accent]
+    # Dark, desaturated surfaces: the accent sunk into Mocha's darkest tones.
+    top, bottom = mix(ink, BASE, 0.80), mix(ink, CRUST, 0.90)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
 <defs>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="{SURFACE0}"/><stop offset="1" stop-color="{MANTLE}"/>
+<linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/>
 </linearGradient>
-<clipPath id="tile"><rect x="6" y="6" width="116" height="116" rx="30"/></clipPath>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="{mix(ink, '#ffffff', 0.35)}" stop-opacity="0.45"/>
+<stop offset="0.5" stop-color="{ink}" stop-opacity="0.16"/>
+<stop offset="1" stop-color="{ink}" stop-opacity="0.10"/>
+</linearGradient>
+<clipPath id="tile"><rect x="8" y="8" width="112" height="112" rx="26"/></clipPath>
 </defs>
 <g clip-path="url(#tile)">
-<rect x="6" y="6" width="116" height="116" fill="url(#sky)"/>
-{stars}
-<polygon points="0,110 22,98 38,106 60,92 80,104 100,94 128,106 128,128 0,128" fill="{ACCENT}" opacity="0.16"/>
-<polygon points="0,118 18,110 34,116 52,104 74,116 96,106 128,116 128,128 0,128" fill="{ACCENT}" opacity="0.28"/>
+<rect x="8" y="8" width="112" height="112" fill="url(#surface)"/>
+<polygon points="8,96 34,84 52,92 80,76 104,88 120,82 120,120 8,120" fill="{ink}" opacity="0.10"/>
+<polygon points="8,104 28,96 50,106 76,90 98,100 120,92 120,120 8,120" fill="{ink}" opacity="0.16"/>
+<polygon points="8,114 40,104 62,112 92,98 120,110 120,120 8,120" fill="{ink}" opacity="0.26"/>
 </g>
-<rect x="6.5" y="6.5" width="115" height="115" rx="29.5" fill="none" stroke="{SURFACE2}" stroke-opacity="0.6"/>
-<g fill="none" stroke="{ACCENT}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
-{glyph}
+<rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+<g fill="none" stroke="{ink}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+{symbol}
 </g>
 </svg>
 """
 
 
-glyphs = {
+# Symbols sit on the tile's upper part, centred on (64, 54), within 44 units.
+ICONS = {
     # Terminal: a prompt and a cursor.
-    "com.mitchellh.ghostty": '<polyline points="38,42 54,56 38,70"/><line x1="62" y1="72" x2="90" y2="72"/>',
+    "com.mitchellh.ghostty": ("green", '<polyline points="42,40 56,53 42,66"/><line x1="64" y1="68" x2="86" y2="68"/>'),
     # Browser: a globe.
-    "chromium-browser": ('<circle cx="64" cy="56" r="26"/><ellipse cx="64" cy="56" rx="11" ry="26"/>'
-                         '<line x1="38" y1="56" x2="90" y2="56"/>'),
+    "chromium-browser": ("blue", '<circle cx="64" cy="54" r="22"/><ellipse cx="64" cy="54" rx="9.5" ry="22"/>'
+                                 '<line x1="42" y1="54" x2="86" y2="54"/>'),
     # Files: a folder, its tab cut at an angle.
-    "org.gnome.Nautilus": '<polygon points="36,38 56,38 63,46 92,46 92,76 36,76"/>',
-    # Notes: a page with the mark's peaks on it.
-    "md.obsidian.Obsidian": ('<polygon points="42,30 74,30 86,42 86,82 42,82"/><polyline points="74,30 74,42 86,42"/>'
-                             '<polyline points="50,70 59,59 65,66 72,56 79,66"/>'),
+    "org.gnome.Nautilus": ("mauve", '<polygon points="42,36 58,36 64,43 86,43 86,72 42,72"/>'),
+    # Notes: a page with its corner turned and two lines of writing.
+    "md.obsidian.Obsidian": ("yellow", '<polygon points="46,32 72,32 82,42 82,76 46,76"/><polyline points="72,32 72,42 82,42"/>'
+                                       '<line x1="55" y1="55" x2="73" y2="55"/><line x1="55" y1="65" x2="68" y2="65"/>'),
     # Passwords: a key.
-    "1password": ('<circle cx="46" cy="56" r="10"/><line x1="56" y1="56" x2="90" y2="56"/>'
-                  '<line x1="80" y1="56" x2="80" y2="65"/><line x1="89" y1="56" x2="89" y2="65"/>'),
+    "1password": ("peach", '<circle cx="49" cy="54" r="9"/><line x1="58" y1="54" x2="86" y2="54"/>'
+                           '<line x1="78" y1="54" x2="78" y2="62"/><line x1="86" y1="54" x2="86" y2="62"/>'),
+    # Gallery: a picture of peaks under a sun.
+    "multimedia-photo-viewer": ("pink", '<rect x="40" y="34" width="48" height="40" rx="5"/>'
+                                        '<polyline points="46,68 58,54 66,62 74,52 82,68"/><circle cx="76" cy="44" r="3"/>'),
 }
 
-for name, glyph in glyphs.items():
-    (OUT / f"{name}.svg").write_text(tile(glyph))
-print(" ".join(sorted(glyphs)))
+if __name__ == "__main__":
+    out = pathlib.Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    for name, (accent, symbol) in ICONS.items():
+        (out / f"{name}.svg").write_text(tile(accent, symbol))
+    print(" ".join(sorted(ICONS)))

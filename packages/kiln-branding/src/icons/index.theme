@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=Kiln
-Comment=kiln's app icons, over Yaru's purple icons
+Comment=kiln's app icons (docs/dock-and-app-icons.md), over Yaru's purple icons
 Inherits=Yaru-purple,Adwaita,hicolor
 Directories=scalable/apps
 
