@@ -12,6 +12,13 @@
 # taken for an option, as omarchy-notification-send guarantees.
 set -euo pipefail
 
+# The wait for the click outlives the sender, which may be a oneshot unit whose
+# remaining processes systemd stops as it finishes: it runs in its own scope.
+if [[ -z "${KILN_NOTIFY_EXEC_SCOPE:-}" ]] &&
+  KILN_NOTIFY_EXEC_SCOPE=1 systemd-run --user --scope --collect --quiet -- "$0" "$@" 2>/dev/null; then
+  exit 0
+fi
+
 (($# >= 12)) && [[ "${11}" == -- ]] || { echo "usage: notify-exec APP URGENCY ICON TIMEOUT REPLACES PRINT_ID GLYPH IMAGE HEADLINE DESCRIPTION -- COMMAND..." >&2; exit 2; }
 app="$1" urgency="$2" icon="$3" timeout="$4" replaces="$5" print_id="$6" glyph="$7" image="$8"
 headline="$9" description="${10}"
