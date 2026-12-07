@@ -266,6 +266,7 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-unattended-boot.service var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
+      kiln-recovery-key-reminder.service \
       kiln-theme-refresh.service
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's

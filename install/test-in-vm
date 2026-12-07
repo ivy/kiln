@@ -21,8 +21,10 @@ EXPIRES minutes out, default 25), boots Fedora's installer with the Kickstart
 on an OEMDRV disk, and answers every question over the serial console: the
 disk serial, a random disk passphrase and the console password as the
 owner's. Then it boots the installed disk, types the passphrase at the
-unlock prompt, and checks the installed system, the recovery key and the
-bootstrap key, which it tries again once the key has expired.
+unlock prompt, and checks the installed system, kiln-recovery-key, which
+makes a recovery key and replaces it when run again, and the bootstrap key,
+which it tries again once the key has expired. The guest reads the passphrase
+from a systemd credential, kiln.test.passphrase, never from a command line.
 
 With --bootstrap, it runs bin/kiln-bootstrap instead of waiting for the key
 to expire, with Tailscale in dry-run and a test key pinned as the owner's, and
@@ -335,19 +337,14 @@ def install(image, track, release, http_boot=False, reinstall=False):
         s.expect(re.escape(prompt), 120)
         asked.append(prompt.strip(": "))
         s.send(answer + "\n")
-    m = s.expect(r"Press Enter once it is stored\. ", 300)
-    keys = RECOVERY.findall(s.seen)
-    check("a recovery key is shown once", len(keys) == 1, f"{len(keys)} shown")
-    recovery = keys[0] if keys else ""
-    asked.append("recovery key stored")
-    s.send("\n")
     # Anything else asked would stop the install here, waiting.
     s.expect(r"kiln: installed; poweroff follows\.", 3600)
-    check("the install asks only for the disk, passphrase and password", len(asked) == 6, f"asked {asked}")
+    check("the install asks only for the disk, passphrase and password", len(asked) == 5, f"asked {asked}")
+    check("the install shows no recovery key", not RECOVERY.search(s.seen))
     for secret in (passphrase, password):
         check("nothing typed is echoed", secret not in s.seen)
     with open(os.path.join(WORK, "install-serial.log"), "w") as f:
-        f.write(s.seen.replace(recovery, "<recovery key>") if recovery else s.seen)
+        f.write(s.seen)
     s.close()
     for _ in range(120):
         if not alive():
@@ -356,7 +353,7 @@ def install(image, track, release, http_boot=False, reinstall=False):
     check("the installer powers off", not alive())
     if http_boot:
         installer_report()
-    return manifest, passphrase, recovery
+    return manifest, passphrase
 
 
 def boot(passphrase, *start):
@@ -392,7 +389,19 @@ def unlock(s, passphrase):
     console("dmesg --console-level emerg")
 
 
-def verify(manifest, track, recovery):
+def make_recovery_key():
+    """Runs kiln-recovery-key in the guest, with the passphrase from its
+    credential, and returns the one key it showed, or ""."""
+    out = console('PASSWORD="$(cat /run/credentials/@system/kiln.test.passphrase)" kiln-recovery-key 2>&1')
+    keys = set(RECOVERY.findall(out))
+    return keys.pop() if len(keys) == 1 else ""
+
+
+def verify(manifest, track):
+    first = make_recovery_key()
+    check("kiln-recovery-key shows a recovery key", bool(first))
+    recovery = make_recovery_key()
+    check("running it again shows a new one", bool(recovery) and recovery != first)
     out = console("bootc status --format=json | jq -cM '{spec: .spec.image.image, booted: .status.booted.image.imageDigest}'",
                   "cat /proc/cmdline | grep -o 'composefs.digest=[^ ]*' | cut -c1-40",
                   "cat /sys/kernel/security/lockdown",
@@ -406,10 +415,15 @@ def verify(manifest, track, recovery):
                   "cat /var/home/ivy/.ssh/authorized_keys | cut -c1-40",
                   f"printf %s '{recovery}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root && echo recovery-unlocks",
                   "printf %s wrong | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo wrong-refused",
+                  f"printf %s '{first}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo replaced-refused",
+                  "echo recovery-slots=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root | "
+                  "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
                   "systemctl is-system-running")
+    for key in (recovery, first):
+        out = out.replace(key, "<recovery key>") if key else out
     with open(os.path.join(WORK, "verify.log"), "w") as f:
-        f.write(out.replace(recovery, "<recovery key>"))
-    print(out.replace(recovery, "<recovery key>"))
+        f.write(out)
+    print(out)
     check("bootc tracks the given reference", f'"spec":"{track}"' in out)
     check("bootc booted the installed digest", f'"booted":"{manifest}"' in out)
     check("lockdown is integrity", "[integrity]" in out)
@@ -422,6 +436,8 @@ def verify(manifest, track, recovery):
     check("SSH is open from the LAN", "kiln-bootstrap" in out)
     check("the recovery key unlocks the root", "recovery-unlocks" in out)
     check("a wrong key doesn't", "wrong-refused" in out)
+    check("the replaced recovery key doesn't", "replaced-refused" in out)
+    check("the disk has one recovery key", "recovery-slots=1" in out)
     r = ssh("echo bootstrap-in")
     check("the bootstrap key logs in", "bootstrap-in" in r.stdout, r.stderr.strip())
 
@@ -536,9 +552,9 @@ def main():
     if len(args) != 2:
         sys.exit(__doc__)
     image, track = args
-    manifest, passphrase, recovery = install(image, track, release, http_boot)
-    boot(passphrase)
-    verify(manifest, track, recovery)
+    manifest, passphrase = install(image, track, release, http_boot)
+    boot(passphrase, "--credential", f"kiln.test.passphrase={os.path.join(WORK, 'passphrase')}")
+    verify(manifest, track)
     if bootstrap:
         bootstrap_device(passphrase, before_reboot=provision_down)
     else:

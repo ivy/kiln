@@ -1,0 +1,12 @@
+[Unit]
+Description=Ask for a disk recovery key until one is made
+Documentation=file:///usr/bin/kiln-recovery-key
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExists=!%S/kiln/recovery-key-made
+
+[Service]
+ExecStart=/usr/libexec/kiln/recovery-key-reminder
+
+[Install]
+WantedBy=graphical-session.target

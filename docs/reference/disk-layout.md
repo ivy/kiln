@@ -46,7 +46,7 @@ One LUKS2 volume on partition 2:
 - **Key derivation** argon2id, cryptsetup's default, benchmarked on the device at format time.
 - **Sector size** 4096 bytes, so encryption works in the NVMe drive's native block size.
 - **Keyslot 0** is the passphrase, typed at the console when the machine boots.
-- **Keyslot 1** is a recovery key from `systemd-cryptenroll --recovery-key`, which the owner keeps in a password manager. systemd-cryptenroll derives it with PBKDF2, not argon2id: the key is random and long, so a memory-hard derivation adds nothing.
+- **Keyslot 1** is a recovery key from `kiln-recovery-key` (`systemd-cryptenroll --recovery-key`), made after the first login and kept in the owner's password manager; making another replaces it. systemd-cryptenroll derives it with PBKDF2, not argon2id: the key is random and long, so a memory-hard derivation adds nothing.
 - **Discard** is a persistent flag in the LUKS2 header (`cryptsetup open --allow-discards --persistent` at install), so TRIM reaches the SSD however the volume is unlocked. The gpt-auto root ignores `rd.luks.options=`, so it can't go on the command line. Btrfs sees a device that discards and turns on `discard=async` by itself. That reveals which blocks are free, which kiln accepts for an SSD's lifetime and speed.
 
 No TPM or FIDO2 keyslot: [architecture.md](../architecture.md) keeps unlocking to a typed passphrase.

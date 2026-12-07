@@ -38,7 +38,7 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
 
    This downloads Fedora's netinstall ISO and CHECKSUM into `~/.cache/kiln/images` if needed and refuses to serve unless the CHECKSUM carries Fedora's signature and the ISO matches it. It then extracts the installer and serves it with a GRUB menu that installs with the Kickstart. `bin/kiln-provision status` shows the server, the tunnel and what the gateway is listening on.
 
-3. **Boot the target over HTTP**, with Secure Boot on. The installer's questions appear on its sixth console: the serial number of the disk to erase, the disk passphrase, the owner's password, and then the recovery key, shown once. Store the recovery key before pressing Enter. The target reboots into kiln when the install is done.
+3. **Boot the target over HTTP**, with Secure Boot on. The installer's questions appear on its sixth console: the serial number of the disk to erase, the disk passphrase and the owner's password. The target reboots into kiln when the install is done.
 
 4. **Stop serving:**
 
@@ -62,6 +62,8 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
    - prints the SSH host keys' fingerprints to record
 
    From then on, the device is reached over the tailnet with the owner's own keys.
+
+6. **Make a recovery key** after the first login: the notification "Make a recovery key" runs `kiln-recovery-key`, which asks for the disk passphrase and shows the key once, as text and as a QR code. Store it in the password manager. The notification comes back at each login until a key is made, and running the command again replaces the key.
 
 ## Test the endpoint
 
