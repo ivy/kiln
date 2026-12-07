@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Build the commit checked out here as a dev image, and switch a device to it.
+#
+#   bin/kiln-dev REPO --device HOST
+#
+# REPO is a development repository, whose name ends in -dev, such as
+# registry.example:5443/kiln-dev. kiln-dev pushes the current branch to
+# origin, has bin/kiln-release build its commit into REPO, signed with the
+# release keys so it boots on the device, and switches HOST to REPO:git-SHA.
+# A commit REPO holds already isn't built again. Reboot HOST to boot it.
+# bin/kiln-promote never promotes from REPO; the way back is a bootc switch
+# to the stable channel (docs/how-to/experiment-on-a-device.md).
+#
+# The release runs on KILN_BUILD_HOST over ssh, in its kiln checkout at
+# KILN_BUILD_CHECKOUT (default src/github.com/ivy/kiln under its home), or
+# here, in this checkout, when KILN_BUILD_HOST is unset. Either way it builds
+# in a temporary worktree at the commit, as root with sudo, and passes
+# REGISTRY_AUTH_FILE on. HOST is reached with ssh, or the command KILN_SSH
+# names.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+
+log() { echo "kiln-dev: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+# Runs on the build host: CHECKOUT SHA REPO AUTH. Builds SHA from a temporary
+# worktree of CHECKOUT, unless REPO has it.
+# shellcheck disable=SC2016 # expanded where it runs
+readonly RELEASE='set -euo pipefail
+checkout=$1 sha=$2 repo=$3 auth=$4
+cd "${checkout}"
+if skopeo inspect --raw "docker://${repo}:git-${sha:0:12}" >/dev/null 2>&1 ||
+  sudo -n env ${auth:+REGISTRY_AUTH_FILE="${auth}"} skopeo inspect --raw "docker://${repo}:git-${sha:0:12}" >/dev/null 2>&1; then
+  echo "kiln-dev: ${repo} has ${sha:0:12} already" >&2
+  exit 0
+fi
+git cat-file -e "${sha}^{commit}" 2>/dev/null || git fetch --quiet origin
+work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-dev.XXXXXX")"
+cleanup() { git worktree remove --force "${work}" 2>/dev/null || rm -rf "${work}"; }
+trap cleanup EXIT
+git worktree add --quiet --detach "${work}" "${sha}"
+sudo -n env ${auth:+REGISTRY_AUTH_FILE="${auth}"} "${work}/bin/kiln-release" "${repo}"'
+
+main() {
+  [[ $# -eq 3 && "$2" == --device ]] || die "usage: kiln-dev REPO --device HOST"
+  local repo="$1" device="$3"
+  [[ "${repo##*/}" == *-dev ]] || die "${repo} isn't a development repository: its name ends in -dev"
+  [[ -z "$(git -C "${ROOT}" status --porcelain)" ]] || die "commit your changes first"
+  local branch sha
+  branch="$(git -C "${ROOT}" symbolic-ref --quiet --short HEAD)" || die "check out a branch first"
+  sha="$(git -C "${ROOT}" rev-parse HEAD)"
+
+  log "pushing ${branch}"
+  git -C "${ROOT}" push --quiet origin "${branch}"
+
+  local auth="${REGISTRY_AUTH_FILE:-}"
+  if [[ -n "${KILN_BUILD_HOST:-}" ]]; then
+    log "building ${sha:0:12} on ${KILN_BUILD_HOST}"
+    ssh "${KILN_BUILD_HOST}" bash -s -- "${KILN_BUILD_CHECKOUT:-src/github.com/ivy/kiln}" "${sha}" "${repo}" "${auth}" <<<"${RELEASE}"
+  else
+    log "building ${sha:0:12} here"
+    bash -c "${RELEASE}" bash "${ROOT}" "${sha}" "${repo}" "${auth}"
+  fi
+
+  log "switching ${device} to ${repo}:git-${sha:0:12}"
+  "${KILN_SSH:-ssh}" "${device}" sudo bootc switch --quiet "${repo}:git-${sha:0:12}"
+  log "reboot ${device} to boot it"
+}
+
+main "$@"
