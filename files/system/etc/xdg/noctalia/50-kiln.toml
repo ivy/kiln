@@ -79,17 +79,33 @@ left = "exec vicinae toggle"
 [widget.tray]
 hidden = ["vicinae"]
 
-# The dock shows on an empty workspace and hides once it has windows, so it
-# never takes room from a tiled window. Its icons are the Kiln icon theme's,
-# which the Kiln Omarchy theme selects.
+# The dock (docs/dock-and-app-icons.md) shows on an empty workspace and hides
+# once it has windows, so it never takes room from a tiled window. It floats
+# above the screen's edge on a dark, translucent surface with a fine border;
+# the focused app is at full strength and the rest a little subdued, a running
+# app has a dot beneath it, and the pointer lifts an icon only slightly. Its
+# icons are the Kiln icon theme's, which the Kiln Omarchy themes select.
 [dock]
-enabled         = true
-position        = "bottom"
-smart_auto_hide = true
-reserve_space   = false
-icon_size       = 44
-inactive_scale  = 1.0
-inactive_opacity = 1.0
-magnification   = false
-show_dots       = true
+enabled            = true
+position           = "bottom"
+smart_auto_hide    = true
+reserve_space      = false
+margin_edge        = 10
+icon_size          = 44
+main_axis_padding  = 12
+cross_axis_padding = 8
+item_spacing       = 8
+radius             = 22
+background_opacity = 0.78
+compositor_blur    = true
+border             = "#585b70"
+border_width       = 1.0
+shadow             = true
+active_scale       = 1.0
+inactive_scale     = 1.0
+active_opacity     = 1.0
+inactive_opacity   = 0.88
+magnification      = true
+magnification_scale = 1.12
+show_dots          = true
 pinned = ["com.mitchellh.ghostty", "chromium", "org.gnome.Nautilus", "md.obsidian.Obsidian", "com.onepassword.OnePassword"]
