@@ -16,9 +16,9 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
             owner's password unlocks
-  theme     SUPER+SHIFT+CTRL+SPACE turns the desktop light: the Kiln Light
-            theme, its background and Ghostty's colours; again turns it
-            dark
+  theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
+            Kiln or Kiln Light theme, its background and Ghostty's colours;
+            again switches back
 
 The checks run as the owner over the serial console, because the installed
 device takes SSH only over its tailnet. The password is typed from
@@ -251,15 +251,19 @@ def theme():
     time.sleep(3)
     shot("theme")
     keys("meta_l+w")
-    t.check("theme: SUPER+SHIFT+CTRL+SPACE turns kiln light", (before.get("theme"), after.get("theme")) == ("kiln", "kiln-light"),
-            f"{before.get('theme')} -> {after.get('theme')}")
+    # The theme follows the sun, so either may be first.
+    other = {"kiln": "kiln-light", "kiln-light": "kiln"}
+    t.check("theme: SUPER+SHIFT+CTRL+SPACE switches between Kiln and Kiln Light",
+            other.get(before.get("theme")) == after.get("theme"), f"{before.get('theme')} -> {after.get('theme')}")
     t.check("theme: the background changes", after.get("background") != before.get("background"))
     t.check("theme: Ghostty's colours change", after.get("ghostty") != before.get("ghostty"))
     keys("meta_l+shift+ctrl+spc")
     back = wait_for("the theme to change back", lambda: (s := theme_state()).get("theme") == before.get("theme") and s, 60)
     # The next start powers the VM off, so write the change to disk.
     as_owner("sync")
-    t.check("theme: pressing it again turns kiln dark", bool(back), theme_state().get("theme", ""))
+    t.check("theme: pressing it again switches back", bool(back), theme_state().get("theme", ""))
+    # Return the shell to following the sun.
+    as_owner("noctalia msg theme-mode-set auto >/dev/null; sync")
 
 
 def main():

@@ -11,16 +11,30 @@ polkit_agent = true
 setup_wizard_enabled = false
 telemetry_enabled    = false
 
+# Light by day and dark by night, at sunrise and sunset where the laptop is.
+# The light-or-dark key (Super+Shift+Ctrl+Space) sets one of them until
+# `noctalia msg theme-mode-set auto`.
 [theme]
-mode    = "dark"
+mode    = "auto"
 source  = "builtin"
 builtin = "Catppuccin"
+
+# Where the laptop is, from its public IP address, which Noctalia sends to
+# api.noctalia.dev. It sets sunrise and sunset for the theme and night light,
+# and the forecast, which comes from Open-Meteo. The system timezone follows
+# the same address separately (/usr/libexec/kiln/set-timezone).
+[location]
+auto_locate = true
+
+[weather]
+enabled = true
+unit    = "imperial"
 
 [wallpaper.default]
 path = "/usr/share/backgrounds/kiln/dark.png"
 
-# The shell's light or dark mode, from its Dark Mode toggle, sets the matching
-# Kiln theme and wallpaper for everything else.
+# The shell's light or dark mode, from its schedule or the light-or-dark key,
+# sets the matching Kiln theme and wallpaper for everything else.
 [hooks]
 theme_mode_changed = "/usr/libexec/kiln/noctalia-theme-mode"
 
