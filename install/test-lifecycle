@@ -143,27 +143,6 @@ def check_state(when):
         t.check(f"{when}: {path} kept", f"KV kept {path}" in out)
 
 
-def in_background(name, command, timeout):
-    """Runs a long command as a transient unit, since a console command must
-    finish in two minutes, and returns its output once it exits. A marker
-    the harness looks for is split in the command, since the console echoes
-    the command."""
-    name = re.sub(r"[^A-Za-z0-9-]+", "-", name)
-    logf = f"/var/tmp/{name}.log"
-    out = t.console(f"rm -f {logf}; systemd-run --unit={name} --collect -p StandardOutput=append:{logf} "
-                    f"-p StandardError=append:{logf} bash -c 'start=$(date +%s); {command}; "
-                    f"echo kiln-step-exit=$? seconds=$(( $(date +%s) - start ))' && echo KV 'start'ed")
-    if "KV started" not in out:
-        sys.exit(f"test-lifecycle: couldn't start {name}:\n{out}")
-    end = time.time() + timeout
-    while time.time() < end:
-        time.sleep(20)
-        out = t.console(f"cat {logf}")
-        if "kiln-step-exit=" in out:
-            return out
-    sys.exit(f"test-lifecycle: {name} didn't finish in {timeout}s")
-
-
 def reboot(passphrase):
     """Reboots the guest cleanly and types the disk passphrase."""
     t.console("systemd-run --on-active=3 systemctl reboot")
@@ -182,7 +161,7 @@ def upgrade_to(image, step, passphrase, before):
     new = {d: s for d, s in want.items() if d not in have}
     t.log(f"{step}: {len(new)} of {len(want)} layers new, {sum(new.values()) // 10**6} MB of "
           f"{sum(want.values()) // 10**6} MB compressed")
-    out = in_background(f"kiln-lifecycle-{step}", "bootc upgrade", 3600)
+    out = t.in_background(f"kiln-lifecycle-{step}", "bootc upgrade", 3600)
     m = re.search(r"kiln-step-exit=(\d+) seconds=(\d+)", out)
     t.check(f"{step}: bootc upgrade succeeds", m and m.group(1) == "0", out[-600:])
     t.log(f"{step}: bootc upgrade took {m.group(2) if m else '?'}s; it printed:\n"

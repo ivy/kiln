@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Check the disk unlock's failure paths in the installed VM.
+
+  install/test-unlock IMAGE
+
+IMAGE is a rehearsal in the local test registry,
+127.0.0.1:5050/kiln-rehearsal@sha256:..., and the VM needs a rollback. It
+runs on the VM bin/kiln-acceptance installed, kiln-sealed, which follows
+10.0.2.2:5050/kiln-rehearsal:stable, with the disk passphrase that run left
+in ~/.cache/kiln/install-test.
+
+ 1. boots the VM, moves stable to IMAGE and, unless the VM runs it already,
+    runs bootc upgrade;
+ 2. waits five minutes at the passphrase prompt, then types it: IMAGE boots,
+    with rd.shell=0 on its command line;
+ 3. reboots and types wrong passphrases until systemd-cryptsetup gives up:
+    the VM powers off, without a shell;
+ 4. boots again, holds Space for the boot menu and picks its second entry:
+    the previous deployment boots;
+ 5. reboots onto IMAGE, the default entry.
+
+Screenshots of the waiting prompt and the boot menu, and everything
+printed, go to ~/.cache/kiln/unlock/TIME/.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TRACK = "10.0.2.2:5050/kiln-rehearsal:stable"
+WAIT = int(os.environ.get("KILN_UNLOCK_WAIT", "300"))
+OUT = os.path.join(os.path.expanduser("~/.cache/kiln/unlock"), time.strftime("%Y%m%dT%H%M%S"))
+
+
+def load_test_in_vm():
+    sys.dont_write_bytecode = True
+    path = os.path.join(ROOT, "install/test-in-vm")
+    spec = importlib.util.spec_from_loader("test_in_vm", importlib.machinery.SourceFileLoader("test_in_vm", path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def tee_to_log():
+    os.makedirs(OUT, mode=0o700, exist_ok=True)
+    env = dict(os.environ, KILN_UNLOCK_OUT=OUT, PYTHONUNBUFFERED="1")
+    child = subprocess.Popen([sys.executable, *sys.argv], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with open(os.path.join(OUT, "log"), "wb", opener=lambda p, f: os.open(p, f, 0o600)) as log:
+        for line in child.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            log.write(line)
+            log.flush()
+    sys.exit(child.wait())
+
+
+if "KILN_UNLOCK_OUT" not in os.environ:
+    tee_to_log()
+OUT = os.environ["KILN_UNLOCK_OUT"]
+t = load_test_in_vm()
+
+
+def screenshot(name):
+    t.vm("screenshot", os.path.join(OUT, name))
+
+
+def deployments():
+    out = t.console("bootc status --format=json | jq -r '\"KV booted=\\(.status.booted.image.imageDigest) "
+                    "rollback=\\(.status.rollback.image.imageDigest)\"'")
+    m = re.search(r"KV booted=(sha256:\w+) rollback=(sha256:\w+|null)", out)
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def reboot():
+    """Starts a clean reboot and returns the serial console watching it."""
+    t.console("systemd-run --on-active=3 systemctl reboot")
+    s = t.Serial()
+    s.connect()
+    return s
+
+
+def prompt(s):
+    s.expect(r"Please enter passphrase", 120)
+    time.sleep(3)
+
+
+def log_in(s, passphrase):
+    """Types the passphrase at the prompt and waits for the login prompt."""
+    prompt(s)
+    s.send(passphrase + "\n")
+    s.expect(r"login: ", 600)
+    s.close()
+    time.sleep(30)
+    t.console("dmesg --console-level emerg")
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) != 1 or not args[0].startswith("127.0.0.1:5050/") or "@sha256:" not in args[0]:
+        sys.exit(__doc__)
+    image = args[0]
+    passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
+
+    t.boot(passphrase)
+    before, _ = deployments()
+    target = t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    if target == before:
+        t.log("the VM runs IMAGE already")
+    else:
+        out = t.in_background("kiln-unlock-upgrade", "bootc upgrade", 3600)
+        t.check("bootc upgrade succeeds", "kiln-step-exit=0 " in out, out[-600:])
+
+    # 2. A passphrase typed long after the prompt.
+    s = reboot()
+    prompt(s)
+    t.log(f"waiting {WAIT}s at the passphrase prompt")
+    time.sleep(WAIT)
+    screenshot("prompt-waiting.png")
+    early = s.expect(r"emergency mode|Timed out waiting for device", 1, required=False)
+    t.check(f"the prompt still waits after {WAIT}s", early is None, early.group(0) if early else "")
+    s.send(passphrase + "\n")
+    s.expect(r"login: ", 600)
+    s.close()
+    time.sleep(30)
+    t.console("dmesg --console-level emerg")
+    booted, rollback = deployments()
+    t.check("the passphrase typed late boots IMAGE", booted == target, str(booted))
+    t.check("the command line carries rd.shell=0", "rd.shell=0" in t.console("cat /proc/cmdline"))
+
+    # 3. Wrong passphrases until systemd-cryptsetup gives up.
+    s = reboot()
+    prompt(s)
+    attempts = 0
+    while t.alive() and attempts < 5:
+        s.send(f"not-the-passphrase-{attempts}\n")
+        attempts += 1
+        try:
+            # Let the prompt's redraws for each typed character arrive, then
+            # wait for a fresh prompt or the end of the boot.
+            s.expect(r"\x00", 2, required=False)
+            s.mark = len(s.seen)
+            if s.expect(r"Please enter passphrase", 60, required=False):
+                time.sleep(3)
+        except SystemExit:
+            break
+    end = time.time() + 60
+    while t.alive() and time.time() < end:
+        time.sleep(2)
+    t.check(f"wrong passphrases power the VM off (after {attempts})", not t.alive())
+    t.check("emergency mode offered no shell",
+            not re.search(r"Give root password|Press Enter for maintenance|Exit the shell to continue", s.seen),
+            s.seen[-800:])
+    s.close()
+
+    # 4. The boot menu's second entry is the previous deployment.
+    serial_getty = os.path.join(t.WORK, "serial-getty.conf")
+    t.vm("start", "--credential", f"systemd.unit-dropin.multi-user.target={serial_getty}")
+    s = t.Serial()
+    s.connect()
+    s.expect(r"BdsDxe: starting", 60)
+    end = time.time() + 15
+    while time.time() < end:
+        t.vm("keys", "spc")
+        time.sleep(0.3)
+    screenshot("boot-menu.png")
+    t.vm("keys", "down", "ret")
+    # The previous deployment may predate the unlock's fix and give up 45 s
+    # after its prompt, so the passphrase goes in at once.
+    log_in(s, passphrase)
+    booted, _ = deployments()
+    t.check("the boot menu's second entry boots the previous deployment", booted == rollback, str(booted))
+
+    # 5. Back to the default entry.
+    log_in(reboot(), passphrase)
+    booted, _ = deployments()
+    t.check("the default entry boots IMAGE again", booted == target, str(booted))
+
+    t.log(f"output: {OUT}")
+    if t.failures:
+        sys.exit(f"test-unlock: {len(t.failures)} failed: {t.failures}")
+    t.log("all passed")
+
+
+main()
