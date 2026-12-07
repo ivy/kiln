@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Set the user's Omarchy theme again, once per image, so it picks up the
+# image's changes to it. omarchy-theme-set copies a theme into the user's
+# state, so an image that changes a theme's files (kiln's own, or Omarchy's)
+# doesn't reach a user who set it under an earlier image.
+set -euo pipefail
+
+readonly STAMP="${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/theme-refresh-image"
+
+# The root filesystem's composefs digest names the booted image's content.
+image="$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^composefs=//p')"
+if [[ -z "${image}" ]]; then
+  echo "refresh-omarchy-theme: no composefs= on the kernel command line" >&2
+  exit 1
+fi
+[[ "$(cat "${STAMP}" 2>/dev/null)" == "${image}" ]] && exit 0
+
+omarchy-theme-refresh
+mkdir -p "$(dirname "${STAMP}")"
+printf '%s\n' "${image}" > "${STAMP}"

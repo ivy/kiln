@@ -273,7 +273,8 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
 # firewall rules, its Flathub apps, Tailscale, its overflow swapfile, the
 # vendor firmware it fetches on the device, the wipe of a one-shot TPM2
 # disk key after an unattended reboot, and, for each user, the clearing of
-# caches a new image's files may have outdated.
+# caches a new image's files may have outdated and the setting again of the
+# Omarchy theme the new image may have changed.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
@@ -281,7 +282,8 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap \
     && systemctl mask NetworkManager-wait-online.service \
-    && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service
+    && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
+      kiln-theme-refresh.service
 
 # The redirect for Dell's sensor-hub firmware stands in for linux-firmware's
 # Dell image for this SKU, which the hub refuses. Once linux-firmware moves to a

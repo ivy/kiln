@@ -1,0 +1,13 @@
+[Unit]
+Description=Set the Omarchy theme again from the new image
+# omarchy-theme-set talks to the running session: Hyprland, the shell and the
+# user's D-Bus. It restarts terminals, so it runs as the session starts.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/refresh-omarchy-theme
+
+[Install]
+WantedBy=graphical-session.target
