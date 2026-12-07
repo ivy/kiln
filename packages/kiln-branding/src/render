@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Render kiln's branding into OUT, from the SVGs and art beside this script:
+#   OUT/plymouth/kiln/       the Plymouth theme: kiln.plymouth, kiln.script and
+#                            its images
+#   OUT/backgrounds/kiln/    the wallpapers
+# Sizes are for a screen 1600 pixels tall; the theme scales them to the screen.
+# Needs rsvg-convert, ImageMagick and the Inter font.
+set -euo pipefail
+
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SRC
+readonly OUT="${1:?output directory}"
+readonly THEME="${OUT}/plymouth/kiln"
+readonly BACKGROUNDS="${OUT}/backgrounds/kiln"
+
+
+mkdir -p "${THEME}" "${BACKGROUNDS}"
+for svg in "${SRC}"/svg/*.svg; do
+  name="$(basename "${svg}" .svg)"
+  rsvg-convert --format png --output "${THEME}/${name}.png.tmp" "${svg}"
+  # Text is trimmed to its glyphs, so the theme centres what is visible.
+  trim=()
+  if [[ "${name}" == wordmark || "${name}" == title ]]; then
+    trim=(-trim +repage)
+  fi
+  magick "${THEME}/${name}.png.tmp" "${trim[@]}" -strip \
+    -define png:exclude-chunks=date,time,tEXt,zTXt,iTXt "${THEME}/${name}.png"
+  rm "${THEME}/${name}.png.tmp"
+done
+
+# The art is 16:9 at about 1672x941: scaled to 1600 tall it covers a 16:10
+# panel when cropped at the sides, and a 16:9 one whole.
+resize() {
+  magick "$1" -filter Lanczos -resize x1600 -strip \
+    -define png:exclude-chunks=date,time,tEXt,zTXt,iTXt "$2"
+}
+resize "${SRC}/art/splash.png" "${THEME}/background.png"
+resize "${SRC}/art/wallpaper-dark.png" "${BACKGROUNDS}/dark.png"
+resize "${SRC}/art/wallpaper-light.png" "${BACKGROUNDS}/light.png"
+
+install -m 0644 "${SRC}/plymouth/kiln.plymouth" "${SRC}/plymouth/kiln.script" "${THEME}/"

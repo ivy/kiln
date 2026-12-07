@@ -1,0 +1,11 @@
+[Plymouth Theme]
+Name=kiln
+Description=kiln's boot splash and disk unlock
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kiln
+ScriptFile=/usr/share/plymouth/themes/kiln/kiln.script
+ConsoleLogBackgroundColor=0x11111b
+Font=Inter 12
+MonospaceFont=FiraCode Nerd Font Mono 11

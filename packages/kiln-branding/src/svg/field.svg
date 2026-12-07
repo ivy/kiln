@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 116" width="1000" height="116">
+  <!-- The passphrase field: a translucent canvas well, a mauve outline, and the
+       arrow after a divider. -->
+  <rect x="2" y="2" width="996" height="112" rx="26" fill="#11111b" fill-opacity="0.72"
+        stroke="#cba6f7" stroke-width="3"/>
+  <line x1="880" y1="30" x2="880" y2="86" stroke="#585b70" stroke-width="2.5"/>
+  <g fill="none" stroke="#cba6f7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="918" y1="58" x2="962" y2="58"/>
+    <polyline points="946,42 962,58 946,74"/>
+  </g>
+</svg>

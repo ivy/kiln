@@ -1,4 +1,4 @@
-# Omarchy's boot: its Plymouth theme asks for the disk passphrase, and no
+# A quiet boot, as Omarchy's: kiln's Plymouth theme asks for the disk passphrase, and no
 # kernel or systemd message reaches the screen (Omarchy's
 # etc/limine-entry-tool.d/omarchy-defaults.conf). The messages still go to
 # the journal, which the initramfs hands to the system at switch-root.

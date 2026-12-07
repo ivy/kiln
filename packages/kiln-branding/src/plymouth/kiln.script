@@ -1,0 +1,189 @@
+# kiln's boot splash and disk unlock (docs/design-language.md): the night sky
+# over the mountains, the mark and the wordmark, a progress bar while booting,
+# and an "Unlock Disk" field when the disk asks for its passphrase.
+#
+# Images are drawn for a screen 1600 pixels tall and scaled by s to this one;
+# positions are fractions of the screen's height, from the mockups.
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+s = H / 1600;
+
+Window.SetBackgroundTopColor(0.067, 0.067, 0.106);
+Window.SetBackgroundBottomColor(0.067, 0.067, 0.106);
+
+fun scaled(name) {
+  image = Image(name);
+  return image.Scale(Math.Int(image.GetWidth() * s), Math.Int(image.GetHeight() * s));
+}
+
+# Centres an image's sprite on x = W/2 at height fraction y.
+fun place(sprite, image, y, z) {
+  sprite.SetPosition(Math.Int(W / 2 - image.GetWidth() / 2), Math.Int(H * y - image.GetHeight() / 2), z);
+}
+
+#---------------------------------------------------------------- Background
+
+bg.raw = Image("background.png");
+bg.k = Math.Max(W / bg.raw.GetWidth(), H / bg.raw.GetHeight());
+bg.image = bg.raw.Scale(Math.Int(bg.raw.GetWidth() * bg.k) + 1, Math.Int(bg.raw.GetHeight() * bg.k) + 1);
+bg.sprite = Sprite(bg.image);
+bg.sprite.SetPosition(Math.Int(W / 2 - bg.image.GetWidth() / 2), Math.Int(H / 2 - bg.image.GetHeight() / 2), -100);
+
+#---------------------------------------------------------------- Brand
+
+mark.image = scaled("mark.png");
+mark.sprite = Sprite(mark.image);
+word.image = scaled("wordmark.png");
+word.sprite = Sprite(word.image);
+
+#---------------------------------------------------------------- Progress
+
+track.image = scaled("track.png");
+track.sprite = Sprite(track.image);
+bar.full = scaled("fill.png");
+bar.sprite = Sprite();
+bar.y = 0.554;
+place(track.sprite, track.image, bar.y, 1);
+bar.x = Math.Int(W / 2 - track.image.GetWidth() / 2);
+bar.sprite.SetPosition(bar.x, Math.Int(H * bar.y - bar.full.GetHeight() / 2), 2);
+
+global.progress_shown = 0;
+global.frames = 0;
+global.real = 0;
+global.drawn = 0;
+
+fun draw_progress(p) {
+  if (p > 1) p = 1;
+  if (p <= global.drawn) return;
+  global.drawn = p;
+  width = Math.Int(bar.full.GetWidth() * p);
+  # The fill's rounded ends need at least its height to look like a bar.
+  if (width < bar.full.GetHeight()) width = bar.full.GetHeight();
+  bar.sprite.SetImage(bar.full.Scale(width, bar.full.GetHeight()));
+}
+
+fun show_progress(on) {
+  global.progress_shown = on;
+  track.sprite.SetOpacity(on);
+  bar.sprite.SetOpacity(on);
+}
+
+#---------------------------------------------------------------- Unlock
+
+lock.image = scaled("lock.png");
+lock.sprite = Sprite(lock.image);
+title.image = scaled("title.png");
+title.sprite = Sprite(title.image);
+field.image = scaled("field.png");
+field.sprite = Sprite(field.image);
+field.y = 0.575;
+place(lock.sprite, lock.image, 0.363, 10);
+place(title.sprite, title.image, 0.46, 10);
+place(field.sprite, field.image, field.y, 10);
+field.x = Math.Int(W / 2 - field.image.GetWidth() / 2);
+
+bullet.image = scaled("bullet.png");
+bullet.step = Math.Int(bullet.image.GetWidth() * 1.8);
+bullet.x = field.x + Math.Int(48 * s);
+bullet.y = Math.Int(H * field.y - bullet.image.GetHeight() / 2);
+# Bullets stop short of the divider before the arrow.
+bullet.max = Math.Int((Math.Int(860 * s) - Math.Int(48 * s)) / bullet.step);
+global.bullet_sprites = [];
+
+caret.image = scaled("caret.png");
+caret.sprite = Sprite(caret.image);
+
+fun show_unlock(on) {
+  lock.sprite.SetOpacity(on);
+  title.sprite.SetOpacity(on);
+  field.sprite.SetOpacity(on);
+  caret.sprite.SetOpacity(on);
+  for (i = 0; global.bullet_sprites[i]; i++)
+    global.bullet_sprites[i].SetOpacity(0);
+}
+
+#---------------------------------------------------------------- Layouts
+
+# Booting: the brand centred above the progress bar.
+fun layout_boot() {
+  place(mark.sprite, mark.image, 0.345, 5);
+  place(word.sprite, word.image, 0.442, 5);
+  show_unlock(0);
+}
+
+# Unlocking: the brand moves up to make room for the field.
+fun layout_unlock() {
+  place(mark.sprite, mark.image, 0.12, 5);
+  place(word.sprite, word.image, 0.2, 5);
+  show_progress(0);
+  show_unlock(1);
+}
+
+layout_boot();
+mode = Plymouth.GetMode();
+if (mode == "boot" || mode == "resume") show_progress(1);
+else show_progress(0);
+
+#---------------------------------------------------------------- Callbacks
+
+fun refresh() {
+  global.frames++;
+  if (global.progress_shown) {
+    # Boot progress stalls while the disk waits; an eased estimate keeps the
+    # bar moving toward 85% over 12 seconds, and real progress takes over
+    # once it is ahead.
+    t = global.frames / 50 / 12;
+    if (t > 1) t = 1;
+    fake = 0.85 * (1 - (1 - t) * (1 - t));
+    draw_progress(Math.Max(fake, global.real));
+  }
+  # The caret blinks once a second.
+  if (field.sprite.GetOpacity() > 0)
+    caret.sprite.SetOpacity(Math.Int(global.frames / 25) % 2 == 0);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun boot_progress(duration, progress) {
+  global.real = progress;
+}
+Plymouth.SetBootProgressFunction(boot_progress);
+
+fun display_password(prompt, bullets) {
+  layout_unlock();
+  n = bullets;
+  if (n > bullet.max) n = bullet.max;
+  for (i = 0; i < n; i++) {
+    if (!global.bullet_sprites[i]) {
+      global.bullet_sprites[i] = Sprite(bullet.image);
+      global.bullet_sprites[i].SetPosition(bullet.x + i * bullet.step, bullet.y, 11);
+    }
+    global.bullet_sprites[i].SetOpacity(1);
+  }
+  caret.sprite.SetPosition(bullet.x + n * bullet.step, Math.Int(H * field.y - caret.image.GetHeight() / 2), 11);
+}
+Plymouth.SetDisplayPasswordFunction(display_password);
+
+fun display_normal() {
+  layout_boot();
+  if (Plymouth.GetMode() == "boot" || Plymouth.GetMode() == "resume") {
+    global.frames = 0;
+    show_progress(1);
+  }
+}
+Plymouth.SetDisplayNormalFunction(display_normal);
+
+#---------------------------------------------------------------- Messages
+
+global.message_sprite = Sprite();
+fun display_message(text) {
+  image = Image.Text(text, 0.804, 0.839, 0.957, 1, "Inter " + Math.Int(22 * s));
+  place(global.message_sprite, image, 0.68, 20);
+  global.message_sprite.SetImage(image);
+  global.message_sprite.SetOpacity(1);
+}
+fun hide_message(text) {
+  global.message_sprite.SetOpacity(0);
+}
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);

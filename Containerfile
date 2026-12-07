@@ -37,6 +37,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/hyprland-preview-share-picker /packages/hyprland-preview-share-picker
 RUN /packages/rpmbuild hyprland-preview-share-picker /out
 
+FROM ${BUILDER} AS pkg-kiln-branding
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/kiln-branding /packages/kiln-branding
+RUN /packages/rpmbuild kiln-branding /out
+
 FROM ${BUILDER} AS pkg-omacalc
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/omacalc /packages/omacalc
@@ -108,6 +113,7 @@ COPY --from=pkg-aether /out/RPMS/ /aether/
 COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
 COPY --from=pkg-herdr /out/RPMS/ /herdr/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
+COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
 COPY --from=pkg-omacalc /out/RPMS/ /omacalc/
 COPY --from=pkg-omacut /out/RPMS/ /omacut/
 COPY --from=pkg-omarchy-nvim /out/RPMS/ /omarchy-nvim/
@@ -194,6 +200,11 @@ RUN --mount=type=tmpfs,target=/run \
     bash /var/tmp/kiln-scripts/omarchy.sh \
     && bash /var/tmp/kiln-scripts/omarchy-system.sh \
     && rm -rf /var/tmp/kiln-scripts
+
+# kiln's own boot splash and disk unlock, from kiln-branding, in place of
+# Omarchy's. The initramfs regenerated below takes the theme and its font.
+RUN plymouth-set-default-theme kiln \
+    && sed -i 's/^Theme=.*/Theme=kiln/' /usr/share/omarchy/etc-overrides/plymouth-plymouthd.conf
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's

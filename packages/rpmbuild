@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build one package's RPMs from its spec, inside a Fedora container: the one
 # packages/build starts, or a Containerfile stage. The upstream tarball is fetched
-# from the spec's Source URL and checked against packages/<name>/sources; a
+# from the spec's Source URL and checked against packages/<name>/sources, or,
+# for a package of kiln's own, packages/<name>/src is the source; a
 # Rust package then gets its crates vendored from the lockfile so rpmbuild
 # runs offline. Binary RPMs land in <out>/RPMS with dnf metadata beside them,
 # the SRPM (sources, vendor tarball and spec) in <out>/SRPMS.
@@ -43,11 +44,17 @@ fetch_sources() {
   rpmdev-setuptree
   cp "${SPEC}" "${TOPDIR}/SPECS/"
   find "${PKGDIR}" -maxdepth 1 -name '*.patch' -exec cp {} "${TOPDIR}/SOURCES/" \;
-  (
-    cd "${TOPDIR}/SOURCES"
-    spectool --get-files "${SPEC}"
-    sha256sum --check --strict "${PKGDIR}/sources"
-  )
+  # A package of kiln's own keeps its sources in this repository, under src/.
+  if [[ -d "${PKGDIR}/src" ]]; then
+    cp -a "${PKGDIR}/src" "${TOPDIR}/SOURCES/${NAME}"
+  fi
+  if [[ -f "${PKGDIR}/sources" ]]; then
+    (
+      cd "${TOPDIR}/SOURCES"
+      spectool --get-files "${SPEC}"
+      sha256sum --check --strict "${PKGDIR}/sources"
+    )
+  fi
 }
 
 # cargo vendor --locked writes exactly the crates Cargo.lock names, each

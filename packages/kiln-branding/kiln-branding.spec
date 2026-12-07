@@ -1,0 +1,51 @@
+# kiln-branding: kiln's look (docs/design-language.md) as files the image
+# installs: the Plymouth theme that draws the boot splash and asks for the disk
+# passphrase, the wallpapers, and the mark's source. Built from src/ in this
+# repository; the PNGs are rendered from SVG at build time. The art in src/art
+# is AI-generated, supplied by kiln's owner; splash.png is the boot-splash
+# mockup with its mark and progress bar painted out by src/art/clean-splash.py.
+
+Name:           kiln-branding
+Version:        1
+Release:        1.kiln%{?dist}
+Summary:        kiln's boot splash, disk unlock screen and wallpapers
+License:        ISC
+URL:            https://github.com/ivy/kiln
+BuildArch:      noarch
+
+BuildRequires:  ImageMagick
+BuildRequires:  librsvg2-tools
+BuildRequires:  rsms-inter-fonts
+# Image.Text, for messages, needs the label plugin; Plymouth's dracut module
+# copies the theme's Inter into the initramfs.
+Requires:       plymouth-plugin-label
+Requires:       plymouth-plugin-script
+Requires:       rsms-inter-fonts
+
+%description
+kiln's Beyond the Horizon look: a Plymouth theme with the night sky over the
+mountains, kiln's mark and wordmark, a progress bar while booting and an
+"Unlock Disk" field for the disk passphrase; and the dark and light
+wallpapers.
+
+%prep
+%setup -q -c -T
+cp -a %{_sourcedir}/%{name}/. .
+
+%build
+./render out
+
+%install
+install -d %{buildroot}%{_datadir}/plymouth/themes %{buildroot}%{_datadir}/backgrounds
+cp -a out/plymouth/kiln %{buildroot}%{_datadir}/plymouth/themes/kiln
+cp -a out/backgrounds/kiln %{buildroot}%{_datadir}/backgrounds/kiln
+install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
+
+%files
+%{_datadir}/plymouth/themes/kiln
+%{_datadir}/backgrounds/kiln
+%{_datadir}/kiln/branding
+
+%changelog
+* Sun Dec 06 2026 Ivy Evans <ivy@ivyevans.net> - 1-1.kiln
+- The Beyond the Horizon boot splash, disk unlock and wallpapers
