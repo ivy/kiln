@@ -97,3 +97,11 @@ Noctalia resolves application icons from the GSettings `icon-theme` first (`src/
 Workaround: none; kiln lives with the lag. Writing a GTK `settings.ini` only to wake the watcher would add a second place the icon theme is recorded.
 
 Upstream fix: watch `org.gnome.desktop.interface` with GSettings' `changed::icon-theme` signal, which Noctalia already links GIO for, alongside the inotify watches.
+
+## bootc 1.17: on the composefs backend, a device can't change the name it follows for the image it's running
+
+`bootc switch` to another reference for the booted image fails with `Switching: Composefs Switching: Target image has the same fs-verity digest as the existing Some(Booted) deployment.`, and `bootc edit` fails with `Edit is not yet supported for composefs backend`. On the ostree backend, either one only rewrites the origin. Seen on the XPS on 2026-12-07: after `bin/kiln-dev` switched it to `kiln-dev:git-SHA`, the same build's `kiln-dev:candidate` couldn't be switched to, so the device stays on the immutable tag and `bootc upgrade` finds nothing until it is switched again.
+
+Workaround: switch once the reference names a different image, such as the next dev release's `candidate` ([experiment-on-a-device.md](how-to/experiment-on-a-device.md)).
+
+Upstream fix: when the digest matches the booted (or staged) deployment, update the deployment's tracked reference instead of refusing, as the ostree backend's origin rewrite does, and support `bootc edit` on composefs.
