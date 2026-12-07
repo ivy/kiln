@@ -10,8 +10,8 @@
 # image. The builder is the Fedora release the base image is, so the RPMs link
 # against the libraries they will run with.
 
-ARG BUILDER=quay.io/fedora/fedora:latest@sha256:7adb6f28d5ec08d6a0c67e93c74709d27b80a4873e0589ff1f95d1c9457cf378
-ARG BASE=quay.io/fedora/fedora-bootc:latest@sha256:a3f8ccb823b77c6cb2516e0b4c8d10257422d3a622745213ba6b06b19d2dabeb
+ARG BUILDER=quay.io/fedora/fedora:latest@sha256:d4a54bde257be1157916009e442b6c5152510a6edceabb921852b997e9af5d16
+ARG BASE=quay.io/fedora/fedora-bootc:latest@sha256:4596329e844352be6376d17e9e4b0d2935fac4375a6410610a1fc34418a60d31
 # How the signing stages read the db key (secret db_key) with its certificate
 # (secret db_cert): "file", the key itself, or "provider:NAME", an OpenSSL
 # provider such as pkcs11, with db_key holding the key's URI.

@@ -21,7 +21,9 @@
 # arm64 isn't sealed yet, so it isn't released.
 #
 # A release builds from a clean checkout, as root: the release keys in
-# /var/lib/kiln/keys are root's alone. Pushing uses root's login for REPO's
+# /var/lib/kiln/keys are root's alone. First it copies the pinned base images
+# into REPO's registry, under kiln-base/, signed (bin/kiln-bases), and builds
+# from those copies, so the release can be rebuilt after upstream drops them. Pushing uses root's login for REPO's
 # registry: podman login's default file, or REGISTRY_AUTH_FILE.
 #
 # --rehearse runs the same steps against KILN_RELEASE_REPO (default
@@ -189,6 +191,12 @@ main() {
     tools jq -r '.Tags[]' || true)"
   grep -qxF "${gittag}" <<<"${existing}" && die "${sha:0:12} is released already, as ${repo}:${gittag}"
 
+  if [[ -z "${image}" && -z "${rehearse}" ]]; then
+    KILN_BASE_MIRROR="${repo%/*}/kiln-base"
+    export KILN_BASE_MIRROR
+    log "copying the pinned base images to ${KILN_BASE_MIRROR}"
+    REGISTRY_AUTH_FILE="${auth}" "${ROOT}/bin/kiln-bases" copy "${KILN_BASE_MIRROR}"
+  fi
   if [[ -z "${image}" ]]; then
     image="localhost/kiln:release-${sha:0:12}"
     log "building ${image}, signed with the ${sign} db key"
