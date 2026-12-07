@@ -1,0 +1,6 @@
+# A boot that fails in the initramfs powers off instead of opening dracut's
+# root shell, which asks for no password and runs inside kiln's signed,
+# measured boot. The command line is sealed in the UKI, so this can't be
+# lifted at boot: a deployment that fails to boot is left from the boot menu,
+# for the previous one (docs/reference/device-lifecycle.md).
+kargs = ["rd.shell=0"]
