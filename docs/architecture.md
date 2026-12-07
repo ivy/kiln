@@ -1,6 +1,6 @@
 # kiln's architecture
 
-kiln is a Linux workstation delivered as a signed OCI image: Omarchy's desktop on Fedora, booted through a verified chain from the firmware to every file under `/usr`, installed over the network, and updated by pulling the next image. This page explains that design and why each part of it is the way it is. Where a question is still open, it says so and names the work that will answer it.
+kiln is its owner's personal operating system, delivered as a signed OCI image: a Hyprland desktop on Fedora, booted through a verified chain from the firmware to every file under `/usr`, installed over the network, and updated by pulling the next image. [vision.md](vision.md) says what it is for and [design-language.md](design-language.md) how it looks. This page explains how it is built and why each part is the way it is. Where a question is still open, it says so and names the work that will answer it.
 
 The first bare-metal target is an x86_64 laptop (a 2026 Intel Panther Lake machine) that becomes its owner's daily driver. aarch64 stays supported where practical, as a VM guest. The goal is not one tailored installation but a foundation: unbox a new machine, replace failed hardware, reinstall, or try a radically different configuration, without accumulating undocumented machine-specific state.
 
@@ -14,7 +14,7 @@ Out of scope: nation-state attackers, hardware implants, the hardware vendor's f
 
 **The base is `quay.io/fedora/fedora-bootc:latest`, pinned by digest and moved by Renovate.** A Fedora major upgrade is a digest bump that passes the same tests as any other change, so it ships as an ordinary kiln release. Devices follow kiln's `stable` channel, not a Fedora release number. The same approach keeps container images current in [ivy/containerfiles](https://github.com/ivy/containerfiles).
 
-**The desktop is Omarchy v4.0.4**, installed as described in [differences-from-omarchy.md](differences-from-omarchy.md). Software Fedora lacks is built from the RPM specs under `packages/`, one build stage per package, and only the RPMs reach the final image. Moving to a later Omarchy release is a separate decision, made after the workstation works.
+**The desktop starts from Omarchy v4.0.4**, installed as described in [differences-from-omarchy.md](differences-from-omarchy.md). Omarchy is where kiln started, not what it is: kiln replaces Omarchy's pieces one responsibility at a time, toward Hyprland with the Noctalia shell, the Vicinae launcher and the Ghostty terminal, each replacement trialled in a dev image that can be rolled back. Software Fedora lacks is built from the RPM specs under `packages/`, one build stage per package, and only the RPMs reach the final image.
 
 **The kernel is Fedora's.** A custom kernel would mean signing and maintaining it, and nothing kiln needs today requires one. Landlock, eBPF, sched_ext and io_uring are already in Fedora's kernel.
 
@@ -47,7 +47,7 @@ No LVM, no fixed root, home or swap partitions, and no A/B root partitions: the 
 
 ## Distribution and releases
 
-**Images are public at `ghcr.io/ivy/kiln`**: per-architecture images and a multi-arch index, each release under an immutable tag and its digest. New releases land as `candidate`, are tested in a Secure Boot VM, and move to `stable`, which devices follow. Promotion refuses a release older than the current `stable`, so a re-served older release can't roll devices back. GHCR keeps the history, and devices keep only their current and rollback deployments.
+**Images are served from a private registry on the build host's tailnet**: per-architecture images and a multi-arch index, each release under an immutable tag and its digest. Devices reach it over Tailscale wherever they are, and nothing outside the owner's devices can. Because the images aren't public, they may carry software kiln can't redistribute, such as vendor firmware or a proprietary application; publishing kiln publicly, to `ghcr.io/ivy/kiln`, would first mean separating that out ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)). New releases land as `candidate`, are tested in a Secure Boot VM, and move to `stable`, which devices follow. Promotion refuses a release older than the current `stable`, so a re-served older release can't roll devices back. The registry keeps every release, with its signatures and attestations, and devices keep only their current and rollback deployments.
 
 **Images carry no secrets and no machine-specific state.** No SSH host keys, Tailscale state, tokens, Wi-Fi credentials or disk secrets are baked in.
 
@@ -55,7 +55,7 @@ No LVM, no fixed root, home or swap partitions, and no A/B root partitions: the 
 
 **Two keys sign a release.** A Secure Boot db key signs the UKIs and systemd-boot, which the firmware verifies. A separate key signs the OCI images, which devices verify on pull. The two answer different questions: the image signature asks "did kiln publish this?" before an update is staged, and the boot chain asks "is this the OS that was signed?" every time the machine starts.
 
-**Image signatures are key-based sigstore signatures** that the device's `/etc/containers/policy.json` verifies for `ghcr.io/ivy/kiln`. Keyless signatures tied to a CI identity can't be enforced there: containers-policy.json(5)'s `fulcio` mode matches only a `subjectEmail`, and a CI identity is a workflow URI.
+**Image signatures are key-based sigstore signatures** that the device's `/etc/containers/policy.json` verifies for the repository it pulls. The image carries that policy for `ghcr.io/ivy/kiln`; the private registry's name stays out of this public repository, so `/usr/libexec/kiln/trust-registry` adds its policy on the device. Keyless signatures tied to a CI identity can't be enforced there: containers-policy.json(5)'s `fulcio` mode matches only a `subjectEmail`, and a CI identity is a workflow URI.
 
 ## Cryptography
 
@@ -72,7 +72,7 @@ No LVM, no fixed root, home or swap partitions, and no A/B root partitions: the 
 
 **The Kickstart file holds no secrets.** The installer asks at the console for confirmation of the target disk, the LUKS passphrase and the user's password. Secure Boot authenticates the installer's bootloader and kernel, but not the Kickstart file or the installer's second stage fetched over HTTP. That gap is accepted because the gateway is trusted.
 
-**The image is installed by digest, then tracks `stable`.** After installation the device doesn't depend on the provisioning endpoint: it pulls updates straight from GHCR.
+**The image is installed by digest, then tracks `stable`.** After installation the device doesn't depend on the provisioning endpoint: once bootstrap has enrolled it in the tailnet, it pulls updates straight from the registry.
 
 ## Identity and access
 
@@ -90,6 +90,16 @@ The OS, the device's identity, the developer environment and user data each have
 **Bootstrap access expires.** For first-boot setup, the build host gets SSH access through a key whose `authorized_keys` entry carries `expiry-time=`. Bootstrap removes it when it finishes. After that, no host has standing access into the laptop: authority runs outward from the daily driver, never into it. There is no configuration management on the device, because there is nothing for it to converge: system configuration is in the image, user configuration in dotfiles, and identity is set once.
 
 **Remote access is OpenSSH and mosh, over the tailnet only.** Keys only, no root login. The firewall opens SSH and mosh on the Tailscale interface alone.
+
+## Authentication
+
+Unlocking the disk and logging in are separate acts, and only the second says who is at the keyboard:
+
+- **The disk** unlocks with the owner's passphrase at the console, or the recovery key.
+- **The session** follows. After the disk unlocks at the console the display manager logs the owner in, because the disk's secret was typed at the keyboard. That includes the recovery key: whether a recovery-key unlock should end at the login screen instead is open.
+- **Unattended reboots**, such as an agent applying an update, unlock the disk once from the TPM through a key that is wiped early in the next boot, and that boot ends at the login screen ([reboot-unattended.md](how-to/reboot-unattended.md)).
+- **The session locks before the machine sleeps:** the desktop shell holds a sleep-delay inhibitor until its lock screen is up, and resuming needs the owner's password.
+- **Hibernation** stays off while lockdown refuses it ([Boot and OS integrity](#boot-and-os-integrity)).
 
 ## Changing a running system
 
