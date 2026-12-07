@@ -1,0 +1,8 @@
+[SddmGreeterTheme]
+Name=kiln
+Description=kiln's login screen: the owner's name and a password field over the wallpaper
+Type=sddm-theme
+Version=1
+QtVersion=6
+MainScript=Main.qml
+ConfigFile=theme.conf
