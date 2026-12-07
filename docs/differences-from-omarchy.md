@@ -1,6 +1,6 @@
 # How kiln differs from Omarchy
 
-kiln is Omarchy on Fedora Atomic: the same desktop, configuration and tools as a vanilla Omarchy install, on an immutable Fedora image built from a Containerfile on `fedora-bootc` instead of Arch Linux. This page lists every place kiln does something other than what Omarchy does, why, and what would close the gap. Anything not listed here is meant to be Omarchy's own behaviour; if it is not, that is a bug.
+kiln is Omarchy on Fedora Atomic: Omarchy's configuration and tools, with its own desktop shell, launcher and terminal, on an immutable Fedora image built from a Containerfile on `fedora-bootc` instead of Arch Linux. This page lists every place kiln does something other than what Omarchy does, why, and what would close the gap. Anything not listed here is meant to be Omarchy's own behaviour; if it is not, that is a bug.
 
 The reference is Omarchy **v4.0.4**, commit `c668141e9c42b13c80c9ca4ea108e11708c5e8a5`, as packaged by [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs) at its 4.0.4 release (`5fe23673`). The two inventories behind this page are [omarchy-install-inventory.md](omarchy-install-inventory.md) (every install step) and [omarchy-packages.md](omarchy-packages.md) (every package).
 
@@ -20,6 +20,17 @@ Within that translation:
 - **Pacman hooks, the Snapper template and the Limine template** are not installed.
 - **`/home` is a symlink to `/var/home`**, as on every Fedora Atomic system. Paths under it resolve to `/var/home/…`, so a checkout linked with `omarchy dev link` has to be named by its `/var/home` path for `omarchy-plymouth-set`'s canonical-path check, and anything that mounts over `/var` takes `/home` with it.
 
+## The desktop shell
+
+kiln runs Noctalia in place of Omarchy's Quickshell shell, Vicinae as the launcher and clipboard history, and Ghostty as the terminal ([desktop-stack.md](spikes/desktop-stack.md)). Omarchy's Hyprland autostart starts `/usr/libexec/kiln/launch-shell` where it would start `omarchy-launch-shell`, and Omarchy's Hyprland defaults load `/usr/share/kiln/desktop/hyprland.lua`, which rebinds every Omarchy binding that called Omarchy's shell:
+
+- **To Vicinae**: Super+Space (launcher) and Super+Ctrl+V (clipboard).
+- **To Noctalia**: Super+Alt+Space and Super+Ctrl+O (control center); Super+Ctrl+A, B, D, Alt+D, W, P and H (its audio, Bluetooth, display, calendar, network, power and system tabs); Super+Escape and the power key (session menu); Super+Ctrl+Space (wallpaper); Super+Ctrl+E (emoji); Super+Ctrl+C (region screenshot); Super+Shift+Space (bar); Super+Ctrl+I (keep awake); notifications and media keys.
+- **Light and dark**: Super+Shift+Ctrl+Space toggles Noctalia between light and dark, and its hook (`/usr/libexec/kiln/noctalia-theme-mode`) sets the Kiln or Kiln Light Omarchy theme to match. Omarchy's theme menu is gone; `omarchy-theme-set` still switches themes from a terminal.
+- **Gone**, with no Noctalia counterpart: the keybinding cheat sheets (Super+K, Super+Alt+K, Super+Ctrl+K), Share (Super+Ctrl+S), reminders (Super+Ctrl+R) and the numbered bar-panel keys (Super+Ctrl+1 to 9).
+
+Omarchy's `omarchy-system-lock`, which closing the lid runs, asks logind to lock (`loginctl lock-session`) instead of calling Omarchy's shell. Noctalia's first-run wizard is off, because kiln's `/etc/xdg/noctalia/50-kiln.toml` already sets what it asks. Omarchy helpers that show an OSD or refresh the bar through its shell still run; the shell call does nothing, and Noctalia draws its own volume and brightness OSD.
+
 ## Updates and rollback
 
 **Omarchy** updates with `omarchy-update`: a Snapper snapshot, `pacman -Syu`, the AUR via yay, `omarchy-migrate`, hooks, `mise up`. Rollback is booting a Snapper snapshot from Limine.
@@ -31,7 +42,7 @@ Within that translation:
 The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
 
 - **From Fedora, under Fedora's names** (144): mostly the same software; Arch's single packages are sometimes several in Fedora (`noto-fonts`, `bluez-utils`, `inetutils`).
-- **From COPRs**: Hyprland and its tools, `uwsm`, `quickshell` 0.3.2 and `gpu-screen-recorder` (lionheartp/Hyprland), `mise`, `starship`, `lazygit`, `lazydocker`. The `lazygit` (0.47.2) and `lazydocker` (0.23.3) builds are older than Omarchy's.
+- **From COPRs**: Hyprland and its tools, `uwsm`, `quickshell` 0.3.2 and `gpu-screen-recorder` (lionheartp/Hyprland), `vicinae` (quadratech188/vicinae), `ghostty` (scottames/ghostty), `mise`, `starship`, `lazygit`, `lazydocker`. `noctalia` is Fedora's. The `lazygit` (0.47.2) and `lazydocker` (0.23.3) builds are older than Omarchy's.
 - **From RPM Fusion**: Intel's media driver and full `ffmpeg`, with the H.264 and HEVC codecs Fedora leaves out, like Arch's. Fedora's `noopenh264` replaces Cisco's OpenH264 ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)).
 - **Fetched on the device**: firmware kiln may not redistribute, such as Dell's sensor-hub image for the XPS 13 DX13260, comes from its vendor and is checked against hashes in the image ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)).
 - **Substituted**:
@@ -64,7 +75,7 @@ Omarchy v4.0.4 supports x86_64 only; its aarch64 package lists exist only on the
 These are policy for the virtual machine on an encrypted, locked Mac, set by the VM's kickstart (`install/parallels.ks`) and `bin/kiln-vm`, not by the image; a laptop install leaves them out:
 
 - **No login prompt**: SDDM logs `ivy` in, with the `autologin.conf` Omarchy's own installer writes for an encrypted install.
-- **No idle lock**: Omarchy's "Stay Awake" marker is set.
+- **No idle lock**: the account's `~/.config/noctalia/90-stay-awake.toml` turns off Noctalia's idle lock and screen-off.
 - **SSH from the Mac**: sshd is enabled with the operator's key, and the firewall opens port 22 with the rule Omarchy's own "Setup → SSH server" adds (`ufw limit 22/tcp comment omarchy-sshd`).
 - **No audio capture**: the virtual sound card's input is the Mac's microphone and Parallels cannot detach it, so WirePlumber never creates the input node ([upstream-issues.md](upstream-issues.md)).
 - **No mDNS on the Parallels network**: avahi ignores the interface whose only peer is the Mac.
