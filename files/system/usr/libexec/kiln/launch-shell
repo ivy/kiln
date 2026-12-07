@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# The desktop shell for a Hyprland session: Noctalia while the kiln#120 desktop
-# trial is on (kiln-desktop-trial), otherwise Omarchy's.
+# The desktop shell for a Hyprland session, which Omarchy starts in place of
+# its own: Noctalia, with kiln's icons in its icon font (the Containerfile's
+# noctalia-icons stage).
 set -euo pipefail
 
-if [[ -e "${XDG_CONFIG_HOME:-${HOME}/.config}/kiln/desktop-trial" ]]; then
-  # Noctalia's icon font with kiln's icons (the Containerfile's noctalia-icons).
-  export NOCTALIA_LIBRARY_ASSETS_DIR=/usr/share/kiln/noctalia-assets
-  exec systemd-cat -t noctalia -- noctalia
-fi
-exec omarchy-launch-shell
+export NOCTALIA_LIBRARY_ASSETS_DIR=/usr/share/kiln/noctalia-assets
+exec systemd-cat -t noctalia -- noctalia

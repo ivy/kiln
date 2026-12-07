@@ -250,22 +250,19 @@ RUN plymouth-set-default-theme kiln \
          sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
        done
 
-# The kiln#120 desktop trial: Omarchy starts its shell through kiln's launcher,
-# which starts Noctalia instead while the trial is on for the account, and
-# Omarchy's Hyprland defaults load the trial's bindings then
-# (kiln-desktop-trial).
+# kiln's desktop is Noctalia, Vicinae and Ghostty on Omarchy's Hyprland
+# (docs/spikes/desktop-stack.md): Omarchy starts its shell through kiln's
+# launcher, which starts Noctalia, and Omarchy's Hyprland defaults load kiln's
+# bindings for them. Omarchy's lock, which closing the lid runs, asks logind,
+# whose Lock signal Noctalia's lock screen answers.
 RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hypr/autostart.lua \
     && grep -q 'omarchy-launch-shell' /usr/bin/omarchy-restart-shell \
     && sed -i 's|omarchy-launch-shell|/usr/libexec/kiln/launch-shell|' \
          /usr/share/omarchy/default/hypr/autostart.lua /usr/bin/omarchy-restart-shell \
-    && printf '%s\n' '' \
-         '-- kiln#120: the desktop trial, while it is on for this account.' \
-         'local kiln_trial = (os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/kiln/desktop-trial"' \
-         'local kiln_trial_flag = io.open(kiln_trial, "r")' \
-         'if kiln_trial_flag then' \
-         '  kiln_trial_flag:close()' \
-         '  dofile("/usr/share/kiln/desktop-trial/hyprland.lua")' \
-         'end' >> /usr/share/omarchy/default/hypr/omarchy.lua
+    && grep -q '^omarchy-shell lock lock' /usr/bin/omarchy-system-lock \
+    && sed -i 's|^omarchy-shell lock lock|loginctl lock-session|' /usr/bin/omarchy-system-lock \
+    && printf '%s\n' '' '-- kiln: Noctalia, Vicinae and Ghostty.' \
+         'dofile("/usr/share/kiln/desktop/hyprland.lua")' >> /usr/share/omarchy/default/hypr/omarchy.lua
 
 # install/config/enable-services.sh, install/config/firewall.sh and
 # install/hardware/bluetooth.sh; linux-modules-cleanup is Arch's

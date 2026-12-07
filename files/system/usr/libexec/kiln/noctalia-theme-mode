@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Noctalia's theme_mode_changed hook during the kiln#120 desktop trial: when
-# the shell turns light or dark, by its Dark Mode toggle or its schedule, set
-# the matching Kiln theme and wallpaper, so GTK, the icons, the terminal and
-# the browser follow the shell.
+# Noctalia's theme_mode_changed hook: when the shell turns light or dark, by
+# its Dark Mode toggle or its schedule, set the matching Kiln theme and
+# wallpaper, so GTK, the icons, the terminal and the browser follow the shell.
 set -euo pipefail
 
 case "${NOCTALIA_THEME_MODE:-}" in
@@ -19,6 +18,6 @@ case "${current}" in
   *) exit 0 ;;
 esac
 
-# Noctalia draws the wallpaper while the trial is on, not Omarchy.
+# Noctalia draws the wallpaper, not Omarchy.
 noctalia msg wallpaper-set "/usr/share/backgrounds/kiln/${wallpaper}.png"
 OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "${theme}"

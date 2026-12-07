@@ -1,11 +1,15 @@
-# kiln's defaults for Noctalia during the kiln#120 desktop trial: kiln's
-# palette, type and wallpaper (docs/design-language.md), its bar and dock, and
-# the jobs Omarchy's shell does when it runs: the polkit agent, and locking
-# when idle and before sleep.
+# kiln's defaults for Noctalia, its desktop shell: kiln's palette, type and
+# wallpaper (docs/design-language.md), its bar and dock, and the jobs
+# Omarchy's shell would do: the polkit agent, and locking when idle and before
+# sleep.
 
 [shell]
 font_family  = "Inter"
 polkit_agent = true
+# The first-run wizard chooses the wallpaper, mode and palette, which this
+# file sets.
+setup_wizard_enabled = false
+telemetry_enabled    = false
 
 [theme]
 mode    = "dark"

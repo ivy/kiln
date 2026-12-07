@@ -263,8 +263,8 @@ tree
 wget2-wget
 zip
 
-# The kiln#120 desktop trial (docs/spikes/desktop-stack.md): Noctalia from
-# Fedora, Vicinae and Ghostty from the COPRs their docs name.
+# kiln's desktop (docs/spikes/desktop-stack.md): Noctalia from Fedora, Vicinae
+# and Ghostty from the COPRs their docs name.
 noctalia
 vicinae
 ghostty
