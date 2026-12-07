@@ -4,6 +4,7 @@ The image model's work for kiln, kept so it can be remixed: the house style ever
 
 - `style.md`: the house style. `bin/kiln-art` puts it before every prompt, so a new image starts from the same palette and line rules as the rest. Change it with the design language, not for one image.
 - `references/`: images given to the model with `--ref`, so its output takes their shape.
+  - `dock-style.jpg`: the reference for the dock and app icons, from [docs/dock-and-app-icons.md](../docs/dock-and-app-icons.md).
   - `mark.png`: the mark on crust, at 512 pixels. Remake it with `rsvg-convert -w 512 -h 512 -b '#11111b' packages/kiln-branding/src/svg/mark.svg`; the bytes match its hash in the records.
 - `boards/`: generated boards, each with a JSON record beside it.
   - `bar-icons-1`: 16 status bar icons. Unusable as art (it glows), but it set the motifs the bar icons use: Wi-Fi as stacked peaks, battery levels as hatches, an angular bell.
