@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-07
 ---
 
@@ -53,7 +53,7 @@ So an update is 0.5–1.6 GB, and 1.4 GB even without a base change: layers chur
 
 ## Decision Outcome
 
-Recommended: **option 3**. The owner decides before this is accepted.
+Chosen: **option 3**, by the owner on 2026-12-07.
 
 - **A `kiln-update.timer` MUST replace Fedora's**, and the image MUST mask `bootc-fetch-apply-updates.timer`, so a future bootc that creates `/run/ostree-booted` can't start rebooting the laptop.
 - **Check every 6 hours** while online, on any link: `bootc upgrade --check`.
