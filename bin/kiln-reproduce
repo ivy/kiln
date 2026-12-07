@@ -85,29 +85,21 @@ wait_for_install() {
   die "no desktop on the VM after 15 minutes"
 }
 
+# The policies any kiln install has, then this VM's own: its Kickstart keeps
+# the desktop awake, and it has a speaker and no microphone.
 verify() {
-  vm_ssh "$1" 'bash -s' <<'CHECKS'
+  local status=0
+  vm_ssh "$1" 'bash -s' <"${ROOT}/install/policy-checks" || status=1
+  vm_ssh "$1" 'bash -s' <<'CHECKS' || status=1
 fail=0
 check() { if [[ "$2" == "$3" ]]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', want '$3'"; fail=1; fi; }
 export XDG_RUNTIME_DIR=/run/user/1000
-check "default target"          "$(systemctl get-default)" graphical.target
-check "failed system units"     "$(systemctl --failed --no-legend | wc -l | tr -d ' ')" 0
-check "root line in fstab"      "$(grep -c -E '^\S+\s+/\s' /etc/fstab)" 0
-check "display manager"         "$(systemctl is-active sddm.service)" active
-check "autologin session"       "$(loginctl list-sessions --no-legend | awk '$3 == "ivy" && $4 == "seat0"' | wc -l | tr -d ' ')" 1
-check "desktop running"         "$(pgrep -c -x Hyprland)" 1
-check "Omarchy shell running"   "$(pgrep -c -f 'quickshell -n -p /usr/share/omarchy/shell')" 1
-check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo done)" done
 check "stay awake (no idle lock)" "$(test -e ~/.local/state/omarchy/indicators/stay-awake && echo set)" set
-check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
-check "firewall (ufw)"          "$(systemctl is-active ufw.service)" active
-check "Omarchy installed"       "$(test -f /usr/share/omarchy/shell/shell.qml && test -x /usr/bin/omarchy-menu && echo yes)" yes
 check "audio capture nodes"     "$(pw-dump | python3 -c 'import json,sys; print(sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface:Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Source"))')" 0
 check "audio playback nodes"    "$(pw-dump | python3 -c 'import json,sys; print(min(1,sum(1 for o in json.load(sys.stdin) if o.get("type")=="PipeWire:Interface:Node" and o.get("info",{}).get("props",{}).get("media.class")=="Audio/Sink")))')" 1
-check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1
-check "mDNS services visible"   "$(timeout 6 avahi-browse -a -t 2>/dev/null | grep -c '^+')" 0
 exit "${fail}"
 CHECKS
+  return "${status}"
 }
 
 vm_address() {

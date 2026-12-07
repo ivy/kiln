@@ -3,8 +3,9 @@
 # it: a private registry, for one, whose name the image can't carry
 # (docs/how-to/publish-a-release.md).
 #
-#   trust-registry [--reject-others] REPO    such as registry.example:5443/kiln
+#   trust-registry [--reject-others] [--etc DIR] [--key PATH] REPO
 #
+# REPO is a repository such as registry.example:5443/kiln.
 # Adds a policy.json scope for REPO that accepts only images signed with the
 # keys in /usr/share/kiln/keys and naming REPO, and a registries.d entry that
 # reads their signatures from sigstore attachments. With --reject-others, the
@@ -12,10 +13,13 @@
 # trusted fails closed instead of falling to the policy's default: for a
 # registry that serves only kiln, never a public one the device pulls other
 # images from. Running it again changes nothing. Runs as root.
+#
+# --etc writes the policy and the registries.d entry under DIR instead of
+# /etc: an installer's view of the /etc of a system it is installing.
+# --key also accepts the key at PATH, as that system reads it, for an install
+# verified with a key that isn't kiln's, such as a test key.
 set -euo pipefail
 
-readonly POLICY=/etc/containers/policy.json
-readonly REGISTRIES_D=/etc/containers/registries.d
 readonly KEY=/usr/share/kiln/keys/image.pub
 
 die() {
@@ -23,12 +27,18 @@ die() {
   exit 1
 }
 
-reject_others=false
-if [[ "${1:-}" == --reject-others ]]; then
-  reject_others=true
-  shift
-fi
-[[ $# -eq 1 ]] || die "usage: trust-registry [--reject-others] REPO"
+reject_others=false etc=/etc keys=("${KEY}")
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --reject-others) reject_others=true; shift ;;
+    --etc) etc="$2"; shift 2 ;;
+    --key) keys+=("$2"); shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+readonly POLICY="${etc}/containers/policy.json"
+readonly REGISTRIES_D="${etc}/containers/registries.d"
+[[ $# -eq 1 ]] || die "usage: trust-registry [--reject-others] [--etc DIR] [--key PATH] REPO"
 repo="$1"
 [[ "${repo}" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] || die "not a repository: ${repo}"
 [[ -r "${KEY}" ]] || die "no image key at ${KEY}"
@@ -37,15 +47,15 @@ repo="$1"
 # half-written policy, which would refuse every pull.
 tmp="$(mktemp "${POLICY}.XXXXXX")"
 trap 'rm -f "${tmp}"' EXIT
-jq --arg repo "${repo}" --arg registry "${repo%%/*}" --arg key "${KEY}" \
-  --argjson reject_others "${reject_others}" '
+jq --arg repo "${repo}" --arg registry "${repo%%/*}" \
+  --argjson reject_others "${reject_others}" --args '
   .transports.docker[$repo] = [{
     type: "sigstoreSigned",
-    keyPaths: [$key],
+    keyPaths: $ARGS.positional,
     signedIdentity: {type: "matchRepository"}
   }]
   | if $reject_others then .transports.docker[$registry] = [{type: "reject"}] else . end
-  ' "${POLICY}" >"${tmp}"
+  ' "${keys[@]}" <"${POLICY}" >"${tmp}"
 chmod 0644 "${tmp}"
 chcon --reference="${POLICY}" "${tmp}"
 mv "${tmp}" "${POLICY}"

@@ -45,3 +45,24 @@ Commands run from the checkout on the build host. Only one VM or build runs ther
    First-login provisioning runs before Hyprland starts; `systemctl --user status kiln-omarchy-provision` shows it.
 
 6. **Clean up** with `bin/kiln-vm-x86 destroy`.
+
+## Install it the way a device is installed
+
+`bin/kiln-acceptance` runs the whole network install in the same VM, unattended, and checks every step:
+
+```bash
+podman start kiln-registry
+KILN_OMARCHY=path/to/omarchy bin/kiln-acceptance
+```
+
+With no argument it first rehearses a release of the checkout (`bin/kiln-release --rehearse`); given a rehearsal, `127.0.0.1:5050/kiln-rehearsal@sha256:…`, it installs that. Then:
+
+1. `bin/kiln-provision` serves Fedora's verified installer and the rendered Kickstart from the build host, with no gateway: the VM reaches the host as `10.0.2.2`.
+2. The VM's firmware, with kiln's test keys enrolled and Secure Boot on, HTTP-boots Fedora's shim from the URL qemu's DHCP hands out. PXE times out first, which takes about two minutes. The Kickstart's report to the server shows Secure Boot's state in the installer.
+3. The install asks for the disk, the passphrase and the password on the serial console, and `install/test-in-vm` answers. It boots the result, types the passphrase at the unlock prompt and checks the installed system.
+4. Omarchy's `test/cli` and `test/shell` run over the bootstrap key (`bin/kiln-omarchy-tests`). `KILN_OMARCHY` and `KILN_OMARCHY_PKGS` name the checkouts, which must hold the pinned release.
+5. `bin/kiln-bootstrap` runs with Tailscale in dry-run. It closes SSH from the LAN, provisioning goes down, and the VM reboots, with the passphrase typed again.
+6. Over the serial console, [policy-checks](../../install/policy-checks) runs as the owner, then `bootc upgrade --check` reaches the registry the device follows. The device must accept that registry's images only with kiln's signature.
+7. The saved log must hold none of the secrets the run used.
+
+Everything printed is also saved in `~/.cache/kiln/acceptance/`. A run that stops early takes provisioning down and leaves the VM, `kiln-sealed`, for inspection.

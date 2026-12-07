@@ -36,6 +36,8 @@ The build needs the release keys, so it runs as root on the build host: set `KIL
 sudo bootc switch DEV:candidate
 ```
 
+bootc's composefs backend refuses a switch to another name for the image the device is running, so this works once `candidate` names a different build, such as the next dev release ([upstream-issues.md](../upstream-issues.md#bootc-117-on-the-composefs-backend-a-device-cant-change-the-name-it-follows-for-the-image-its-running)).
+
 ## Go back
 
 ```bash

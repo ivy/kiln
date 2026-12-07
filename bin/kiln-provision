@@ -3,11 +3,15 @@
 # this host, for a network install (docs/how-to/provision-over-the-network.md).
 #
 #   bin/kiln-provision up --gateway DEST --lan ADDR [options]
+#   bin/kiln-provision up --lan ADDR [options]
 #   bin/kiln-provision status
 #   bin/kiln-provision down
 #
 #   --gateway DEST     the gateway, as ssh(1) names it
-#   --lan ADDR         the gateway's address on the LAN the target boots on
+#   --lan ADDR         the gateway's address on the LAN the target boots on;
+#                      without --gateway, the address the target reaches this
+#                      host's loopback at, such as 10.0.2.2 from a guest on
+#                      qemu's user-mode network
 #   --port PORT        the port the artifacts are served on (default 8088)
 #   --kickstart FILE   the Kickstart to serve (default: bin/kiln-kickstart's
 #                      rendering with its defaults)
@@ -22,7 +26,9 @@
 #
 # The gateway's sshd must let a client bind a remote forward to an address
 # (GatewayPorts clientspecified), and its firewall must accept PORT from the
-# LAN. up fails if the forward isn't listening on ADDR.
+# LAN. up fails if the forward isn't listening on ADDR. Without --gateway
+# there is no tunnel: the target must reach 127.0.0.1:PORT here as ADDR:PORT,
+# as a virtual machine on this host does.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -116,7 +122,7 @@ listening() {
 }
 
 up() {
-  [[ -n "${GATEWAY}" && -n "${LAN}" ]] || usage
+  [[ -n "${LAN}" ]] || usage
   alive http || alive tunnel && die "already up: run down first"
   mkdir -p "${STATE}"
   local kickstart="${KICKSTART}" sum
@@ -130,14 +136,26 @@ up() {
   (cd "${STATE}/srv" && exec python3 -m http.server --bind 127.0.0.1 "${PORT}") \
     >"${STATE}/http.log" 2>&1 &
   echo $! >"${STATE}/http.pid"
+  printf 'GATEWAY=%q\nLAN=%q\nPORT=%q\nSSH_CONFIG=%q\n' "${GATEWAY}" "${LAN}" "${PORT}" "${SSH_CONFIG}" \
+    >"${STATE}/env"
+
+  if [[ -z "${GATEWAY}" ]]; then
+    local _
+    for _ in $(seq 50); do
+      curl --silent --fail --output /dev/null "http://127.0.0.1:${PORT}/ks.cfg" && break
+      alive http || break
+      sleep 0.1
+    done
+    alive http || { down; die "the server didn't start: $(tail -1 "${STATE}/http.log" 2>/dev/null)"; }
+    log "serving http://${LAN}:${PORT}/ from 127.0.0.1:${PORT}; boot http://${LAN}:${PORT}/f45/EFI/BOOT/BOOTX64.EFI"
+    return
+  fi
 
   local config=()
   [[ -n "${SSH_CONFIG}" ]] && config=(-F "${SSH_CONFIG}")
   ssh "${config[@]}" -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
     -R "${LAN}:${PORT}:127.0.0.1:${PORT}" "${GATEWAY}" >"${STATE}/tunnel.log" 2>&1 &
   echo $! >"${STATE}/tunnel.pid"
-  printf 'GATEWAY=%q\nLAN=%q\nPORT=%q\nSSH_CONFIG=%q\n' "${GATEWAY}" "${LAN}" "${PORT}" "${SSH_CONFIG}" \
-    >"${STATE}/env"
 
   local bound=""
   for _ in $(seq 30); do
@@ -159,6 +177,10 @@ status() {
   # shellcheck source=/dev/null
   source "${STATE}/env"
   alive http && echo "server: running on 127.0.0.1:${PORT}" || echo "server: stopped"
+  if [[ -z "${GATEWAY}" ]]; then
+    echo "no gateway: served to targets that reach this host as ${LAN}"
+    return
+  fi
   alive tunnel && echo "tunnel: running to ${GATEWAY}" || echo "tunnel: stopped"
   echo "gateway listening: $(listening | tr '\n' ' ')"
 }

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Check the policies kiln's image and Kickstart set, on an installed device,
+# as its owner. Prints one line a check and exits non-zero if any fails.
+# bin/kiln-reproduce runs it over SSH and bin/kiln-acceptance over the serial
+# console.
+#
+#   bash policy-checks
+fail=0
+check() {
+  if [[ "$2" == "$3" ]]; then
+    echo "ok    $1"
+  else
+    echo "FAIL  $1: got '$2', want '$3'"
+    fail=1
+  fi
+}
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
+readonly EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+
+check "Secure Boot"             "$(od -A n -t u1 -j 4 -N 1 "/sys/firmware/efi/efivars/SecureBoot-${EFI_GLOBAL}" 2>/dev/null | tr -d ' ')" 1
+check "sealed root"             "$(grep -c -E '(^| )composefs=[0-9a-f]+' /proc/cmdline)" 1
+check "kernel lockdown"         "$(grep -o '\[[a-z]*\]' /sys/kernel/security/lockdown 2>/dev/null)" "[integrity]"
+check "default target"          "$(systemctl get-default)" graphical.target
+check "failed system units"     "$(systemctl --failed --no-legend | wc -l | tr -d ' ')" 0
+check "root line in fstab"      "$(cat /etc/fstab 2>/dev/null | grep -c -E '^\S+\s+/\s')" 0
+check "display manager"         "$(systemctl is-active sddm.service)" active
+check "autologin session"       "$(loginctl list-sessions --no-legend | awk -v u="$(id -un)" '$3 == u && $4 == "seat0"' | wc -l | tr -d ' ')" 1
+check "desktop running"         "$(pgrep -c -x Hyprland)" 1
+check "Omarchy shell running"   "$(pgrep -c -f 'quickshell -n -p /usr/share/omarchy/shell')" 1
+check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo "done")" "done"
+check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
+check "firewall (ufw)"          "$(systemctl is-active ufw.service)" active
+check "Omarchy installed"       "$(test -f /usr/share/omarchy/shell/shell.qml && test -x /usr/bin/omarchy-menu && echo yes)" yes
+check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1
+check "mDNS services visible"   "$(timeout 6 avahi-browse -a -t 2>/dev/null | grep -c '^+')" 0
+exit "${fail}"

@@ -5,9 +5,23 @@
 # Omarchy's scripts from a checkout, so the release's tree is copied to the
 # guest beside the omarchy-pkgs tree some tests look for.
 #
-#   bin/kiln-omarchy-tests [omarchy-checkout] [omarchy-pkgs-checkout]
+#   bin/kiln-omarchy-tests [--target USER@HOST [--port PORT] [--identity FILE]]
+#                          [omarchy-checkout] [omarchy-pkgs-checkout]
+#
+# Without --target, the guest is the Parallels VM kiln, found by its DHCP
+# lease. With it, any kiln device the given SSH key logs in to as its owner.
 set -euo pipefail
 
+TARGET="" PORT=22 IDENTITY=""
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --target) TARGET="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    --identity) IDENTITY="$2"; shift 2 ;;
+    *) echo "kiln-omarchy-tests: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+readonly TARGET PORT IDENTITY
 readonly OMARCHY="${1:-${HOME}/src/github.com/basecamp/omarchy}"
 readonly OMARCHY_PKGS="${2:-${HOME}/src/github.com/omacom/omarchy-pkgs}"
 # renovate: datasource=github-tags depName=basecamp/omarchy
@@ -23,12 +37,17 @@ vm_address() {
 }
 
 main() {
-  local ip
-  ip="$(vm_address)"
   # One connection for everything: Omarchy's ufw rule rate-limits new SSH
   # connections to the guest.
   local control="${HOME}/.cache/kiln/ssh-%C"
-  local -a ssh=(ssh -o UserKnownHostsFile="${KNOWN_HOSTS}" -o ControlMaster=auto -o ControlPath="${control}" -o ControlPersist=10m "ivy@${ip}")
+  local -a ssh=(ssh -o ControlMaster=auto -o ControlPath="${control}" -o ControlPersist=10m)
+  if [[ -n "${TARGET}" ]]; then
+    ssh+=(-p "${PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+    [[ -n "${IDENTITY}" ]] && ssh+=(-i "${IDENTITY}" -o IdentitiesOnly=yes)
+    ssh+=("${TARGET}")
+  else
+    ssh+=(-o UserKnownHostsFile="${KNOWN_HOSTS}" "ivy@$(vm_address)")
+  fi
 
   git -C "${OMARCHY}" archive --format=tar --prefix=omarchy-tests/ "${OMARCHY_REF}" |
     "${ssh[@]}" 'rm -rf ~/omarchy-tests && tar -x -C ~'
