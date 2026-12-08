@@ -50,7 +50,12 @@ for option in "${options[@]}"; do
       label="${label%%$'\t'*}"
     fi
   fi
-  rows+=("${glyph:+${glyph}  }${label}${subtext:+  ·  ${subtext}}")
+  # Omarchy pads columns with spaces for a fixed-width font, as in the
+  # keybindings' "SUPER + K<spaces>→ Keybindings"; Vicinae's font isn't, so
+  # the row shows one space where the label has several.
+  shown="${label}"
+  while [[ "${shown}" == *"  "* ]]; do shown="${shown//  / }"; done
+  rows+=("${glyph:+${glyph}  }${shown}${subtext:+  ·  ${subtext}}")
   results+=("${label}${subtext:+$'\t'${subtext}}")
 done
 
