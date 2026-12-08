@@ -108,7 +108,17 @@ sed -i "\#/\.ssh/authorized_keys #d" /etc/tmpfiles.d/kiln-owner.conf 2>/dev/null
 rm -f /etc/systemd/system/multi-user.target.wants/kiln-bootstrap-ssh.service \
   /etc/systemd/system/kiln-bootstrap-ssh.service
 systemctl daemon-reload
-ufw delete allow 22/tcp >/dev/null
+ufw delete allow 22/tcp
+# Rebuild the live rules from ufw'"'"'s files, which no longer let SSH in from the
+# LAN, then check the live rules themselves: a rule that reached them without
+# its file outlives the delete.
+ufw reload
+for cmd in iptables ip6tables; do
+  if "${cmd}" -S ufw-user-input | grep -E -- "--dport 22( |$)" | grep -v -- "-i tailscale0"; then
+    echo "SSH is still open from the LAN in ${cmd}'"'"'s live rules" >&2
+    exit 1
+  fi
+done
 
 echo "SSH host keys of ${NAME}:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "${key}"; done

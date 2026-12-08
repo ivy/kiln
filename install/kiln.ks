@@ -303,12 +303,16 @@ EOF
 cat >"${etc}/systemd/system/kiln-bootstrap-ssh.service" <<'EOF'
 [Unit]
 Description=Let SSH in from the LAN until kiln's bootstrap closes it
-After=kiln-omarchy-firewall.service
-Before=ufw.service
+# Into the running firewall: ufw is enabled by then, and a rule added before
+# ufw.service has loaded its chains can reach the live rules without its file.
+After=ufw.service kiln-omarchy-firewall.service
+Wants=ufw.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/sbin/ufw allow 22/tcp comment kiln-bootstrap
+Restart=on-failure
+RestartSec=5s
 
 [Install]
 WantedBy=multi-user.target
