@@ -163,9 +163,10 @@ def main():
     t.log(f"installing {guest_image}, tracking {track}")
 
     try:
-        manifest, passphrase, recovery = t.install(guest_image, track, False, http_boot=True)
-        t.boot(passphrase)
-        t.verify(manifest, track, recovery)
+        manifest, passphrase = t.install(guest_image, track, False, http_boot=True)
+        # The passphrase reaches the guest as a credential, for kiln-recovery-key.
+        t.boot(passphrase, "--credential", f"kiln.test.passphrase={os.path.join(t.WORK, 'passphrase')}")
+        t.verify(manifest, track)
         omarchy_tests(t)
         t.bootstrap_device(passphrase, before_reboot=t.provision_down)
         after_reboot(t, track)
