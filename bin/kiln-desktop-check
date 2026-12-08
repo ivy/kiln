@@ -14,6 +14,7 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
   menus     SUPER+SPACE opens Vicinae, SUPER+K Omarchy's keybindings in
             Vicinae and SUPER+ALT+SPACE Noctalia's control center, and Escape
             closes each
+  notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
             owner's password unlocks
@@ -196,6 +197,20 @@ def menus():
         t.check(f"menus: Escape closes {name}", bool(gone))
 
 
+def notifications():
+    # Omarchy's notifications carry the command to run on a click, which
+    # Noctalia runs as the notification's default action;
+    # notification-invoke-latest is a click on the newest.
+    as_owner("rm -f /tmp/kiln-clicked; omarchy-notification-send 'kiln desktop check' "
+             "'Click to run a command.' --exec touch /tmp/kiln-clicked")
+    time.sleep(2)
+    shot("notification")
+    as_owner("noctalia msg notification-invoke-latest")
+    ran = wait_for("the click's command",
+                   lambda: user("test -e /tmp/kiln-clicked && echo K'V' clicked=yes").get("clicked") == "yes", 20)
+    t.check("notifications: clicking an Omarchy notification runs its command", bool(ran))
+
+
 def browser():
     as_owner(f"printf '<title>kiln-desktop-check</title><h1>kiln desktop check</h1>\\n' > {PAGE}")
     keys("meta_l+shift+ret")
@@ -284,6 +299,7 @@ def main():
     if session():
         terminal()
         menus()
+        notifications()
         browser()
         lock()
         theme()
