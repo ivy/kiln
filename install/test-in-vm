@@ -413,9 +413,9 @@ def verify(manifest, track):
                   "loginctl list-sessions --no-legend | awk '{print \"session=\" $3 \"@\" $4 \"/\" $6}'",
                   "ufw status | grep -E '^22/tcp .*kiln-bootstrap'",
                   "cat /var/home/ivy/.ssh/authorized_keys | cut -c1-40",
-                  f"printf %s '{recovery}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root && echo recovery-unlocks",
-                  "printf %s wrong | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo wrong-refused",
-                  f"printf %s '{first}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo replaced-refused",
+                  f"printf %s '{recovery}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root && echo recovery-''unlocks",
+                  "printf %s wrong | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo wrong-''refused",
+                  f"printf %s '{first}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo replaced-''refused",
                   "echo recovery-slots=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root | "
                   "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
                   "systemctl is-system-running")
@@ -540,7 +540,9 @@ def bootstrap_device(passphrase, before_reboot=lambda: None):
     check("a second run changes nothing", all(
         (x in again) == (x in first) for x in (want, "lan-rules=0", "tmpfiles-keys=0", "hostname=kiln-test")))
     before_reboot()
-    boot(passphrase)
+    # The guest reboots itself, so what the bootstrap wrote reaches its disk;
+    # stopping the VM would cut its power.
+    log_in(reboot(), passphrase)
     closed("after a reboot")
 
 
