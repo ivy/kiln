@@ -1,0 +1,5 @@
+# The Kiln icon theme from the first frame of a session. Without a default,
+# anything that reads it before the first omarchy-theme-set (Noctalia's dock,
+# in the first session after install) draws Adwaita's icons until it runs.
+[org.gnome.desktop.interface]
+icon-theme='Kiln'

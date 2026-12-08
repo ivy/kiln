@@ -147,6 +147,9 @@ def session():
     hypr = wait_for("Hyprland", running("Hyprland"), 300)
     t.check("session: SDDM logged the owner in to Hyprland", bool(hypr))
     bar = wait_for("the bar", lambda: [n for n in layers() if n.startswith("noctalia-bar-")], 120)
+    # Read as the bar appears: the first omarchy-theme-set comes later.
+    kv = user("echo K'V' icons=$(gsettings get org.gnome.desktop.interface icon-theme)")
+    t.check("session: the icons are Kiln's from the start", kv.get("icons", "").startswith("'Kiln"), kv.get("icons", ""))
     time.sleep(10)
     shot("session")
     t.check("session: Noctalia draws its bar", bool(bar), f"layers {layers()}")

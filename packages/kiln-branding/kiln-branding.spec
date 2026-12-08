@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        7.kiln%{?dist}
+Release:        8.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -52,6 +52,7 @@ install -d %{buildroot}%{_datadir}/icons
 cp -a out/icons/Kiln out/icons/Kiln-Light %{buildroot}%{_datadir}/icons/
 install -Dpm0644 svg/mark.svg %{buildroot}%{_datadir}/kiln/branding/mark.svg
 install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymouth-fonts.conf
+install -Dpm0644 gschema/90_kiln-branding.gschema.override %{buildroot}%{_datadir}/glib-2.0/schemas/90_kiln-branding.gschema.override
 
 %files
 %{_datadir}/plymouth/themes/kiln
@@ -62,8 +63,12 @@ install -Dpm0644 plymouth/fonts.conf %{buildroot}%{_datadir}/kiln/branding/plymo
 %{_datadir}/icons/Kiln
 %{_datadir}/icons/Kiln-Light
 %{_datadir}/kiln/branding
+%{_datadir}/glib-2.0/schemas/90_kiln-branding.gschema.override
 
 %changelog
+* Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-8.kiln
+- The Kiln icon theme as GNOME's default, for a session's first frame
+
 * Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-7.kiln
 - The Kiln Light icon theme, pale tiles for light mode, for Kiln Light
 
