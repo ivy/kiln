@@ -7,6 +7,8 @@ After=network-online.target
 Type=oneshot
 ExecStart=/usr/libexec/kiln/update download
 ExecStopPost=/usr/libexec/kiln/update settle
+# A download stopped on a metered link isn't a failure.
+SuccessExitStatus=SIGTERM
 # The download yields to everything the owner is doing. Nothing caps its
 # bandwidth: bootc has no limit, and systemd can't throttle a unit's traffic.
 Nice=19
