@@ -16,6 +16,8 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             closes each
   vicinae   Vicinae closes when another window is clicked, and its Toggle
             Dark Mode and Follow the Sun commands switch the desktop
+  apps      images, PDF, audio and ebooks open in kiln's default apps, and
+            Moonlight is the image's RPM
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
@@ -236,6 +238,23 @@ def vicinae():
     back = wait_for("the theme to follow the sun", lambda: theme_state().get("theme") == before, 60)
     as_owner("sync")
     t.check("vicinae: Follow the Sun goes back to the sun's theme", bool(back), theme_state().get("theme", ""))
+# The default app for each type, from the owner's session.
+DEFAULT_APPS = {
+    "image/png": "org.gnome.Loupe.desktop",
+    "application/pdf": "org.gnome.Papers.desktop",
+    "audio/mpeg": "org.gnome.Decibels.desktop",
+    "application/epub+zip": "com.github.johnfactotum.Foliate.desktop",
+}
+
+
+def apps():
+    kv = user(*(f"echo K'V' {i}=$(xdg-mime query default {mime})" for i, mime in enumerate(DEFAULT_APPS)),
+              "echo K'V' moonlight=$(rpm -q --qf %{NAME} moonlight-qt)",
+              "echo K'V' moonlight_flatpak=$(flatpak info --system com.moonlight_stream.Moonlight >/dev/null 2>&1 && echo yes || echo no)")
+    for i, (mime, desktop) in enumerate(DEFAULT_APPS.items()):
+        t.check(f"apps: {mime} opens in {desktop.removesuffix('.desktop')}", kv.get(str(i)) == desktop, kv.get(str(i), ""))
+    t.check("apps: Moonlight is the image's RPM, not a Flatpak",
+            kv.get("moonlight") == "moonlight-qt" and kv.get("moonlight_flatpak") == "no", str(kv))
 
 
 def notifications():
@@ -366,6 +385,7 @@ def main():
         terminal()
         menus()
         vicinae()
+        apps()
         notifications()
         browser()
         lock()

@@ -8,6 +8,15 @@
 set -euo pipefail
 
 readonly LIST=/usr/share/kiln/flatpaks
+# Apps kiln once installed from Flathub and now ships in the image, removed
+# so the launcher doesn't list both. Their data in each home is kept.
+readonly RETIRED=(com.moonlight_stream.Moonlight)
+
+for app in "${RETIRED[@]}"; do
+  if flatpak info --system "${app}" >/dev/null 2>&1; then
+    flatpak uninstall --system --noninteractive "${app}"
+  fi
+done
 
 if ! /usr/libexec/kiln/update unmetered; then
   echo "install-flatpaks: the link is metered or not up; the next update check tries again" >&2

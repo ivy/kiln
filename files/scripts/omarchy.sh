@@ -81,7 +81,8 @@ package_settings() {
   install -d /etc/fonts/conf.d
   ln -sfn /usr/share/fontconfig/conf.avail/50-omarchy.conf /etc/fonts/conf.d/50-omarchy.conf
   install -Dm644 default/xdg-terminal-exec/hyprland-xdg-terminals.list /usr/share/xdg-terminal-exec/hyprland-xdg-terminals.list
-  install -Dm644 default/applications/mimeapps.list /usr/share/applications/mimeapps.list
+  # Not Omarchy's default/applications/mimeapps.list: kiln's own is in
+  # files/system/usr/share/applications/mimeapps.list (ADR 0003).
   for unit in bt-agent omarchy-sleep-lock omarchy-recover-internal-monitor omarchy-migrate-notify \
     omarchy-tailscale-receive omarchy-fcitx5 omarchy-crash-watch; do
     install -Dm644 "default/systemd/user/${unit}.service" "/usr/lib/systemd/user/${unit}.service"

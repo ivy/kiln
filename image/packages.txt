@@ -106,7 +106,6 @@ chromium
 nautilus
 nautilus-python
 sushi
-evince
 imv
 mpv
 mpv-mpris
@@ -115,6 +114,17 @@ libreoffice
 kdenlive
 obs-studio
 xournalpp
+# kiln's viewers and tools, from Fedora wherever it ships them current
+# (kiln#136): images, PDF, audio, ebooks, disk usage, Flatpak permissions,
+# and Moonlight for streaming from a game host. Papers replaces Omarchy's
+# evince; the defaults are in /etc/xdg/mimeapps.list.
+loupe
+papers
+decibels
+foliate
+baobab
+flatseal
+moonlight-qt
 
 # Command line
 bash-completion

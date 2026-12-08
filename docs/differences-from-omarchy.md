@@ -52,7 +52,9 @@ The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
   - Docker is Fedora's `moby-engine`.
   - GTK's Adwaita-dark comes from `adw-gtk3-theme` (Fedora has no `gnome-themes-extra`).
   - WebP image previews come from `glycin-loaders` (no `webp-pixbuf-loader`).
-  - From Flathub: LocalSend, Moonlight, Obsidian, Pinta (Fedora's Pinta is 1.7).
+  - From Flathub: LocalSend, Obsidian, Pinta (Fedora's Pinta is 1.7).
+  - Papers replaces evince.
+- **Added by kiln**, from Fedora: Loupe, Papers, Decibels, Foliate, Baobab and Flatseal, with the defaults for images, PDF, audio and ebooks. `/usr/share/applications/mimeapps.list` is kiln's own, begun from Omarchy's, which kiln no longer installs.
 - **Built by kiln** from RPM specs under `packages/`, each translated from Omarchy's own PKGBUILD at the 4.0.4 release with its source pin kept, and built in its own stage of the `Containerfile`: `aether`, `cliamp`, `herdr`, `hyprland-preview-share-picker`, `omacalc`, `omacut`, `omawrite`, `omarchy-nvim`, `tensaku`, `tobi-try`, `ttf-ia-writer`, `ttf-jetbrains-mono-nerd-basic`, `ttfx`, `tzupdate`, `ufw-docker`, `usage`. Omarchy's own repository builds `omacalc`, `omacut`, `omawrite` and `omarchy-nvim` for x86_64 only; kiln builds them for arm64 as well. `ttfx` is 0.5.0, the version Omarchy's stable channel serves today, where the 4.0.4 package snapshot pinned 0.3.2.
 - **Omarchy's own tools that v4.0.4 does not use** (`owe`, `omasnap`, `gliff`, `disktree`, `hype`, `monologue`, `signed`, `omarchy-hyprland-titlebars`) are in the package lists of Omarchy's later development branch only; v4.0.4 references none of them, so kiln does not ship them. Omarchy v4.0.4 takes screenshots with `grim`, `slurp` and `tensaku` and draws the wallpaper with its shell's own background plugin.
 - **Fonts**: `JetBrainsMono Nerd Font` and the iA Writer fonts are kiln-built packages under Omarchy's package names, with the same files at the same paths.

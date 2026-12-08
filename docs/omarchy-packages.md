@@ -52,7 +52,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `dosfstools` | arch core | `dosfstools` 4.2 (Fedora; x86_64, aarch64) | install |  |
 | `dotnet-runtime` | arch extra | `dotnet-runtime-10.0` 10.0.4 (Fedora; x86_64, aarch64) | install | Arch tracks 10.0; Fedora versions the name. |
 | `dua-cli` | arch extra | `dua-cli` 2.38.1 (Fedora; x86_64, aarch64) | install |  |
-| `evince` | arch extra | `evince` 48.1 (Fedora; x86_64, aarch64) | install |  |
+| `evince` | arch extra | `papers` 51.1 (Fedora; x86_64, aarch64) | substitute | kiln's PDF viewer is Papers, GNOME's successor to evince (kiln#136). |
 | `exfatprogs` | arch extra | `exfatprogs` 1.4.3 (Fedora; x86_64, aarch64) | install |  |
 | `expac` | arch extra | none | skip-arch-only | pacman database query tool; `rpm -q --queryformat` / `dnf repoquery` replace it. |
 | `eza` | arch extra | `eza` 0.23.5 (Fedora; x86_64, aarch64) | install |  |
@@ -104,7 +104,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `man-db` | arch core | `man-db` 2.13.1 (Fedora; x86_64, aarch64) | install |  |
 | `mariadb-libs` | arch extra | `mariadb-connector-c` 3.4.9 (Fedora; x86_64, aarch64) | install |  |
 | `mise-bin` | omarchy repo | `mise` 2026.9.18 (COPR jdxcode/mise; x86_64, aarch64) | install | COPR jdxcode/mise. |
-| `moonlight-qt` | arch extra | Flathub `com.moonlight_stream.Moonlight` 6.2.0 (x86_64, aarch64) | substitute | Not in Fedora or RPM Fusion; Flathub 6.2.0. |
+| `moonlight-qt` | arch extra | `moonlight-qt` 6.2.0 and a later snapshot (Fedora 45; x86_64, aarch64) | install | Fedora 45 ships it; kiln used Flathub's before (kiln#136). |
 | `mpv` | arch extra | `mpv` 0.41.0 (Fedora; x86_64, aarch64) | install |  |
 | `mpv-mpris` | arch extra | `mpv-mpris` 1.2 (Fedora; x86_64, aarch64) | install |  |
 | `nautilus` | arch extra | `nautilus` 50.4 (Fedora; x86_64, aarch64) | install |  |
@@ -269,7 +269,7 @@ Not in either of Omarchy's lists, because Arch's base system has them; found by 
 
 - **quickshell** is `build` because Fedora 44's 0.2.1 snapshot breaks Omarchy's shell ([spike](spikes/omarchy-shell-on-fedora.md)). The lionheartp/Hyprland COPR kiln already uses now ships `quickshell-0.3.2-3.git.20261017.2b4501a` for both arches, the same commit as Omarchy's rc/edge package (`0.3.2.r7.g2b4501a`). kiln#24 should decide whether that is good enough before building.
 - **lazygit and lazydocker** are only in COPRs, and the atim builds are stale: lazygit 0.47.2 against Arch's 0.66.2, lazydocker 0.23.3 against 0.25.2. Other COPRs carry them, but none is obviously maintained.
-- **pinta** is in Fedora but at 1.7.1 (GTK3, 2021); Omarchy ships 3.1.2. That makes Flathub the substitute, along with `localsend`, `moonlight-qt` and `obsidian`. omadora already installs LocalSend from Flathub.
+- **pinta** is in Fedora but at 1.7.1 (GTK3, 2021); Omarchy ships 3.1.2. That makes Flathub the substitute, along with `localsend` and `obsidian`. omadora already installs LocalSend from Flathub.
 - **gnome-themes-extra** and **webp-pixbuf-loader** are not in Fedora 44. The substitutes (`adw-gtk3-theme`, `glycin-loaders`) are untested against Omarchy's theme settings and image previews.
 - **Firewall and NetworkManager**: Omarchy uses `ufw` (plus `ufw-docker`) and NetworkManager; Fedora Atomic defaults to firewalld, and omadora swaps NetworkManager for iwd + systemd-networkd. Both packages are available, but kiln still has to choose.
 - Arch resolves `nvim` and `nvidia-dkms` through `provides` (`neovim`, `nvidia-open-dkms`), and the T2 packages come from the `arch-mact2` repository that `install/hardware/pacman.sh` adds.
