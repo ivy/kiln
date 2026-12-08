@@ -272,7 +272,7 @@ ARG SIDRA_VERSION=1.3.2-1
 COPY keys/vendor/wimpysworld.asc /var/tmp/wimpysworld.asc
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
-    [ "$(gpg --show-keys --with-colons /var/tmp/wimpysworld.asc | awk -F: '/^fpr/ { print $10; exit }')" \
+    [ "$(GNUPGHOME="$(mktemp -d)" gpg --show-keys --with-colons /var/tmp/wimpysworld.asc | awk -F: '/^fpr/ { print $10; exit }')" \
       = B39939A127C7A8D338F53A3AE132098A87DB88E0 ] \
     && rpmkeys --import /var/tmp/wimpysworld.asc \
     && printf '%s\n' '[wimpysworld]' "name=Wimpy's World" 'baseurl=https://rpm.wimpys.world' \
@@ -284,8 +284,9 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
 
 # Sunshine, the game-stream host Moonlight connects to, for streaming the
 # desktop to the Vision Pro (kiln#132): LizardByte's Fedora RPM from its
-# release, checked against the digest pinned here for each architecture. Its
-# file capabilities let it capture the screen through KMS.
+# release, checked against the digest pinned here for each architecture. The
+# check on its file capabilities guards the RPM's own setup; kiln captures
+# through wlroots screencopy (docs/how-to/stream-to-moonlight.md).
 # renovate: datasource=github-release-attachments depName=LizardByte/Sunshine
 ARG SUNSHINE_X86_64=v2026.914.233613@sha256:a46b83e8c8e6c8fc2e0601464b43e9c3fd2f67907a23b537ea64ff58ba4fadf3
 # renovate: datasource=github-release-attachments depName=LizardByte/Sunshine
