@@ -18,6 +18,9 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             Dark Mode and Follow the Sun commands switch the desktop
   menu      the global menu's daemon runs, and the log records its memory
             and CPU time
+  sunshine  Sunshine runs with its web UI on this machine, and the Desktop
+            app's prep and undo move the desktop to a headless output at the
+            client's resolution and back
   apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks,
             video and folders open in kiln's default apps; each viewer and
             tool opens a window; SUPER+SHIFT+F and the portal's Open dialog
@@ -258,10 +261,6 @@ def global_menu():
               "age_s=$(ps -o etimes= -p $pid | tr -d ' ')")
     t.log(f"global-menu daemon weight: {kv}")
     t.check("global menu: its daemon runs", kv.get("daemon", "none") != "none", str(kv))
-    sunshine = user("echo K'V' sunshine=$(systemctl --user is-active sunshine.service)",
-                    "echo K'V' webui=$(curl -ks -o /dev/null -w %{http_code} https://localhost:47990/)")
-    t.check("sunshine: it runs in the owner's session, with its web UI here",
-            sunshine.get("sunshine") == "active" and sunshine.get("webui", "000") != "000", str(sunshine))
     keys("meta_l+w")
     time.sleep(2)
 
@@ -302,6 +301,30 @@ def flathub_apps():
     out = t.console(f"sed -n 's/^\\[Flatpak Preinstall \\(.*\\)\\]$/K''V named=\\1/p' {PREINSTALL}/*.preinstall",
                     "flatpak list --system --app --columns=application | sed 's/^/K''V installed=/'")
     return re.findall(r"KV named=(\S+)", out), re.findall(r"KV installed=(\S+)", out)
+
+
+# What `hyprctl monitors -j` says of each enabled output, as NAME:WxH@scale.
+MONITORS = ("echo K'V' monitors=$(hyprctl monitors -j | "
+            "jq -r '[.[] | \"\\(.name):\\(.width)x\\(.height)@\\(.scale)\"] | join(\",\")')")
+
+
+def sunshine():
+    """Sunshine runs in the owner's session with its web UI here, and the
+    Desktop app's prep moves the desktop to a headless output at the client's
+    resolution, which its undo takes away again (kiln#132)."""
+    kv = user("echo K'V' sunshine=$(systemctl --user is-active sunshine.service)",
+              "echo K'V' webui=$(curl -ks -o /dev/null -w %{http_code} https://localhost:47990/)")
+    t.check("sunshine: it runs in the owner's session, with its web UI here",
+            kv.get("sunshine") == "active" and kv.get("webui", "000") != "000", str(kv))
+    before = user(MONITORS).get("monitors", "")
+    during = user("SUNSHINE_CLIENT_WIDTH=3840 SUNSHINE_CLIENT_HEIGHT=2160 SUNSHINE_CLIENT_FPS=90 "
+                  "/usr/libexec/kiln/sunshine-session start; echo K'V' start=$?", MONITORS)
+    t.check("sunshine: a stream's prep puts the desktop on a 4K headless output, the panel off",
+            during.get("start") == "0" and during.get("monitors", "").startswith("SUNSHINE:3840x2160@2"), str(during))
+    after = user("/usr/libexec/kiln/sunshine-session stop; echo K'V' stop=$?", MONITORS)
+    shot("sunshine-after-stream")
+    t.check("sunshine: its undo puts the panel back as it was",
+            after.get("stop") == "0" and after.get("monitors") == before and bool(before), f"{before} -> {after}")
 
 
 def apps():
@@ -491,6 +514,7 @@ def main():
         menus()
         vicinae()
         global_menu()
+        sunshine()
         apps()
         notifications()
         browser()

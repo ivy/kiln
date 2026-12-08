@@ -1,0 +1,15 @@
+{
+  "env": {},
+  "apps": [
+    {
+      "name": "Desktop",
+      "image-path": "desktop.png",
+      "prep-cmd": [
+        {
+          "do": "/usr/libexec/kiln/sunshine-session start",
+          "undo": "/usr/libexec/kiln/sunshine-session stop"
+        }
+      ]
+    }
+  ]
+}
