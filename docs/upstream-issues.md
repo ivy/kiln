@@ -106,6 +106,14 @@ Workaround: switch once the reference names a different image, such as the next 
 
 Upstream fix: when the digest matches the booted (or staged) deployment, update the deployment's tracked reference instead of refusing, as the ostree backend's origin rewrite does, and support `bootc edit` on composefs.
 
+## SDDM 0.21 with a Hyprland login screen: a password login crashes Hyprland once
+
+Omarchy 4.0.4 runs SDDM's login screen in a Hyprland of its own (`/etc/sddm.conf.d/10-wayland.conf`). After the password, SDDM starts the owner's session while that Hyprland is still exiting, and the owner's Hyprland asks logind for the GPU too soon: `[libseat] Could not take device: Device or resource busy`, `drm: Found no gpus to use`, `CBackend::create() failed`, and a crash report under `~/.cache/hyprland/`. SDDM shows the login screen again, and the second login works. Seen on the XPS on 2026-12-07 at both password logins that day; autologin after the disk passphrase has no login screen to race.
+
+Workaround: the owner's compositor unit waits for the seat's `greeter` session to end before it starts, at most 10 seconds (`/usr/libexec/kiln/wait-for-greeter`, a drop-in for `wayland-wm@hyprland.desktop.service`).
+
+Upstream: Omarchy replaced SDDM with greetd in v4.6.0. SDDM could wait for the greeter's compositor to exit before it starts the session.
+
 ## systemd 262: an unanswered passphrase prompt on a gpt-auto root ends in emergency mode after 45 seconds
 
 On an encrypted root found by `systemd-gpt-auto-generator` (no `/etc/crypttab`, no `root=`), the initramfs gives up on the root after `DefaultDeviceTimeoutSec`, which Fedora's systemd sets to 45 seconds, even while the passphrase prompt is still waiting. The generator lifts the job timeout on `dev-mapper-root.device` (`src/gpt-auto-generator/gpt-auto-generator.c`, `add_cryptsetup()`), but `/sysroot` waits on `dev-gpt\x2dauto\x2droot.device`, a different unit until the device appears, which keeps `JobRunningTimeoutUSec=45s`. Seen in the VM on 2026-12-07 with Fedora 45's systemd 262.2 and Fedora 44's: a passphrase not typed within 45 seconds of the prompt gives `Timed out waiting for device dev-gpt\x2dauto\x2droot.device`, then `Entering emergency mode`, and the initramfs's root shell on the screen after Enter. The disk is still locked there.

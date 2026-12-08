@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SDDM starts the owner's session as it stops the login screen, which is a
+# Hyprland of its own and holds the GPU until it exits. Hyprland started before
+# then can't take the GPU from logind and crashes, so a password login failed
+# once before it worked. This waits, before the owner's Hyprland starts, for
+# the seat's login screen session to end: at most 10 seconds, so a stuck one
+# can't keep the owner out.
+set -euo pipefail
+
+seat="${XDG_SEAT:-seat0}"
+for _ in $(seq 100); do
+  loginctl list-sessions --no-legend | awk -v seat="${seat}" '$4 == seat && $6 == "greeter" {found = 1} END {exit !found}' ||
+    exit 0
+  sleep 0.1
+done
+echo "wait-for-greeter: the login screen's session is still on ${seat}; starting anyway" >&2
