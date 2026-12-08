@@ -283,7 +283,7 @@ What Omarchy v4.0.4 (commit `c668141`) runs for Intel and Dell hardware, and wha
 | `install/hardware/intel/fred.sh` | Adds `fred=on` through a Limine drop-in on Panther Lake graphics | Yes | Not needed: FRED is on by default in 7.3 |
 | `install/hardware/intel/fix-wifi7-eht.sh` | Writes `options iwlwifi disable_11be=Y` for `8086:e440`/`8086:272b` | Likely (`8086:e440` expected) | Decide after testing 802.11be on 7.3.6 |
 | `install/hardware/intel/ipu7-camera.sh` | Installs `intel-ipu7-camera` if ACPI `OVTI08F4` exists | No (FHD sensor, not OV08X40) | Not applicable |
-| `install/hardware/dell-xps-touchpad-haptics.sh` | Installs `dell-xps-touchpad-haptics` on an XPS with `i2c-VEN_06CB:00` | `unknown` until the device path is checked | kiln builds this package |
+| `install/hardware/dell-xps-touchpad-haptics.sh` | Installs `dell-xps-touchpad-haptics` on an XPS with `i2c-VEN_06CB:00` (Synaptics) | No: the touchpad is Goodix `27C6:0D4C`, with no HID haptics page (`measured`, [Input](#input)) | Not applicable |
 | `install/hardware/speaker-tuning.sh` | Installs `lsp-plugins-lv2` when a speaker tuning matches; `dell-xps-2026` matches SKUs `0DB9`/`0DBA` only | No (XPS 14/16 only) | Not applicable |
 | `install/user/hardware/dell/xps13-text-scaling.sh` | Sets text size 11 when the product name matches `DX13260` | Yes | Desktop preference, not hardware |
 | `install/hardware/fix-synaptic-touchpad.sh` | Loads `psmouse synaptics_intertouch=1` for PS/2 Synaptics touchpads | Probably not (I²C touchpad) | Not applicable |
