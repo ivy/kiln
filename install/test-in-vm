@@ -474,7 +474,7 @@ def verify(manifest, track):
     # IPv4 and IPv6 both, from a unit that succeeded: a rule half-applied at
     # boot outlives the bootstrap's delete in the live firewall (kiln#145).
     check("SSH is open from the LAN", "bootstrap-rules=2/success" in out,
-          (re.search(r"bootstrap-rules=\S*", out) or [""])[0])
+          (re.search(r"bootstrap-rules=\d\S*", out) or [""])[0])
     check("the recovery key unlocks the root", "recovery-unlocks" in out)
     check("a wrong key doesn't", "wrong-refused" in out)
     check("the replaced recovery key doesn't", "replaced-refused" in out)
