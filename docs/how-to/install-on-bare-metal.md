@@ -108,6 +108,14 @@ If it fails:
 - **A Secure Boot error:** the firmware doesn't trust kiln's db. In firmware setup, turn Secure Boot off, boot, and enroll the key ([step 8](#8-enroll-kilns-keys-if-secure-boot-was-off)).
 - **The boot stops in emergency mode:** the prompt waited more than 45 seconds unanswered ([upstream-issues.md](../upstream-issues.md#systemd-262-an-unanswered-passphrase-prompt-on-a-gpt-auto-root-ends-in-emergency-mode-after-45-seconds)). Power off and on again, and type the passphrase sooner.
 
+The installer adds a firmware boot entry named Kiln, first in the boot order; `sudo efibootmgr` on the device lists it. A device installed before the installer did so has none, and its firmware searches for the fallback loader on every boot. Add the entry once, as root on the device:
+
+```bash
+efibootmgr --create --disk /dev/nvme0n1 --part 1 --label Kiln --loader '\EFI\systemd\systemd-bootx64.efi'
+```
+
+`--disk` is the disk kiln is installed on, and partition 1 is its EFI system partition.
+
 ## 6. Bootstrap the device
 
 Within the bootstrap key's lifetime (three days by default), from the build host:

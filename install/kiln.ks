@@ -246,6 +246,16 @@ podman run --rm --privileged --pid=host --network=none \
   --security-opt label=type:unconfined_t "${IMAGE}" \
   bootc install to-filesystem --root-mount-spec="" --target-imgref "${TRACK}" --skip-finalize /target
 
+# The firmware's boot entry for systemd-boot, first in the boot order. bootc
+# writes none from its container, which has no EFI variables, and without one
+# the firmware searches for the fallback loader, EFI/BOOT/BOOTX64.EFI, on every
+# boot. That copy stays, for a firmware that loses the entry.
+loader="$(cd "${target}/boot" && echo EFI/systemd/systemd-boot*.efi)"
+[[ -f "${target}/boot/${loader}" ]] || fail "bootc put no systemd-boot on the EFI system partition"
+efibootmgr | awk '/^Boot[0-9A-F]{4}/ && $2 == "Kiln" { print substr($1, 5, 4) }' |
+  while read -r entry; do efibootmgr --quiet --delete-bootnum --bootnum "${entry}"; done
+efibootmgr --quiet --create --disk "${disk}" --part 1 --label Kiln --loader "\\${loader//\//\\}"
+
 # The owner's account, made at first boot by systemd-sysusers from the hash in
 # the credential store, which systemd-tmpfiles then removes; the sysusers unit
 # imports root's password credentials only, so a drop-in names the owner's. The home is a

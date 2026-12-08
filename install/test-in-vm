@@ -504,6 +504,10 @@ def verify(manifest, track):
                   "echo sunshine-rules=$(ufw status | grep -c 'kiln: sunshine')",
                   "echo flatpak-runs=$(journalctl -b -u kiln-flatpaks -o cat | grep -c '^Starting kiln-flatpaks')"
                   "/$(journalctl -b -u kiln-flatpaks -o cat | grep -c 'metered or not up')",
+                  "echo first-boot-entry=$(efibootmgr | awk '/^BootOrder:/ { split($2, order, \",\") } "
+                  "/^Boot[0-9A-F]{4}/ { id = substr($1, 5, 4); name[id] = $2 } END { print name[order[1]] }')",
+                  "echo loader=$(tail -c +5 /sys/firmware/efi/efivars/LoaderImageIdentifier-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+                  " | iconv -f UTF-16LE | tr -c 'A-Za-z0-9.-' / | tr A-Z a-z)",
                   "systemctl is-system-running")
     for key in (recovery, first):
         out = out.replace(key, "<recovery key>") if key else out
@@ -538,6 +542,10 @@ def verify(manifest, track):
     runs = re.search(r"flatpak-runs=(\d+)/(\d+)", out)
     check("kiln's Flathub apps start installing once the link is up",
           runs is not None and int(runs[1]) > int(runs[2]), runs[0] if runs else "")
+    check("the firmware boots kiln's entry first", "first-boot-entry=Kiln" in out,
+          (re.search(r"(?m)^kiln> (first-boot-entry=\S*)", out) or ["", ""])[1])
+    check("systemd-boot is loaded through it, not the fallback", "loader=/efi/systemd/systemd-boot" in out,
+          (re.search(r"(?m)^kiln> (loader=\S*)", out) or ["", ""])[1])
     r = ssh("echo bootstrap-in")
     check("the bootstrap key logs in", "bootstrap-in" in r.stdout, r.stderr.strip())
 
