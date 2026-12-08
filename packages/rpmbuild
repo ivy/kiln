@@ -43,7 +43,8 @@ remove_toolchain() {
 fetch_sources() {
   rpmdev-setuptree
   cp "${SPEC}" "${TOPDIR}/SPECS/"
-  find "${PKGDIR}" -maxdepth 1 -name '*.patch' -exec cp {} "${TOPDIR}/SOURCES/" \;
+  # The spec's local sources, patches among them: every file beside it.
+  find "${PKGDIR}" -maxdepth 1 -type f ! -name "${NAME}.spec" ! -name sources -exec cp {} "${TOPDIR}/SOURCES/" \;
   # A package of kiln's own keeps its sources in this repository, under src/.
   if [[ -d "${PKGDIR}/src" ]]; then
     cp -a "${PKGDIR}/src" "${TOPDIR}/SOURCES/${NAME}"
