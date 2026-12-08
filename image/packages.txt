@@ -267,3 +267,9 @@ time
 tree
 wget2-wget
 zip
+
+# kiln's desktop (docs/spikes/desktop-stack.md): Noctalia from Fedora, Vicinae
+# and Ghostty from the COPRs their docs name.
+noctalia
+vicinae
+ghostty

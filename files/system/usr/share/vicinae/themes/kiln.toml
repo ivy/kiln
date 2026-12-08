@@ -1,0 +1,100 @@
+# kiln's Beyond the Horizon palette for Vicinae: Catppuccin Mocha with one
+# mauve accent, the tokens docs/design-language.md maps to the palette.
+
+[meta]
+version = 1
+name = "Kiln"
+description = "Beyond the Horizon: Catppuccin Mocha with a mauve accent."
+variant = "dark"
+inherits = "vicinae-dark"
+icon = "/usr/share/kiln/branding/mark.svg"
+
+[colors.core]
+background = "#1e1e2e"            # surface
+secondary_background = "#181825"
+foreground = "#cdd6f4"            # text
+border = "#313244"
+accent = "#cba6f7"                # accent
+accent_foreground = "#11111b"
+
+[colors.main_window]
+border = "#585b70"                # border
+footer = { background = "colors.core.secondary_background" }
+
+[colors.settings_window]
+border = "#585b70"
+
+[colors.accents]
+blue = "#89b4fa"
+green = "#a6e3a1"
+magenta = "#f5c2e7"
+orange = "#fab387"
+purple = "#cba6f7"
+red = "#f38ba8"
+yellow = "#f9e2af"
+cyan = "#94e2d5"
+
+[colors.syntax]
+keyword = "colors.accents.purple"
+control_flow = "colors.accents.purple"
+function = "colors.accents.blue"
+type = "colors.accents.yellow"
+string = "colors.accents.green"
+number = "colors.accents.orange"
+constant = "colors.accents.orange"
+attribute = "colors.accents.cyan"
+preprocessor = "colors.accents.magenta"
+special = "colors.accents.magenta"
+error = "colors.accents.red"
+comment = "#7f849c"
+heading = "colors.accents.purple"
+emphasis = "colors.accents.magenta"
+link = "colors.accents.blue"
+link_target = "#7f849c"
+inline_code = "colors.accents.orange"
+marker = "colors.accents.purple"
+
+[colors.text]
+default = "#cdd6f4"
+muted = "#7f849c"                 # text-muted
+danger = "#f38ba8"                # critical
+success = "#a6e3a1"               # success
+placeholder = "#7f849c"
+selection = { background = "#cba6f7", foreground = "#11111b" }
+
+[colors.text.links]
+default = "#89b4fa"               # info
+visited = "#cba6f7"
+
+[colors.input]
+border = "#585b70"
+border_focus = "#cba6f7"
+border_error = "#f38ba8"
+
+[colors.button.primary]
+background = "#313244"            # surface-raised
+foreground = "#cdd6f4"
+hover = { background = "#45475a" }
+focus = { outline = "colors.core.accent" }
+
+[colors.list.item.hover]
+foreground = "#cdd6f4"
+secondary_foreground = "#bac2de"
+
+[colors.list.item.selection]
+background = "#313244"
+foreground = "#cdd6f4"
+secondary_background = "#45475a"
+secondary_foreground = "#cdd6f4"
+
+[colors.grid.item]
+background = "#181825"
+hover = { outline = "#585b70" }
+selection = { outline = "#cba6f7" }
+
+[colors.scrollbars]
+background = "#45475a"
+
+[colors.loading]
+bar = "#cba6f7"
+spinner = "#cdd6f4"

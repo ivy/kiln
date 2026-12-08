@@ -27,7 +27,7 @@ check "root line in fstab"      "$(cat /etc/fstab 2>/dev/null | grep -c -E '^\S+
 check "display manager"         "$(systemctl is-active sddm.service)" active
 check "autologin session"       "$(loginctl list-sessions --no-legend | awk -v u="$(id -un)" '$3 == u && $4 == "seat0"' | wc -l | tr -d ' ')" 1
 check "desktop running"         "$(pgrep -c -x Hyprland)" 1
-check "Omarchy shell running"   "$(pgrep -c -f 'quickshell -n -p /usr/share/omarchy/shell')" 1
+check "Noctalia running"        "$(pgrep -c -x noctalia)" 1
 check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo "done")" "done"
 check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
 check "kiln's update check"     "$(systemctl is-enabled kiln-update.timer)" enabled

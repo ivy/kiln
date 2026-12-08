@@ -101,7 +101,7 @@ It swaps one file's composefs object for other bytes and reads the file; pushes 
 
 ## Use its desktop
 
-[kiln-desktop-check](../../bin/kiln-desktop-check) boots the same VM and uses the Omarchy desktop as a person would, with Omarchy's own bindings pressed at the display: the session and its bar, foot from `SUPER+RETURN` running a typed command, the apps and Omarchy menus, the browser loading a local page, the lock screen and its password, and a theme switch that changes the background and foot's colours. Each step is checked over the serial console and saved as a screenshot in `~/.cache/kiln/desktop-check/TIME/`.
+[kiln-desktop-check](../../bin/kiln-desktop-check) boots the same VM and uses the desktop as a person would, with kiln's bindings pressed at the display: the session and Noctalia's bar, Ghostty from `SUPER+RETURN` running a typed command, Vicinae and Noctalia's control center, Omarchy's keybindings in Vicinae, a click on a notification running its command, the browser loading a local page, the lock screen and its password, the light-and-dark toggle, which changes the theme, the background and Ghostty's colours, and logging out and back in at SDDM's login screen. Each step is checked over the serial console and saved as a screenshot in `~/.cache/kiln/desktop-check/TIME/`.
 
 ```bash
 bin/kiln-desktop-check                          # virtio-vga, software rendering

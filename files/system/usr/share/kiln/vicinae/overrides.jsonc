@@ -1,0 +1,8 @@
+// What kiln holds Vicinae to for every user, over their own settings
+// (VICINAE_OVERRIDES, set in /usr/lib/environment.d/50-kiln-vicinae.conf):
+// nothing sent to Vicinae's servers, and Inter as the UI font
+// (docs/design-language.md).
+{
+  "telemetry": { "system_info": false },
+  "font": { "normal": { "family": "Inter" } }
+}

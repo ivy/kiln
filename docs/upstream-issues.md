@@ -98,6 +98,14 @@ Workaround: none; kiln lives with the lag. Writing a GTK `settings.ini` only to 
 
 Upstream fix: watch `org.gnome.desktop.interface` with GSettings' `changed::icon-theme` signal, which Noctalia already links GIO for, alongside the inotify watches.
 
+## Noctalia 5.6: the dock doesn't see a launcher directory made after the session started
+
+Noctalia watches, with inotify, the `applications` directories under `XDG_DATA_DIRS` that exist when it scans (`src/system/desktop_entry.cpp`). Flatpak makes `/var/lib/flatpak/exports/share/applications` only when it installs its first app, which on a new device is minutes after the first login, so the dock showed Obsidian, a pinned Flatpak, as a blank gear until the next login. Noctalia checks for new directories only when its launcher opens (`refreshDesktopEntriesIfSourcesChanged`). Seen in the VM on a fresh install on 2026-12-07.
+
+Workaround: `/usr/lib/tmpfiles.d/kiln-flatpak.conf` makes the directory at boot.
+
+Upstream fix: watch the parent of a missing `applications` directory, or check the source signature whenever the dock redraws.
+
 ## bootc 1.17: on the composefs backend, a device can't change the name it follows for the image it's running
 
 `bootc switch` to another reference for the booted image fails with `Switching: Composefs Switching: Target image has the same fs-verity digest as the existing Some(Booted) deployment.`, and `bootc edit` fails with `Edit is not yet supported for composefs backend`. On the ostree backend, either one only rewrites the origin. Seen on the XPS on 2026-12-07: after `bin/kiln-dev` switched it to `kiln-dev:git-SHA`, the same build's `kiln-dev:candidate` couldn't be switched to, so the device stays on the immutable tag and `bootc upgrade` finds nothing until it is switched again.

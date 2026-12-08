@@ -1,5 +1,8 @@
 # Desktop stack research: Noctalia, Noctalia Greeter, Vicinae, Ghostty, Luciole, quickshell on Fedora 45
 
+> [!NOTE]
+> The owner kept Noctalia, Vicinae and Ghostty after the trial on the XPS (2026-12-07). They are kiln's desktop; [differences-from-omarchy.md](../differences-from-omarchy.md#the-desktop-shell) describes what they replace. The research below is as written before the trial.
+
 Researched 2026-12-06 for kiln (Fedora 45 bootc, sealed composefs, SELinux enforcing, x86_64). Sources are linked per claim. "Unverified" marks anything not confirmed from source, packaging metadata, or upstream docs.
 
 This is desk research for kiln#120: nothing here has run on kiln yet. It decides what a trial dev image would contain, and the trial on the XPS decides whether any of it replaces Omarchy's own shell. Today kiln's desktop is Omarchy 4's Quickshell shell, which already provides the bar, notifications, the polkit agent and an `ext-session-lock` lock screen that locks before sleep through a sleep-delay inhibitor ([architecture](../architecture.md#authentication)).
