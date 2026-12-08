@@ -3,7 +3,7 @@
 # (kiln#132): pairing over HTTPS and HTTP, RTSP, and the video, control, audio
 # and microphone streams. The web UI's 47990 stays closed: Sunshine serves it
 # to this machine only (~/.config/sunshine/sunshine.conf), where a client's
-# pairing PIN is entered. Runs once, like omarchy-firewall.
+# pairing PIN is entered. Runs once, into the running firewall.
 set -euo pipefail
 
 for source in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
