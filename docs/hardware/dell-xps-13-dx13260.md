@@ -281,7 +281,7 @@ What Omarchy v4.0.4 (commit `c668141`) runs for Intel and Dell hardware, and wha
 | `install/hardware/intel/thermald.sh` | Installs and enables `thermald` on CPU model ≥ 42 with a battery | Yes | Fedora `thermald` |
 | `install/hardware/intel/sof-firmware.sh` | Installs `sof-firmware` when an Intel SOF audio device exists | Yes | Fedora `alsa-sof-firmware` |
 | `install/hardware/intel/fred.sh` | Adds `fred=on` through a Limine drop-in on Panther Lake graphics | Yes | Not needed: FRED is on by default in 7.3 |
-| `install/hardware/intel/fix-wifi7-eht.sh` | Writes `options iwlwifi disable_11be=Y` for `8086:e440`/`8086:272b` | Likely (`8086:e440` expected) | Decide after testing 802.11be on 7.3.6 |
+| `install/hardware/intel/fix-wifi7-eht.sh` | Writes `options iwlwifi disable_11be=Y` for `8086:e440`/`8086:272b` | Yes: the card is `8086:e440` (`measured`, `lspci -nn`) | Not set. 802.11be is on (`disable_11be=N`), and on an access point without it the link is 802.11ax, 160 MHz on 6 GHz, with no drop or iwlwifi error over five hours (`measured`, `iw dev link` and the journal, 2026-12-07). Revisit on an 802.11be access point |
 | `install/hardware/intel/ipu7-camera.sh` | Installs `intel-ipu7-camera` if ACPI `OVTI08F4` exists | No (FHD sensor, not OV08X40) | Not applicable |
 | `install/hardware/dell-xps-touchpad-haptics.sh` | Installs `dell-xps-touchpad-haptics` on an XPS with `i2c-VEN_06CB:00` (Synaptics) | No: the touchpad is Goodix `27C6:0D4C`, with no HID haptics page (`measured`, [Input](#input)) | Not applicable |
 | `install/hardware/speaker-tuning.sh` | Installs `lsp-plugins-lv2` when a speaker tuning matches; `dell-xps-2026` matches SKUs `0DB9`/`0DBA` only | No (XPS 14/16 only) | Not applicable |
