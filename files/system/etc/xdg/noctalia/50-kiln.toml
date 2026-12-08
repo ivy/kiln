@@ -85,12 +85,14 @@ hide_when_no_unread = true
 [widget.network]
 show_label = false
 
+# Glyphs only, with no hover peek: a label that unfolds on hover widens the
+# bar under the pointer, and the next widget moves away as the pointer heads
+# for it. The figures are in each widget's panel.
 [widget.volume]
-show_label = true
-peek = true
+show_label = false
 
 [widget.battery]
-peek = true
+show_label = false
 hide_when_full = true
 
 [widget.control-center]
