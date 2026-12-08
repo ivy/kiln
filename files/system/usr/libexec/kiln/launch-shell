@@ -5,4 +5,6 @@
 set -euo pipefail
 
 export NOCTALIA_LIBRARY_ASSETS_DIR=/usr/share/kiln/noctalia-assets
+# The Kiln theme for the mode Noctalia starts in, which its hook doesn't get.
+systemd-cat -t kiln-theme-sync -- /usr/libexec/kiln/noctalia-theme-mode --sync &
 exec systemd-cat -t noctalia -- noctalia

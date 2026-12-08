@@ -2,11 +2,28 @@
 # Noctalia's theme_mode_changed hook: when the shell turns light or dark, by
 # its Dark Mode toggle or its schedule, set the matching Kiln theme and
 # wallpaper, so GTK, the icons, the terminal and the browser follow the shell.
+#
+#   noctalia-theme-mode          as the hook, with NOCTALIA_THEME_MODE
+#   noctalia-theme-mode --sync   for the mode Noctalia is in, once it answers
+#
+# Noctalia runs the hook only for a change while it runs, not for the mode it
+# starts in, so launch-shell runs --sync at every start: a session that
+# begins after sunrise or sunset, or a new account, which Omarchy starts on
+# Kiln, would otherwise keep the other theme until the next change.
 set -euo pipefail
 
-case "${NOCTALIA_THEME_MODE:-}" in
-  light) theme="Kiln Light" wallpaper=light ;;
-  dark) theme="Kiln" wallpaper=dark ;;
+mode="${NOCTALIA_THEME_MODE:-}"
+if [[ "${1:-}" == --sync ]]; then
+  for _ in $(seq 60); do
+    mode="$(noctalia msg theme-mode-get 2>/dev/null || true)"
+    [[ "${mode}" == light || "${mode}" == dark ]] && break
+    sleep 0.5
+  done
+fi
+
+case "${mode}" in
+  light) theme="Kiln Light" name=kiln-light wallpaper=light ;;
+  dark) theme="Kiln" name=kiln wallpaper=dark ;;
   *) exit 0 ;;
 esac
 
@@ -17,6 +34,7 @@ case "${current}" in
   kiln | kiln-light) ;;
   *) exit 0 ;;
 esac
+[[ "${current}" == "${name}" ]] && exit 0
 
 # Noctalia draws the wallpaper, not Omarchy.
 noctalia msg wallpaper-set "/usr/share/backgrounds/kiln/${wallpaper}.png"
