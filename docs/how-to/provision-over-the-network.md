@@ -1,6 +1,6 @@
 # Provision over the network
 
-Serve Fedora's installer and a kiln Kickstart to a machine on a gateway's LAN, from the build host, so the machine can install kiln with no USB media. The artifacts stay on the build host: a reverse SSH tunnel exposes its HTTP server on the gateway's LAN address, and nothing is stored on the gateway. Why it works this way is in [docs/spikes/http-boot.md](../spikes/http-boot.md).
+Serve Fedora's installer and a kiln Kickstart to a machine on a gateway's LAN, from the build host, so the machine can install kiln with no USB media. The artifacts stay on the build host: a reverse SSH tunnel exposes its HTTP server on the gateway's LAN address, and nothing is stored on the gateway. Why it works this way is in [docs/spikes/http-boot.md](../spikes/http-boot.md). [install-on-bare-metal.md](install-on-bare-metal.md) walks through an install in person, with the firmware, Secure Boot and the failures to expect.
 
 Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as `ssh` names it, and `LAN_ADDR` is the gateway's address on the LAN the target sits on.
 
