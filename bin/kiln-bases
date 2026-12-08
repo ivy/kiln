@@ -21,9 +21,10 @@
 #
 # pull does nothing for a pin the local store holds. Otherwise it pulls the
 # pin's copy from MIRROR by digest, which the host's policy must accept only
-# signed with kiln's image key, and names it <upstream repository>:kiln-base,
-# so the pinned upstream reference resolves to it without a pull from
-# upstream. Without MIRROR (or KILN_BASE_MIRROR), it leaves the pin to podman.
+# signed with kiln's image key, and names it
+# <upstream repository>:kiln-base-<digest>, so the pinned upstream reference
+# resolves to it without a pull from upstream. The name carries the digest
+# because two pins can share a repository, and one tag can name only one image. Without MIRROR (or KILN_BASE_MIRROR), it leaves the pin to podman.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -104,7 +105,7 @@ pull() {
     echo "kiln-bases: pulling ${pin} from ${mirror}" >&2
     id="$(podman pull --quiet "docker://${mirror}/${upstream}@sha256:${hex}" </dev/null)" ||
       die "can't pull ${pin} from ${mirror}: run sudo bin/kiln-bases copy ${mirror}"
-    podman tag "${id}" "${upstream}:kiln-base"
+    podman tag "${id}" "${upstream}:kiln-base-${hex}"
     podman image exists "${pin}" || die "${pin} doesn't resolve to the copy pulled from ${mirror}"
   done 3< <(pins)
 }
