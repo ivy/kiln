@@ -34,15 +34,15 @@ Sunshine captures the `SUNSHINE` output through Hyprland's wlroots screencopy (`
 
 ## Accounts made before Sunshine
 
-The defaults come from `/etc/skel/.config/sunshine/`, which a new account copies. For an account that existed before, copy them once, before pairing:
+The defaults come from `/etc/skel/.config/sunshine/`. A new account copies them, and for an older one kiln's unit copies them in before Sunshine starts: `sunshine.conf` when it's missing or empty, which is how Sunshine leaves it, and `apps.json` when it's missing.
+
+An `apps.json` that Sunshine wrote itself, on an account where it ran before kiln's defaults, stays. Compare it with kiln's and add the Desktop app's `prep-cmd`, or replace it before pairing:
 
 ```bash
-mkdir -p ~/.config/sunshine
-cp -n /etc/skel/.config/sunshine/sunshine.conf /etc/skel/.config/sunshine/apps.json ~/.config/sunshine/
-systemctl --user restart sunshine
+systemctl --user stop sunshine
+cp /etc/skel/.config/sunshine/apps.json ~/.config/sunshine/
+systemctl --user start sunshine
 ```
-
-`cp -n` leaves a file that's already there alone. If Sunshine created `apps.json` itself, compare it with kiln's and add the Desktop app's `prep-cmd` by hand.
 
 ## Measure a stream
 
@@ -51,7 +51,7 @@ Sunshine logs a timing summary for each stream at debug level. Add the line to `
 ```bash
 echo 'min_log_level = debug' >> ~/.config/sunshine/sunshine.conf
 systemctl --user restart sunshine
-journalctl --user -u sunshine -f
+journalctl --user -u app-dev.lizardbyte.app.Sunshine.service -f
 ```
 
 Remove the line afterwards: debug logging is verbose.

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# kiln's Sunshine defaults (kiln#132) for an account that lacks them, before
+# Sunshine starts: /etc/skel seeds only accounts made after the image carried
+# them. Sunshine writes an empty sunshine.conf on its first start, which
+# holds no choice of the owner's, so an empty one is replaced too. An
+# apps.json is the owner's once it exists.
+set -euo pipefail
+
+dir="${XDG_CONFIG_HOME:-${HOME}/.config}/sunshine"
+skel=/etc/skel/.config/sunshine
+mkdir -p "${dir}"
+[[ -s "${dir}/sunshine.conf" ]] || cp "${skel}/sunshine.conf" "${dir}/sunshine.conf"
+[[ -e "${dir}/apps.json" ]] || cp "${skel}/apps.json" "${dir}/apps.json"

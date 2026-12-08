@@ -331,6 +331,15 @@ def sunshine():
               "echo K'V' webui=$(curl -ks -o /dev/null -w %{http_code} https://localhost:47990/)")
     t.check("sunshine: it runs in the owner's session, with its web UI here",
             kv.get("sunshine") == "active" and kv.get("webui", "000") != "000", str(kv))
+    # An account from before kiln's defaults: an empty sunshine.conf, as
+    # Sunshine leaves it, and no apps.json.
+    seeded = user("cd ~/.config/sunshine && systemctl --user stop sunshine.service && : > sunshine.conf && rm apps.json "
+                  "&& systemctl --user start sunshine.service; "
+                  "echo K'V' conf=$(grep -c '^capture = wlr' sunshine.conf) "
+                  "K'V' apps=$(cmp -s apps.json /etc/skel/.config/sunshine/apps.json && echo kiln || echo other) "
+                  "K'V' sunshine=$(systemctl --user is-active sunshine.service)")
+    t.check("sunshine: an older account gets kiln's defaults when Sunshine starts",
+            seeded == {"conf": "1", "apps": "kiln", "sunshine": "active"}, str(seeded))
     before = user(MONITORS).get("monitors", "")
     during = user("SUNSHINE_CLIENT_WIDTH=3840 SUNSHINE_CLIENT_HEIGHT=2160 SUNSHINE_CLIENT_FPS=90 "
                   "/usr/libexec/kiln/sunshine-session start; echo K'V' start=$?", MONITORS)
