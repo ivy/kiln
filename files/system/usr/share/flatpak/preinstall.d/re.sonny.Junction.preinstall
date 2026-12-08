@@ -1,0 +1,4 @@
+# Junction, the app chooser, from Flathub (kiln#137). Uninstalling it
+# is kept: flatpak preinstall does not install it again.
+[Flatpak Preinstall re.sonny.Junction]
+Branch=stable

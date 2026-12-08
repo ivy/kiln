@@ -1,0 +1,4 @@
+# Kooha, the screen recorder, from Flathub (kiln#137). Uninstalling it
+# is kept: flatpak preinstall does not install it again.
+[Flatpak Preinstall io.github.seadve.Kooha]
+Branch=stable

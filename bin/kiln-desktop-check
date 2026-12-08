@@ -16,8 +16,9 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             closes each
   vicinae   Vicinae closes when another window is clicked, and its Toggle
             Dark Mode and Follow the Sun commands switch the desktop
-  apps      images, PDF, audio and ebooks open in kiln's default apps, and
-            Moonlight is the image's RPM
+  apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks
+            and video open in kiln's default apps; each viewer and tool opens
+            a window; and a Flathub app the owner uninstalls stays uninstalled
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
@@ -244,17 +245,64 @@ DEFAULT_APPS = {
     "application/pdf": "org.gnome.Papers.desktop",
     "audio/mpeg": "org.gnome.Decibels.desktop",
     "application/epub+zip": "com.github.johnfactotum.Foliate.desktop",
+    "video/mp4": "io.github.diegopvlk.Cine.desktop",
 }
+# Apps that open a window when launched with no file, by desktop file and the
+# window class they open: the image's RPMs, then Flathub's.
+LAUNCHED = {
+    "org.gnome.Loupe": "org.gnome.Loupe",
+    "org.gnome.Papers": "org.gnome.Papers",
+    "org.gnome.Decibels": "org.gnome.Decibels",
+    "com.github.johnfactotum.Foliate": "com.github.johnfactotum.Foliate",
+    "org.gnome.baobab": "org.gnome.baobab",
+    "org.gnome.DiskUtility": "org.gnome.DiskUtility",
+    "com.github.tchx84.Flatseal": "com.github.tchx84.Flatseal",
+    "com.moonlight_stream.Moonlight": "com.moonlight_stream.Moonlight",
+    "io.github.seadve.Kooha": "io.github.seadve.Kooha",
+    "io.github.diegopvlk.Cine": "io.github.diegopvlk.Cine",
+    "be.alexandervanhee.gradia": "be.alexandervanhee.gradia",
+    "io.missioncenter.MissionCenter": "io.missioncenter.MissionCenter",
+}
+PREINSTALL = "/usr/share/flatpak/preinstall.d"
+
+
+def flathub_apps():
+    """The Flathub apps the image names, and those installed."""
+    out = t.console(f"sed -n 's/^\\[Flatpak Preinstall \\(.*\\)\\]$/K''V named=\\1/p' {PREINSTALL}/*.preinstall",
+                    "flatpak list --system --app --columns=application | sed 's/^/K''V installed=/'")
+    return re.findall(r"KV named=(\S+)", out), re.findall(r"KV installed=(\S+)", out)
 
 
 def apps():
+    named, _ = flathub_apps()
+    t.check("apps: the image names eight Flathub apps", len(named) == 8, " ".join(named))
+    # The first boot's link is unmetered, so the dispatcher has started
+    # installing them; a GNOME runtime and Electron take a while.
+    done = wait_for("the Flathub apps", lambda: set(named) <= set(flathub_apps()[1]), 1800)
+    t.check("apps: every Flathub app is installed", bool(done),
+            f"missing {sorted(set(named) - set(flathub_apps()[1]))}")
+
     kv = user(*(f"echo K'V' {i}=$(xdg-mime query default {mime})" for i, mime in enumerate(DEFAULT_APPS)),
-              "echo K'V' moonlight=$(rpm -q --qf %{NAME} moonlight-qt)",
-              "echo K'V' moonlight_flatpak=$(flatpak info --system com.moonlight_stream.Moonlight >/dev/null 2>&1 && echo yes || echo no)")
+              "echo K'V' moonlight=$(rpm -q --qf %{NAME} moonlight-qt)")
     for i, (mime, desktop) in enumerate(DEFAULT_APPS.items()):
         t.check(f"apps: {mime} opens in {desktop.removesuffix('.desktop')}", kv.get(str(i)) == desktop, kv.get(str(i), ""))
     t.check("apps: Moonlight is the image's RPM, not a Flatpak",
-            kv.get("moonlight") == "moonlight-qt" and kv.get("moonlight_flatpak") == "no", str(kv))
+            kv.get("moonlight") == "moonlight-qt" and "com.moonlight_stream.Moonlight" not in flathub_apps()[1], str(kv))
+
+    for desktop, cls in LAUNCHED.items():
+        as_owner(f"hyprctl dispatch exec 'gtk-launch {desktop}' >/dev/null")
+        opened = wait_for(desktop, lambda: [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 60)
+        if opened:
+            shot("app-" + desktop.split(".")[-1].lower())
+        t.check(f"apps: {desktop} opens a window", bool(opened), "" if opened else f"clients {clients()}")
+        as_owner(f"hyprctl dispatch closewindow 'class:^({re.escape(cls)})$' >/dev/null")
+        wait_for(f"{desktop} to close", lambda: not [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 20)
+
+    # An app the owner uninstalls stays uninstalled through the next run.
+    t.console("flatpak uninstall --system --noninteractive re.sonny.Junction >/dev/null",
+              "systemctl start kiln-flatpaks.service")
+    kept = "re.sonny.Junction" not in flathub_apps()[1]
+    t.check("apps: an uninstalled Flathub app stays uninstalled", kept)
 
 
 def notifications():

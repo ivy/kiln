@@ -1,8 +1,7 @@
-# kiln's default apps. It began as Omarchy v4.0.4's
-# default/applications/mimeapps.list, which kiln no longer installs (ADR
-# 0003): images open in Loupe, PDF in Papers, audio in Decibels and ebooks
-# in Foliate (kiln#136). Folders, links and video are still Omarchy's
-# choices until kiln#134, kiln#133 and kiln#137 replace them.
+# kiln's default apps, based on Omarchy v4.0.4's
+# default/applications/mimeapps.list, which kiln doesn't install (ADR 0003): images open in Loupe, PDF in Papers, audio in Decibels and ebooks
+# in Foliate (kiln#136), and video in Cine (kiln#137). Folders and links are
+# still Omarchy's choices until kiln#134 and kiln#133 replace them.
 [Default Applications]
 inode/directory=org.gnome.Nautilus.desktop
 
@@ -23,21 +22,21 @@ x-scheme-handler/http=chromium.desktop
 x-scheme-handler/https=chromium.desktop
 x-scheme-handler/mailto=HEY.desktop
 
-video/mp4=mpv.desktop
-video/x-msvideo=mpv.desktop
-video/x-matroska=mpv.desktop
-video/x-flv=mpv.desktop
-video/x-ms-wmv=mpv.desktop
-video/mpeg=mpv.desktop
-video/ogg=mpv.desktop
-video/webm=mpv.desktop
-video/quicktime=mpv.desktop
-video/3gpp=mpv.desktop
-video/3gpp2=mpv.desktop
-video/x-ms-asf=mpv.desktop
-video/x-ogm+ogg=mpv.desktop
-video/x-theora+ogg=mpv.desktop
-application/ogg=mpv.desktop
+video/mp4=io.github.diegopvlk.Cine.desktop
+video/x-msvideo=io.github.diegopvlk.Cine.desktop
+video/x-matroska=io.github.diegopvlk.Cine.desktop
+video/x-flv=io.github.diegopvlk.Cine.desktop
+video/x-ms-wmv=io.github.diegopvlk.Cine.desktop
+video/mpeg=io.github.diegopvlk.Cine.desktop
+video/ogg=io.github.diegopvlk.Cine.desktop
+video/webm=io.github.diegopvlk.Cine.desktop
+video/quicktime=io.github.diegopvlk.Cine.desktop
+video/3gpp=io.github.diegopvlk.Cine.desktop
+video/3gpp2=io.github.diegopvlk.Cine.desktop
+video/x-ms-asf=io.github.diegopvlk.Cine.desktop
+video/x-ogm+ogg=io.github.diegopvlk.Cine.desktop
+video/x-theora+ogg=io.github.diegopvlk.Cine.desktop
+application/ogg=io.github.diegopvlk.Cine.desktop
 
 text/plain=nvim.desktop
 text/english=nvim.desktop

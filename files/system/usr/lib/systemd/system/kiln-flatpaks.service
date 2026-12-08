@@ -1,6 +1,6 @@
 [Unit]
 Description=Install kiln's Flathub apps
-Documentation=file:///usr/share/kiln/flatpaks
+Documentation=man:flatpak-preinstall(1)
 Wants=network-online.target
 After=network-online.target
 

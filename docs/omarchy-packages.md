@@ -104,7 +104,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `man-db` | arch core | `man-db` 2.13.1 (Fedora; x86_64, aarch64) | install |  |
 | `mariadb-libs` | arch extra | `mariadb-connector-c` 3.4.9 (Fedora; x86_64, aarch64) | install |  |
 | `mise-bin` | omarchy repo | `mise` 2026.9.18 (COPR jdxcode/mise; x86_64, aarch64) | install | COPR jdxcode/mise. |
-| `moonlight-qt` | arch extra | `moonlight-qt` 6.2.0 and a later snapshot (Fedora 45; x86_64, aarch64) | install | Fedora 45 ships it; kiln used Flathub's before (kiln#136). |
+| `moonlight-qt` | arch extra | `moonlight-qt` 6.2.0 and a later snapshot (Fedora 45; x86_64, aarch64) | install | Fedora 45 ships it (kiln#136). |
 | `mpv` | arch extra | `mpv` 0.41.0 (Fedora; x86_64, aarch64) | install |  |
 | `mpv-mpris` | arch extra | `mpv-mpris` 1.2 (Fedora; x86_64, aarch64) | install |  |
 | `nautilus` | arch extra | `nautilus` 50.4 (Fedora; x86_64, aarch64) | install |  |

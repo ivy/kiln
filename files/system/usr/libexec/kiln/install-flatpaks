@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Install every app /usr/share/kiln/flatpaks lists from Flathub, system-wide,
-# and bring the installed ones up to date. Runs at boot, after each update
-# check (/usr/libexec/kiln/update), so an app added to the list in a new image
-# arrives after the upgrade, and when an unmetered link comes up while an app
-# is missing (the NetworkManager dispatcher's 90-kiln-update). Only on an unmetered link
-# (docs/adrs/0002-update-checks-and-metered-networks.md).
+# Install the Flathub apps /usr/share/flatpak/preinstall.d names, system-wide,
+# and bring every installed Flatpak up to date. Runs at boot, after each update
+# check (/usr/libexec/kiln/update), so an app added in a new image arrives
+# after the upgrade, and when an unmetered link comes up while an app is
+# missing (the NetworkManager dispatcher's 90-kiln-update). Only on an
+# unmetered link (docs/adrs/0002-update-checks-and-metered-networks.md).
+#
+# flatpak preinstall(1) installs each app once: one the owner uninstalls stays
+# uninstalled, and one whose file leaves preinstall.d is uninstalled.
 set -euo pipefail
 
-readonly LIST=/usr/share/kiln/flatpaks
-# Apps kiln once installed from Flathub and now ships in the image, removed
-# so the launcher doesn't list both. Their data in each home is kept.
+# Apps kiln installed from Flathub before preinstall.d, and now ships in the
+# image, removed so the launcher doesn't list both. Their data in each home is
+# kept.
 readonly RETIRED=(com.moonlight_stream.Moonlight)
 
 for app in "${RETIRED[@]}"; do
@@ -22,6 +25,6 @@ if ! /usr/libexec/kiln/update unmetered; then
   echo "install-flatpaks: the link is metered or not up; the next update check tries again" >&2
   exit 0
 fi
-mapfile -t apps < <(grep -v -e '^#' -e '^$' "${LIST}")
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --system --noninteractive --or-update flathub "${apps[@]}"
+flatpak preinstall --system --noninteractive -y
+flatpak update --system --noninteractive -y

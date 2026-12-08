@@ -37,7 +37,7 @@ Chosen: **grow away from Omarchy one responsibility at a time**.
 - Omarchy's pieces stay in the image until kiln has a replacement for that responsibility.
 - Each replacement is trialled in a dev image that can be rolled back, as the desktop stack was ([desktop-stack.md](../spikes/desktop-stack.md)), and lands only with tests in the VM.
 - While a piece is still Omarchy's, it is used as Omarchy ships it, so `differences-from-omarchy.md` keeps listing where kiln departs from the release it started from.
-- Where kiln's choice conflicts with an Omarchy piece, kiln takes that piece out and owns its replacement, rather than layering an override on top of Omarchy's: one source for each behaviour. For example, kiln stopped installing Omarchy's default-apps list and ships its own.
+- Where kiln's choice conflicts with an Omarchy piece, kiln takes that piece out and owns its replacement, rather than layering an override on top of Omarchy's: one source for each behaviour. For example, kiln's default-apps list replaces Omarchy's.
 - Credit stays: the docs say where kiln came from, and anything kiln keeps from Omarchy keeps its licence notice.
 
 ### Consequences

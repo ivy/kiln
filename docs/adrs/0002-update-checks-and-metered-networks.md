@@ -60,7 +60,7 @@ Chosen: **option 3**, by the owner on 2026-12-07.
 - **Download only when `GENERAL.METERED` on the default route is `no` or `no (guessed)`.** Then `bootc upgrade` without `--apply`: it stages the update for the next boot and never reboots. The download runs at idle CPU and I/O priority. A NetworkManager dispatcher script stops it when the default route changes to a metered link. Whether the next try reuses the layers already fetched on the composefs backend has to be checked before this is built.
 - **On a metered link, notify instead**: "kiln 45.YYYYMMDD.N is available, 1.4 GB. Download now?" The size is the sum of the layers the booted image lacks. Accepting runs the same download.
 - **After staging, notify once**: "kiln 45.YYYYMMDD.N will start at the next restart." There is no countdown and no reboot.
-- **Flatpak follows the same rule**: `flatpak update --noninteractive` after a check, only on an unmetered link.
+- **Flatpak follows the same rule**: `flatpak preinstall` and `flatpak update --noninteractive` after a check, only on an unmetered link.
 - **fwupd refreshes its metadata on unmetered links** and notifies about firmware updates. It never installs them on its own: a firmware update needs a reboot on AC power, and the owner chooses when.
 - **Marking a hotspot is one step**, from the network menu or with `nmcli`, and the docs say so. Without it, an iPhone hotspot looks unmetered and gets the download.
 - Omarchy's "Update System" action runs the same check and download, so the menu does something real.
