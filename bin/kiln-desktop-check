@@ -14,6 +14,8 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
   menus     SUPER+SPACE opens Vicinae, SUPER+K Omarchy's keybindings in
             Vicinae and SUPER+ALT+SPACE Noctalia's control center, and Escape
             closes each
+  vicinae   Vicinae closes when another window takes focus, and its Toggle
+            Dark Mode and Follow the Sun commands switch the desktop
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
   lock      the System menu's Lock engages the lock screen, which the
@@ -206,6 +208,33 @@ def menus():
         t.check(f"menus: Escape closes {name}", bool(gone))
 
 
+def vicinae():
+    """Vicinae closes when another window takes focus, and its Appearance
+    commands switch the desktop between light and dark."""
+    open_vicinae = lambda: (keys("meta_l+spc"), wait_for("Vicinae", lambda: "vicinae" in layers(), 20))[1]
+    keys("meta_l+ret")
+    wait_for("Ghostty", lambda: [c for c in clients() if c.startswith(TERMINAL)], 30)
+    opened = open_vicinae()
+    as_owner(f"hyprctl dispatch focuswindow class:{TERMINAL.rstrip('|')}")
+    gone = wait_for("Vicinae to close", lambda: "vicinae" not in layers(), 20)
+    t.check("vicinae: it closes when another window takes focus", bool(opened) and bool(gone), f"layers {layers()}")
+    keys("meta_l+w")
+    time.sleep(2)
+
+    before = theme_state().get("theme")
+    open_vicinae()
+    typed("Toggle Dark Mode")
+    after = wait_for("the theme to change", lambda: (s := theme_state().get("theme")) != before and s, 60)
+    shot("vicinae-dark-mode")
+    t.check("vicinae: Toggle Dark Mode switches the desktop", bool(after), f"{before} -> {after}")
+    open_vicinae()
+    typed("Follow the Sun")
+    # The theme follows the sun, which it did before the toggle.
+    back = wait_for("the theme to follow the sun", lambda: theme_state().get("theme") == before, 60)
+    as_owner("sync")
+    t.check("vicinae: Follow the Sun goes back to the sun's theme", bool(back), theme_state().get("theme", ""))
+
+
 def notifications():
     # Omarchy's notifications carry the command to run on a click, which
     # Noctalia runs as the notification's default action;
@@ -333,6 +362,7 @@ def main():
     if session():
         terminal()
         menus()
+        vicinae()
         notifications()
         browser()
         lock()

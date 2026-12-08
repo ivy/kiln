@@ -1,3 +1,4 @@
 {
+  "close_on_focus_loss": true,
   "theme": { "dark": { "name": "kiln" }, "light": { "name": "kiln-light" } }
 }
