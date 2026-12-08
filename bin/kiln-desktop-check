@@ -21,6 +21,8 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
   theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
             Kiln or Kiln Light theme, its background and Ghostty's colours;
             again switches back
+  relogin   logging out shows SDDM's login screen, and the owner's password
+            starts a session without Hyprland crashing
 
 The checks run as the owner over the serial console, because the installed
 device takes SSH only over its tailnet. The password is typed from
@@ -254,6 +256,31 @@ def lock():
     t.check("lock: the owner's password unlocks it", bool(unlocked))
 
 
+def relogin():
+    # SDDM logs the owner in at boot; after a log-out its greeter, itself a
+    # Hyprland, asks for the password. The owner's Hyprland has to start once
+    # the greeter's has let go of the GPU.
+    def seat(cls):
+        return user(f"echo K'V' n=$(loginctl list-sessions --no-legend | awk '$4 == \"seat0\" && $6 == \"{cls}\"' | wc -l)")
+    crashes = lambda: user("echo K'V' n=$(ls ~/.cache/hyprland/hyprlandCrashReport*.txt 2>/dev/null | wc -l)").get("n")
+    before = crashes()
+    as_owner("loginctl terminate-session $(loginctl list-sessions --no-legend | "
+             "awk -v u=$(id -un) '$3 == u && $4 == \"seat0\" && $6 == \"user\" {print $1}')")
+    greeter = wait_for("the login screen", lambda: seat("greeter").get("n") == "1", 60)
+    time.sleep(5)
+    shot("greeter")
+    t.check("relogin: logging out shows the login screen", bool(greeter))
+    if not greeter:
+        return
+    t.vm("type", PASSWORD)
+    session = wait_for("the session", lambda: seat("user").get("n") == "1" and seat("greeter").get("n") == "0", 60)
+    bar = wait_for("the bar", lambda: [n for n in layers() if n.startswith("noctalia-bar-")], 120)
+    time.sleep(3)
+    shot("relogin")
+    t.check("relogin: the owner's password starts a session at the first try", bool(session and bar))
+    t.check("relogin: Hyprland doesn't crash on the way", crashes() == before, f"crash reports {before} -> {crashes()}")
+
+
 def theme_state():
     return user("echo K'V' theme=$(cat ~/.local/state/omarchy/current/theme.name)",
                 "echo K'V' background=$(noctalia msg wallpaper-get)",
@@ -303,6 +330,7 @@ def main():
         browser()
         lock()
         theme()
+        relogin()
     t.log(f"screenshots and log: {OUT}")
     if t.failures:
         sys.exit(f"kiln-desktop-check: {len(t.failures)} failed: {t.failures}")
