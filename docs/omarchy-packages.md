@@ -6,15 +6,17 @@ Every package Omarchy v4.0.4 installs, from `install/omarchy-base.packages` (147
 
 | action | base | other | total |
 |---|---|---|---|
-| install | 120 | 24 | 144 |
-| substitute | 5 | 18 | 23 |
+| install | 117 | 24 | 141 |
+| substitute | 6 | 18 | 24 |
 | build | 17 | 0 | 17 |
+| drop | 2 | 0 | 2 |
 | skip-arch-only | 4 | 9 | 13 |
 | skip-hardware | 1 | 6 | 7 |
 | **all** | **147** | **57** | **204** |
 
 - **install**: the same software is packaged for Fedora, under the name shown. Repositories beyond Fedora's own are COPR [lionheartp/Hyprland](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/), [jdxcode/mise](https://copr.fedorainfracloud.org/coprs/jdxcode/mise/), [atim/starship](https://copr.fedorainfracloud.org/coprs/atim/starship/), [atim/lazygit](https://copr.fedorainfracloud.org/coprs/atim/lazygit/), [atim/lazydocker](https://copr.fedorainfracloud.org/coprs/atim/lazydocker/), [lukenukem/asus-linux](https://copr.fedorainfracloud.org/coprs/lukenukem/asus-linux/), [sharpenedblade/t2linux](https://copr.fedorainfracloud.org/coprs/sharpenedblade/t2linux/), and [RPM Fusion](https://rpmfusion.org/) free and nonfree.
 - **substitute**: different software, or a different delivery (Flatpak, akmod), does the same job.
+- **drop**: kiln has no use for it, since what needed it was replaced.
 - **build**: nothing usable exists; kiln has to package it. Each one has a node under kiln#6 "Package Omarchy's own tools for Fedora", named in the note.
 - **skip-arch-only**: belongs to Arch's packaging, boot or snapshot machinery; the note names the Fedora Atomic mechanism that replaces it.
 - **skip-hardware**: drives hardware kiln runs on none of; re-filed if kiln ever does (kiln#31, dropped 2026-12-07).
@@ -107,8 +109,8 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `moonlight-qt` | arch extra | `moonlight-qt` 6.2.0 and a later snapshot (Fedora 45; x86_64, aarch64) | install | Fedora 45 ships it (kiln#136). |
 | `mpv` | arch extra | `mpv` 0.41.0 (Fedora; x86_64, aarch64) | install |  |
 | `mpv-mpris` | arch extra | `mpv-mpris` 1.2 (Fedora; x86_64, aarch64) | install |  |
-| `nautilus` | arch extra | `nautilus` 50.4 (Fedora; x86_64, aarch64) | install |  |
-| `nautilus-python` | arch extra | `nautilus-python` 4.1.0 (Fedora; x86_64, aarch64) | install |  |
+| `nautilus` | arch extra | `luciole` 1.0.0 (kiln-built, `packages/luciole`; x86_64, aarch64) | substitute | kiln's file manager and file chooser is Luciole (kiln#134). |
+| `nautilus-python` | arch extra | none | drop | Only Nautilus loads its extensions (kiln#134). |
 | `gnome-disk-utility` | arch extra | `gnome-disk-utility` 46.1 (Fedora; x86_64, aarch64) | install |  |
 | `noto-fonts` | arch extra | `google-noto-sans-fonts` 20251201 (Fedora; x86_64, aarch64)<br>`google-noto-serif-fonts` 20251201 (Fedora; x86_64, aarch64) | install | Arch's one package is several in Fedora. |
 | `noto-fonts-cjk` | arch extra | `google-noto-sans-cjk-fonts` 2.004 (Fedora; x86_64, aarch64)<br>`google-noto-serif-cjk-fonts` 2.003 (Fedora; x86_64, aarch64) | install |  |
@@ -142,7 +144,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `slurp` | arch extra | `slurp` 1.5.0 (Fedora; x86_64, aarch64) | install |  |
 | `socat` | arch extra | `socat` 1.8.1.1 (Fedora; x86_64, aarch64) | install |  |
 | `starship` | arch extra | `starship` 1.24.2 (COPR atim/starship; x86_64, aarch64) | install | COPR atim/starship. |
-| `sushi` | arch extra | `sushi` 50~rc.1 (Fedora; x86_64, aarch64) | install |  |
+| `sushi` | arch extra | none | drop | Nautilus's previewer; Luciole previews files itself (kiln#134). |
 | `system-config-printer` | arch extra | `system-config-printer` 1.5.18 (Fedora; x86_64, aarch64) | install |  |
 | `tesseract` | arch extra | `tesseract` 5.5.3 (Fedora; x86_64, aarch64) | install |  |
 | `tesseract-data-eng` | arch extra | `tesseract-langpack-eng` 4.1.0 (Fedora; x86_64, aarch64) | install |  |

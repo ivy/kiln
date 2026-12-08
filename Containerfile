@@ -42,6 +42,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/kiln-branding /packages/kiln-branding
 RUN /packages/rpmbuild kiln-branding /out
 
+FROM ${BUILDER} AS pkg-luciole
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/luciole /packages/luciole
+RUN /packages/rpmbuild luciole /out
+
 FROM ${BUILDER} AS pkg-omacalc
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/omacalc /packages/omacalc
@@ -124,6 +129,7 @@ COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
 COPY --from=pkg-herdr /out/RPMS/ /herdr/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
 COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
+COPY --from=pkg-luciole /out/RPMS/ /luciole/
 COPY --from=pkg-omacalc /out/RPMS/ /omacalc/
 COPY --from=pkg-omacut /out/RPMS/ /omacut/
 COPY --from=pkg-omarchy-nvim /out/RPMS/ /omarchy-nvim/

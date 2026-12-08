@@ -50,6 +50,8 @@ package_omarchy() {
   for bin in bin/*; do
     [[ -f ${bin} ]] || continue
     base="$(basename "${bin}")"
+    # kiln's file manager is Luciole, which kiln's bindings launch (ADR 0003).
+    [[ ${base} != omarchy-launch-nautilus && ${base} != omarchy-launch-nautilus-cwd ]] || continue
     install -Dm755 "${bin}" "/usr/bin/${base}"
     ln -sfn "/usr/bin/${base}" "/usr/share/omarchy/bin/${base}"
   done
@@ -155,7 +157,8 @@ EOF
 
   install -d /usr/share/omarchy/default
   cp -a default/. /usr/share/omarchy/default/
-  rm -rf /usr/share/omarchy/default/limine /usr/share/omarchy/default/libalpm
+  rm -rf /usr/share/omarchy/default/limine /usr/share/omarchy/default/libalpm \
+    /usr/share/omarchy/default/nautilus-python
 
   install -d -m 0755 /usr/share/sddm/themes
   cp -a default/sddm/omarchy /usr/share/sddm/themes/
@@ -181,8 +184,7 @@ EOF
   install -Dm644 logo.txt /etc/skel/.config/omarchy/branding/screensaver.txt
   install -Dm644 icon.txt /etc/skel/.config/omarchy/branding/about.txt
   install -Dm644 default/hypr/toggles/flags.lua /etc/skel/.local/state/omarchy/toggles/hypr/flags.lua
-  install -Dm644 default/nautilus-python/extensions/localsend.py /etc/skel/.local/share/nautilus-python/extensions/localsend.py
-  install -Dm644 default/nautilus-python/extensions/transcode.py /etc/skel/.local/share/nautilus-python/extensions/transcode.py
+  # Not default/nautilus-python: kiln's file manager is Luciole (ADR 0003).
   install -Dm644 default/tensaku/state.toml /etc/skel/.local/state/tensaku/state.toml
 }
 

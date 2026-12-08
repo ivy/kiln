@@ -1,5 +1,5 @@
 -- kiln's desktop: Noctalia in place of Omarchy's shell, Vicinae as the
--- launcher and clipboard, Ghostty as the terminal. Omarchy's own bindings that
+-- launcher and clipboard, Ghostty as the terminal, Luciole as the file manager. Omarchy's own bindings that
 -- call its shell are rebound to the replacements; everything else stays
 -- Omarchy's. Omarchy's Hyprland defaults load this file (the Containerfile).
 
@@ -16,6 +16,10 @@ rebind("SUPER + ALT + SPACE", "Control center", "noctalia msg panel-toggle contr
 rebind("SUPER + ESCAPE", "System menu", "noctalia msg panel-toggle session")
 rebind("SUPER + CTRL + L", "Lock system", "loginctl lock-session")
 rebind("SUPER + RETURN", "Terminal", o.launch("ghostty"))
+rebind("SUPER + SHIFT + F", "File manager", o.launch("luciole"))
+rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", 'uwsm-app -- luciole "$(omarchy-cmd-terminal-cwd)"')
+-- Luciole's file chooser is a dialog, like the portal's GTK one.
+o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-window" })
 
 rebind("SUPER + comma", "Dismiss notifications", "noctalia msg notification-clear-active")
 rebind("SUPER + SHIFT + comma", "Dismiss all notifications", "noctalia msg notification-clear-active")

@@ -8,7 +8,7 @@
 
 Name:           kiln-branding
 Version:        1
-Release:        8.kiln%{?dist}
+Release:        9.kiln%{?dist}
 Summary:        kiln's boot splash, disk unlock and login screens, wallpapers and themes
 License:        ISC
 URL:            https://github.com/ivy/kiln
@@ -66,6 +66,9 @@ install -Dpm0644 gschema/90_kiln-branding.gschema.override %{buildroot}%{_datadi
 %{_datadir}/glib-2.0/schemas/90_kiln-branding.gschema.override
 
 %changelog
+* Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-9.kiln
+- Kiln icons for Zen and Luciole, which take the dock's browser and files
+
 * Mon Dec 07 2026 Ivy Evans <ivy@ivyevans.net> - 1-8.kiln
 - The Kiln icon theme as GNOME's default, for a session's first frame
 

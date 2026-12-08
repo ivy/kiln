@@ -16,9 +16,11 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             closes each
   vicinae   Vicinae closes when another window is clicked, and its Toggle
             Dark Mode and Follow the Sun commands switch the desktop
-  apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks
-            and video open in kiln's default apps; each viewer and tool opens
-            a window; and a Flathub app the owner uninstalls stays uninstalled
+  apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks,
+            video and folders open in kiln's default apps; each viewer and
+            tool opens a window; SUPER+SHIFT+F and the portal's Open dialog
+            are Luciole; and a Flathub app the owner uninstalls stays
+            uninstalled
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens Zen, which loads a local page, and
             Omarchy's web apps open in Chromium
@@ -247,11 +249,13 @@ DEFAULT_APPS = {
     "audio/mpeg": "org.gnome.Decibels.desktop",
     "application/epub+zip": "com.github.johnfactotum.Foliate.desktop",
     "video/mp4": "io.github.diegopvlk.Cine.desktop",
+    "inode/directory": "dev.noctalia.luciole.desktop",
     "x-scheme-handler/https": "zen.desktop",
 }
 # Apps that open a window when launched with no file, by desktop file and the
 # window class they open: the image's RPMs, Sidra included, then Flathub's.
 LAUNCHED = {
+    "dev.noctalia.luciole": "dev.noctalia.luciole",
     "org.gnome.Loupe": "org.gnome.Loupe",
     "org.gnome.Papers": "org.gnome.Papers",
     "org.gnome.Decibels": "org.gnome.Decibels",
@@ -300,6 +304,24 @@ def apps():
         t.check(f"apps: {desktop} opens a window", bool(opened), "" if opened else f"clients {clients()}")
         as_owner(f"hyprctl dispatch closewindow 'class:^({re.escape(cls)})$' >/dev/null")
         wait_for(f"{desktop} to close", lambda: not [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 20)
+
+    # Luciole is the file manager on Omarchy's binding, and the portal's file
+    # chooser, which is what an Open dialog in a sandboxed app is.
+    keys("meta_l+shift+f")
+    files = wait_for("Luciole", lambda: [c for c in clients() if c.startswith("dev.noctalia.luciole|")], 30)
+    shot("files")
+    t.check("apps: SUPER+SHIFT+F opens Luciole", bool(files), f"clients {clients()}")
+    if files:
+        keys("meta_l+w")
+    as_owner("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
+             "--method org.freedesktop.portal.FileChooser.OpenFile '' 'kiln desktop check' '{}' >/dev/null")
+    dialog = wait_for("the file chooser", lambda: [c for c in clients() if c.startswith("dev.noctalia.luciole-chooser|")], 30)
+    shot("file-chooser")
+    t.check("apps: the portal's Open dialog is Luciole's", bool(dialog), f"clients {clients()}")
+    if dialog:
+        keys("esc")
+    nautilus = user("echo K'V' nautilus=$(rpm -q nautilus >/dev/null && echo yes || echo no)")
+    t.check("apps: Nautilus isn't in the image", nautilus.get("nautilus") == "no")
 
     # An app the owner uninstalls stays uninstalled through the next run.
     t.console("flatpak uninstall --system --noninteractive re.sonny.Junction >/dev/null",

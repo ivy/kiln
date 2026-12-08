@@ -133,4 +133,4 @@ inactive_opacity   = 0.88
 magnification      = true
 magnification_scale = 1.12
 show_dots          = true
-pinned = ["com.mitchellh.ghostty", "chromium", "org.gnome.Nautilus", "md.obsidian.Obsidian", "com.onepassword.OnePassword"]
+pinned = ["com.mitchellh.ghostty", "zen", "dev.noctalia.luciole", "md.obsidian.Obsidian", "com.onepassword.OnePassword"]

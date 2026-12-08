@@ -76,10 +76,12 @@ ICONS = {
     # Terminal: a prompt and a cursor.
     "com.mitchellh.ghostty": ("green", '<polyline points="42,40 56,53 42,66"/><line x1="64" y1="68" x2="86" y2="68"/>'),
     # Browser: a globe.
+    "zen-browser": ("blue", '<circle cx="64" cy="54" r="22"/><ellipse cx="64" cy="54" rx="9.5" ry="22"/>'
+                            '<line x1="42" y1="54" x2="86" y2="54"/>'),
     "chromium-browser": ("blue", '<circle cx="64" cy="54" r="22"/><ellipse cx="64" cy="54" rx="9.5" ry="22"/>'
                                  '<line x1="42" y1="54" x2="86" y2="54"/>'),
     # Files: a folder, its tab cut at an angle.
-    "org.gnome.Nautilus": ("mauve", '<polygon points="42,36 58,36 64,43 86,43 86,72 42,72"/>'),
+    "dev.noctalia.luciole": ("mauve", '<polygon points="42,36 58,36 64,43 86,43 86,72 42,72"/>'),
     # Notes: a page with its corner turned and two lines of writing.
     "md.obsidian.Obsidian": ("yellow", '<polygon points="46,32 72,32 82,42 82,76 46,76"/><polyline points="72,32 72,42 82,42"/>'
                                        '<line x1="55" y1="55" x2="73" y2="55"/><line x1="55" y1="65" x2="68" y2="65"/>'),

@@ -103,9 +103,6 @@ qemu-user-binfmt
 
 # Apps
 chromium
-nautilus
-nautilus-python
-sushi
 imv
 mpv
 mpv-mpris
@@ -117,7 +114,8 @@ xournalpp
 # kiln's viewers and tools, from Fedora wherever it ships them current
 # (kiln#136): images, PDF, audio, ebooks, disk usage, Flatpak permissions,
 # and Moonlight for streaming from a game host. Papers replaces Omarchy's
-# evince; the defaults are in /etc/xdg/mimeapps.list.
+# evince, and Luciole (packages/luciole) its Nautilus; the defaults are in
+# /usr/share/applications/mimeapps.list.
 loupe
 papers
 decibels
