@@ -363,8 +363,13 @@ def apps():
     t.check("apps: SUPER+SHIFT+F opens Luciole", bool(files), f"clients {clients()}")
     if files:
         keys("meta_l+w")
-    as_owner("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
-             "--method org.freedesktop.portal.FileChooser.OpenFile '' 'kiln desktop check' '{}' >/dev/null")
+    # The portal closes a request whose caller leaves the bus, as gdbus call
+    # does once it has the handle, so the caller stays a minute.
+    as_owner("setsid -f python3 -c \"import time; from gi.repository import Gio, GLib; "
+             "Gio.bus_get_sync(Gio.BusType.SESSION).call_sync('org.freedesktop.portal.Desktop', "
+             "'/org/freedesktop/portal/desktop', 'org.freedesktop.portal.FileChooser', 'OpenFile', "
+             "GLib.Variant('(ssa{sv})', ('', 'kiln desktop check', {})), None, 0, -1, None); "
+             "time.sleep(60)\" >/dev/null 2>&1")
     dialog = wait_for("the file chooser", lambda: [c for c in clients() if c.startswith("dev.noctalia.luciole-chooser|")], 30)
     shot("file-chooser")
     t.check("apps: the portal's Open dialog is Luciole's", bool(dialog), f"clients {clients()}")
@@ -398,6 +403,9 @@ def notifications():
 
 def browser():
     as_owner(f"printf '<title>kiln-desktop-check</title><h1>kiln desktop check</h1>\\n' > {PAGE}")
+    # Zen's welcome wizard takes the first window of a new profile; a headless
+    # start marks it seen, as an owner's first run through it would.
+    as_owner("MOZ_HEADLESS=1 timeout 25 zen-browser about:blank >/dev/null 2>&1")
     keys("meta_l+shift+ret")
     window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith(TERMINAL)], 60)
     t.check("browser: SUPER+SHIFT+RETURN opens Zen", bool(window) and window[0].startswith("zen|"), f"windows {clients()}")
@@ -415,7 +423,7 @@ def browser():
     keys("meta_l+w")
     time.sleep(2)
     # Omarchy's web apps stay on Chromium.
-    as_owner(f"omarchy-launch-webapp file://{PAGE} >/dev/null 2>&1 &")
+    as_owner(f"hyprctl dispatch 'hl.dsp.exec_cmd(\"omarchy-launch-webapp file://{PAGE}\")' >/dev/null")
     app = wait_for("the web app", lambda: [c for c in clients() if "kiln-desktop-check" in c], 60)
     shot("webapp")
     t.check("browser: a web app opens in Chromium", bool(app) and app[0].lower().startswith("chrom"), f"windows {clients()}")
