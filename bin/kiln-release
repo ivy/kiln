@@ -124,7 +124,7 @@ provenance() {
 }
 
 main() {
-  local rehearse="" image="" target="" built=""
+  local rehearse="" image="" target=""
   if [[ "${1:-}" == --rehearse ]]; then
     rehearse=1
     image="${2:-}"
@@ -176,7 +176,7 @@ main() {
   sha="$(git -C "${ROOT}" rev-parse HEAD)"
   work="$(mktemp -d "${HOME}/.cache/kiln/release.XXXXXX")"
   readonly work
-  trap 'rm -rf "${work}"' EXIT
+  trap finish EXIT
 
   # skopeo reads and writes sigstore attachments where registries.d says so,
   # and must be free to read what it just pushed.
@@ -218,7 +218,7 @@ main() {
     image="localhost/kiln:release-${sha:0:12}"
     log "building ${image} as ${dated}, signed with the ${sign} db key"
     KILN_VERSION="${dated}" "${ROOT}/bin/kiln-build" --sign "${sign}" "${platform}" "${image}"
-    built=1
+    built="${image}"
     [[ "$(podman run --rm --entrypoint rpm "${image}" -E %fedora)" == "${fedora}" ]] ||
       die "${image} isn't built on Fedora ${fedora}, which its base image's label names"
   fi
@@ -269,10 +269,15 @@ main() {
   tag "${index}" "${gittag}"
   tag "${index}" candidate
   log "released ${repo}@${index} as ${dated}, ${gittag} and candidate"
-  # The registry holds the release now. The local copy is some 12 GB a build,
-  # and a day of builds filled the build host's disk; the build cache keeps
-  # the stages it was made from.
-  [[ -z "${built}" ]] || podman rmi "${image}" >/dev/null || log "couldn't remove ${image}"
+}
+
+# Removes the work directory and the image this release built. Released, the
+# registry holds it; failed, the next release builds again from the cache. The
+# local copy is some 12 GB a build, and a day of builds filled the build
+# host's disk.
+finish() {
+  rm -rf "${work}"
+  [[ -z "${built:-}" ]] || podman rmi "${built}" >/dev/null || log "couldn't remove ${built}"
 }
 
 main "$@"

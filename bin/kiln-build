@@ -22,6 +22,10 @@
 # chunked image and adds it, so the composefs digest is the chunked image's.
 # The package stages and these three are tagged
 # localhost/kiln-cache:STAGE-ARCH, so podman image prune keeps their cache.
+# A build that succeeds removes the images those tags and its own tag named
+# before it, once no tag names them, with the parents only they used, and its
+# chunked image: each build otherwise leaves some 40 GB in the image store. It
+# removes nothing else, since the store may hold other projects' build caches.
 #
 # The pinned base images come from KILN_BASE_MIRROR, kiln's copies of them,
 # when the image store lacks them and it is set (bin/kiln-bases), so a build
@@ -88,6 +92,41 @@ leftovers() {
     jq -r '.[] | select(.State == "storage") | "\(.Id) \(.ImageID)"')
 }
 
+# Prints the image IDs of the tags a build of TAG for PLATFORM moves.
+tagged() {
+  local tag="$1" platform="$2"
+  podman images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' |
+    awk -v tag="${tag}" -v suffix="-${platform##*/}" '
+      $1 == tag || (index($1, "localhost/kiln-cache:") == 1 && substr($1, length($1) - length(suffix) + 1) == suffix) { print $2 }' |
+    sort -u
+}
+
+# Removes the images in IDS that no tag names any more, and the parents that
+# only they used.
+retire() {
+  local id tags gone=0
+  for id in "$@"; do
+    tags="$(podman image inspect --format '{{len .RepoTags}}' "${id}" 2>/dev/null)" || continue
+    [[ ${tags} == 0 ]] || continue
+    # An image something else is built on stays.
+    if podman rmi "${id}" >/dev/null 2>&1; then gone=$((gone + 1)); fi
+  done
+  ((gone == 0)) || echo "kiln-build: removed ${gone} images an earlier build made" >&2
+}
+
+# Untags the localhost/kiln-cache tags for PLATFORM whose stage isn't one of
+# STAGES, the stages builds tag now.
+untag_stale() {
+  local platform="$1" name
+  shift
+  local -A current=()
+  for name in "$@"; do current["${name}"]=1; done
+  while read -r name; do
+    [[ -n "${current[${name}]:-}" ]] || podman untag "localhost/kiln-cache:${name}-${platform##*/}"
+  done < <(podman images --format '{{.Repository}}:{{.Tag}}' |
+    sed -n "s|^localhost/kiln-cache:\(.*\)-${platform##*/}\$|\1|p" | sort -u)
+}
+
 building() { pgrep -u "$(id -u)" -f '^podman build( |$)' >/dev/null; }
 
 clean() {
@@ -144,6 +183,8 @@ main() {
   # os-release's VERSION_ID: lower-case letters, digits, ".", "_" and "-".
   [[ "${VERSION}" =~ ^[0-9a-z._-]+$ ]] || die "KILN_VERSION '${VERSION}' isn't a valid os-release VERSION_ID"
   "${ROOT}/bin/kiln-bases" pull
+  local previous
+  mapfile -t previous < <(tagged "${tag}" "${platform}")
   before="$(podman ps --all --external --no-trunc --quiet | sort)"
   readonly before
   # A signal leaves $? as the last command's status, so each one exits with
@@ -159,6 +200,7 @@ main() {
   )
   if [[ -z "${keys}" ]]; then
     nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target rootfs --tag "${tag}" "${ROOT}"
+    retire "${previous[@]}"
     return
   fi
   [[ -r "${keys}/db.key" && -r "${keys}/db.pem" ]] ||
@@ -177,19 +219,26 @@ main() {
   # tagged localhost/kiln-cache:STAGE-ARCH, which keeps them and the stages
   # under them. A tag costs a build of its stage, so the stages that only
   # copy or sign are left to rebuild, which takes minutes after a prune.
-  local stage
-  for stage in $(package_stages) split tools kernel; do
+  local stage stages
+  mapfile -t stages < <(package_stages)
+  stages+=(split tools kernel)
+  for stage in "${stages[@]}"; do
     nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target "${stage}" \
       --tag "localhost/kiln-cache:${stage}-${platform##*/}" --iidfile "${work}/${stage}" "${ROOT}" >&2
   done
   local chunked
   chunked="$(rechunk "$(cat "${work}/split")" "$(cat "${work}/tools")")"
   mkdir "${work}/context"
-  nice podman build "${args[@]}" --no-cache --file "${ROOT}/Containerfile.seal" \
+  # Uncached, and without layers, so the uki stage leaves no image behind.
+  nice podman build "${args[@]}" --no-cache --layers=false --file "${ROOT}/Containerfile.seal" \
     --build-arg "SPLIT=${chunked}" --build-arg "KERNEL=$(cat "${work}/kernel")" \
     --build-arg "TOOLS=$(cat "${work}/tools")" --build-arg "KILN_VERSION=${VERSION}" \
     --tag "${tag}" "${work}/context"
   verify_seal "${tag}" "${chunked}" "$(cat "${work}/tools")"
+  untag_stale "${platform}" "${stages[@]}"
+  # The sealed image keeps the chunked one's layers; its own image is only the
+  # seal's input.
+  retire "${previous[@]}" "${chunked}"
 }
 
 # Fails unless the UKI in image SEALED carries the composefs digest of image
