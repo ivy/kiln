@@ -35,4 +35,4 @@ bootc, Hyprland, composefs and every other technology named in these docs serve 
 
 - [design-language.md](design-language.md): how kiln looks and behaves.
 - [architecture.md](architecture.md): how kiln is built, booted, delivered and secured.
-- [differences-from-omarchy.md](differences-from-omarchy.md): the desktop kiln started from, and where it departs from it.
+- [differences-from-omarchy.md](differences-from-omarchy.md): the desktop kiln started from, and where it departs from it. kiln is growing into a Fedora flavor of its own ([ADR 0003](adrs/0003-a-fedora-flavor-of-its-own.md)).

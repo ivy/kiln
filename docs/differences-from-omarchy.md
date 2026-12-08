@@ -1,6 +1,6 @@
 # How kiln differs from Omarchy
 
-kiln is Omarchy on Fedora Atomic: Omarchy's configuration and tools, with its own desktop shell, launcher and terminal, on an immutable Fedora image built from a Containerfile on `fedora-bootc` instead of Arch Linux. This page lists every place kiln does something other than what Omarchy does, why, and what would close the gap. Anything not listed here is meant to be Omarchy's own behaviour; if it is not, that is a bug.
+kiln started as Omarchy on Fedora Atomic: Omarchy's configuration and tools, with its own desktop shell, launcher and terminal, on an immutable Fedora image built from a Containerfile on `fedora-bootc` instead of Arch Linux. It is growing into a Fedora flavor of its own, replacing Omarchy one responsibility at a time ([ADR 0003](adrs/0003-a-fedora-flavor-of-its-own.md)); Omarchy showed what a cohesive Linux desktop can be, and kiln is grateful to its maintainers. This page lists every place kiln does something other than what Omarchy does, and why. Where kiln still ships Omarchy's piece, behaviour not listed here is meant to be Omarchy's own; if it is not, that is a bug.
 
 The reference is Omarchy **v4.0.4**, commit `c668141e9c42b13c80c9ca4ea108e11708c5e8a5`, as packaged by [omacom/omarchy-pkgs](https://github.com/omacom/omarchy-pkgs) at its 4.0.4 release (`5fe23673`). The two inventories behind this page are [omarchy-install-inventory.md](omarchy-install-inventory.md) (every install step) and [omarchy-packages.md](omarchy-packages.md) (every package).
 
