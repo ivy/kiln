@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The installer's /etc/tmpfiles.d/kiln-owner.conf copies /etc/skel to the
+# owner's home and gives it to the owner with a recursive Z line, at a boot
+# when the owner's account exists. Once the owner owns the home, the Z line
+# only walks every file in it at each boot, so it is removed.
+set -euo pipefail
+
+readonly CONF=/etc/tmpfiles.d/kiln-owner.conf
+
+mapfile -t lines <"${CONF}"
+for line in "${lines[@]}"; do
+  read -r type path _ user _ <<<"${line}"
+  [[ "${type}" == Z && "${path}" == /var/home/* ]] || continue
+  if [[ "$(stat -c %U "${path}" 2>/dev/null)" == "${user}" ]]; then
+    sed -i "\\|^Z ${path} |d" "${CONF}"
+    echo "owner-home-owned: ${path} is ${user}'s; it is no longer re-owned at boot"
+  fi
+done

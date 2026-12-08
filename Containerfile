@@ -333,8 +333,12 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
 # vendor firmware it fetches on the device, the wipe of a one-shot TPM2
 # disk key after an unattended reboot, and, for each user, the clearing of
 # caches a new image's files may have outdated and the setting again of the
-# Omarchy theme the new image may have changed. kiln's update check replaces
-# Fedora's, which would reboot into an update on its own
+# Omarchy theme the new image may have changed. kiln-owner-home stops the
+# owner's whole home being re-owned at every boot once it is the owner's. The
+# NFS client isn't started at boot: nothing mounts NFS, and its gssproxy held
+# the login back until the network was up; mount.nfs starts what a mount
+# needs. kiln's update check replaces Fedora's, which would reboot into an
+# update on its own
 # (docs/adrs/0002-update-checks-and-metered-networks.md), and Omarchy's update
 # commands, which assume pacman and a writable root, run kiln-update.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
@@ -343,6 +347,8 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap kiln-update.timer \
+      kiln-owner-home.service \
+    && systemctl disable nfs-client.target \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
       bootc-fetch-apply-updates.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \

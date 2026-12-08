@@ -1,0 +1,12 @@
+[Unit]
+Description=Stop re-owning the owner's home at every boot
+Documentation=file:///usr/libexec/kiln/owner-home-owned
+After=systemd-tmpfiles-setup.service
+ConditionPathExists=/etc/tmpfiles.d/kiln-owner.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/owner-home-owned
+
+[Install]
+WantedBy=multi-user.target

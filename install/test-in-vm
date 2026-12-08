@@ -446,6 +446,8 @@ def verify(manifest, track):
                   f"printf %s '{first}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo replaced-''refused",
                   "echo recovery-slots=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root | "
                   "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
+                  "echo owner-home-rules=$(grep -c '^Z /var/home/' /etc/tmpfiles.d/kiln-owner.conf)/$(stat -c %U /var/home/ivy)",
+                  "echo nfs-client=$(systemctl is-active nfs-client.target)",
                   "echo flatpak-runs=$(journalctl -b -u kiln-flatpaks -o cat | grep -c '^Starting kiln-flatpaks')"
                   "/$(journalctl -b -u kiln-flatpaks -o cat | grep -c 'metered or not up')",
                   "systemctl is-system-running")
@@ -468,6 +470,8 @@ def verify(manifest, track):
     check("a wrong key doesn't", "wrong-refused" in out)
     check("the replaced recovery key doesn't", "replaced-refused" in out)
     check("the disk has one recovery key", "recovery-slots=1" in out)
+    check("the owner's home is no longer re-owned at every boot", "owner-home-rules=0/ivy" in out)
+    check("the NFS client isn't started at boot", "nfs-client=inactive" in out)
     # At boot kiln-flatpaks runs before the link is up; the dispatcher starts
     # it again once it is, rather than leaving it to the update timer.
     runs = re.search(r"flatpak-runs=(\d+)/(\d+)", out)
