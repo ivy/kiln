@@ -160,7 +160,7 @@ COPY --from=pkg-ufw-docker /out/RPMS/ /ufw-docker/
 COPY --from=pkg-usage /out/RPMS/ /usage/
 COPY --from=pkg-zen-browser /out/RPMS/ /zen-browser/
 
-FROM ${BASE} AS rootfs
+FROM ${BASE} AS packages
 
 # Fedora's, the COPRs', Tailscale's and RPM Fusion's packages, listed in
 # image/packages.txt. The extra repositories are removed again: the image is
@@ -233,12 +233,6 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && rm -rf /usr/lib/bootupd/updates \
     && rm -f /usr/lib/ostree/prepare-root.conf
 
-COPY files/system/ /
-# The keys /etc/containers/policy.json accepts kiln's images from. A list, so
-# a new key can be trusted before releases are signed with it
-# (docs/how-to/rotate-keys.md).
-COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
-
 # 1Password's desktop app and op CLI, from 1Password's repository, verified
 # against its signing key pinned in keys/vendor (fingerprint 3FEF 9748 469A DBE1
 # 5DA7 CA80 AC2D 6274 2012 EA22). 1Password's licence doesn't grant
@@ -248,6 +242,7 @@ COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 # repository it adds is removed again, since the image is the unit of update.
 # Chromium installs 1Password's extension from files/system, as Omarchy's
 # omarchy-install-service-1password does.
+COPY files/system/usr/lib/sysusers.d/kiln-1password.conf /usr/lib/sysusers.d/
 COPY keys/vendor/1password.asc /var/tmp/1password.asc
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
@@ -301,6 +296,16 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && echo "${sum}  /tmp/${rpm}" | sha256sum --check --strict \
     && dnf -y install "/tmp/${rpm}" \
     && getcap /usr/bin/sunshine | grep -q cap_sys_admin
+
+# kiln's own files and everything after them. A change under files/ rebuilds
+# from here: the package installs above stay cached, and so do tools and
+# noctalia-icons, which need only packages and build on it.
+FROM packages AS rootfs
+COPY files/system/ /
+# The keys /etc/containers/policy.json accepts kiln's images from. A list, so
+# a new key can be trusted before releases are signed with it
+# (docs/how-to/rotate-keys.md).
+COPY keys/release/image.pub /usr/share/kiln/keys/image.pub
 
 # Omarchy itself, and the root-side half of its installer.
 COPY files/scripts/ /var/tmp/kiln-scripts/
@@ -416,9 +421,9 @@ RUN kver="$(ls /usr/lib/modules)" \
     && lsinitrd "/usr/lib/modules/${kver}/initramfs.img" | grep -q 'usr/share/fonts/Plymouth.ttf -> .*/Inter-Regular.ttf' \
     || { echo "the initramfs's Plymouth font isn't Inter" >&2; exit 1; }
 
-# The UKI's tools, from the rootfs so `bootc container ukify` is the image's
-# own bootc. systemd-sbsign comes with systemd.
-FROM rootfs AS tools
+# The UKI's tools, from the packages stage so `bootc container ukify` is the
+# image's own bootc. systemd-sbsign comes with systemd.
+FROM packages AS tools
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     dnf -y install systemd-ukify
@@ -441,12 +446,21 @@ RUN --network=none --mount=type=secret,id=db_key --mount=type=secret,id=db_cert 
 FROM rootfs AS kernel
 RUN --network=none mkdir /kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /kernel
+# tools and noctalia-icons are built on packages, before kiln's files, so that
+# a change to those doesn't install their tools again: what they take from it
+# must still be what the rootfs ships. Checked here, where the rootfs is
+# rebuilt anyway, so tools stays cached.
+RUN --network=none --mount=type=bind,from=tools,target=/var/tmp/tools,rw \
+    for pkg in bootc systemd systemd-boot-unsigned noctalia; do \
+      [ "$(rpm -q "${pkg}")" = "$(rpm --root /var/tmp/tools -q "${pkg}")" ] \
+      || { echo "${pkg} in packages isn't the rootfs's" >&2; exit 1; }; \
+    done
 
 # kiln's icons in Noctalia's bar (kiln#124): a copy of the installed Noctalia's
 # icon font, with the Tabler glyphs the bar's state widgets draw replaced by
 # kiln's (image/noctalia-icons/). The font tools stay in this stage; the copy
 # goes to /usr/share/kiln/noctalia-assets, where launch-shell points Noctalia.
-FROM rootfs AS noctalia-icons
+FROM packages AS noctalia-icons
 RUN dnf -y install fontforge python3-fontforge potrace ImageMagick librsvg2-tools
 COPY image/noctalia-icons/ /var/tmp/noctalia-icons/
 RUN cd /var/tmp/noctalia-icons \
