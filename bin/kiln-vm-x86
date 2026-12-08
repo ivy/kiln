@@ -193,6 +193,8 @@ start() {
     -device virtio-blk-pci,drive=disk0,bootindex=1,serial=kiln-disk0
     -netdev "${net}" -device "${nic}"
     -device virtio-rng-pci
+    # An absolute pointer, for clicks at a place on the screen (click).
+    -device virtio-tablet-pci
     -chardev "socket,id=ser0,path=${SERIAL},server=on,wait=off,logfile=${DIR}/serial.log"
     -serial chardev:ser0
     -qmp "unix:${DIR}/qmp.sock,server=on,wait=off"
@@ -305,6 +307,18 @@ case "${1:-}" in
     qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"png\"}}" >/dev/null
     ;;
   type) type_line "${2:?usage: kiln-vm-x86 type FILE}" ;;
+  click)
+    # A left click at X,Y, each a fraction of the screen from its top left.
+    x="${2:?usage: kiln-vm-x86 click X Y}" y="${3:?usage: kiln-vm-x86 click X Y}"
+    abs="$(python3 -c 'import sys; print(*(round(float(v) * 32767) for v in sys.argv[1:]))' "${x}" "${y}")"
+    read -r ax ay <<<"${abs}"
+    qmp "{\"execute\": \"input-send-event\", \"arguments\": {\"events\": [{\"type\": \"abs\", \"data\": {\"axis\": \"x\", \"value\": ${ax}}}, {\"type\": \"abs\", \"data\": {\"axis\": \"y\", \"value\": ${ay}}}]}}" >/dev/null
+    sleep 0.2
+    for down in true false; do
+      qmp "{\"execute\": \"input-send-event\", \"arguments\": {\"events\": [{\"type\": \"btn\", \"data\": {\"down\": ${down}, \"button\": \"left\"}}]}}" >/dev/null
+      sleep 0.1
+    done
+    ;;
   keys)
     shift
     (($#)) || die "usage: kiln-vm-x86 keys CHORD..."
@@ -314,5 +328,5 @@ case "${1:-}" in
       sleep 0.3
     done
     ;;
-  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot|type|keys" ;;
+  *) die "usage: kiln-vm-x86 create|start|stop|destroy|status|screenshot|type|keys|click" ;;
 esac

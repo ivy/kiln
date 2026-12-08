@@ -14,7 +14,7 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
   menus     SUPER+SPACE opens Vicinae, SUPER+K Omarchy's keybindings in
             Vicinae and SUPER+ALT+SPACE Noctalia's control center, and Escape
             closes each
-  vicinae   Vicinae closes when another window takes focus, and its Toggle
+  vicinae   Vicinae closes when another window is clicked, and its Toggle
             Dark Mode and Follow the Sun commands switch the desktop
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
@@ -215,9 +215,12 @@ def vicinae():
     keys("meta_l+ret")
     wait_for("Ghostty", lambda: [c for c in clients() if c.startswith(TERMINAL)], 30)
     opened = open_vicinae()
-    as_owner(f"hyprctl dispatch focuswindow class:{TERMINAL.rstrip('|')}")
+    # A click on the terminal, in the screen's lower left, clear of Vicinae's
+    # centred window.
+    t.vm("click", "0.1", "0.85")
     gone = wait_for("Vicinae to close", lambda: "vicinae" not in layers(), 20)
-    t.check("vicinae: it closes when another window takes focus", bool(opened) and bool(gone), f"layers {layers()}")
+    shot("vicinae-clicked-away")
+    t.check("vicinae: clicking another window closes it", bool(opened) and bool(gone), f"layers {layers()}")
     keys("meta_l+w")
     time.sleep(2)
 
