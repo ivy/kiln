@@ -123,6 +123,9 @@ print(*[w.split("=", 1)[1] for w in cmdline.split() if w.startswith("composefs.d
   local version
   read -r carried version <<<"${carried}"
   [[ "${version}" == "${VERSION}" ]] || die "the UKI names release '${version}', not ${VERSION}"
+  local label
+  label="$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "${sealed}")"
+  [[ "${label}" == "${VERSION}" ]] || die "the image's version label is '${label}', not ${VERSION}"
   # The command line names the digest's format before it (v1-sha512-12:).
   [[ -n "${computed}" && "${carried#*:}" == "${computed}" ]] ||
     die "the UKI carries composefs digest '${carried}', but the image's is '${computed}'"

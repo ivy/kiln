@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for what kiln's update check found
+
+[Path]
+PathChanged=/run/kiln-update/state
+
+[Install]
+WantedBy=default.target

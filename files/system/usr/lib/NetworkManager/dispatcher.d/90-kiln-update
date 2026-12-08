@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# When the default route changes, a kiln download stops on a metered link, and
+# an update on offer starts downloading on an unmetered one
+# (/usr/libexec/kiln/update).
+set -euo pipefail
+
+case "${2:-}" in
+  up | down | connectivity-change | dhcp4-change | dhcp6-change | reapply) ;;
+  *) exit 0 ;;
+esac
+
+if ! /usr/libexec/kiln/update unmetered; then
+  # A download in progress is "activating", which is-active doesn't count, and
+  # stopping a unit that isn't running does nothing.
+  systemctl stop --no-block kiln-update-download.service
+elif [[ "$(sed -n 's/^status=//p' /run/kiln-update/state 2>/dev/null)" == available ]]; then
+  systemctl start --no-block kiln-update-download.service
+fi

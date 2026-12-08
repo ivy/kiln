@@ -45,6 +45,10 @@ RUN --network=none \
          --secureboot-private-key "${key}" --secureboot-certificate /run/secrets/db_cert
 
 # /boot is outside the composefs digest; the UKI there is covered by its
-# Secure Boot signature instead.
+# Secure Boot signature instead. The version label names the release for a
+# device deciding whether to download it (kiln-update), without the
+# download; a label is configuration, outside the digest too.
 FROM split AS sealed
+ARG KILN_VERSION
+LABEL org.opencontainers.image.version="${KILN_VERSION}"
 COPY --from=uki /out/*.efi /boot/EFI/Linux/

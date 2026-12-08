@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a newer kiln every six hours
+Documentation=https://github.com/ivy/kiln/blob/main/docs/adrs/0002-update-checks-and-metered-networks.md
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

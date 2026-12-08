@@ -30,6 +30,8 @@ check "desktop running"         "$(pgrep -c -x Hyprland)" 1
 check "Omarchy shell running"   "$(pgrep -c -f 'quickshell -n -p /usr/share/omarchy/shell')" 1
 check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo "done")" "done"
 check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
+check "kiln's update check"     "$(systemctl is-enabled kiln-update.timer)" enabled
+check "Fedora's update reboots" "$(systemctl is-enabled bootc-fetch-apply-updates.timer)" masked
 check "firewall (ufw)"          "$(systemctl is-active ufw.service)" active
 check "Omarchy installed"       "$(test -f /usr/share/omarchy/shell/shell.qml && test -x /usr/bin/omarchy-menu && echo yes)" yes
 check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1

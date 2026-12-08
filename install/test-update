@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Check kiln's updates in the installed VM
+(docs/adrs/0002-update-checks-and-metered-networks.md).
+
+  install/test-update OLD NEW NEWER
+
+OLD, NEW and NEWER are rehearsals in the local test registry,
+127.0.0.1:5050/kiln-rehearsal@sha256:..., in the order they were released.
+It runs on
+the VM bin/kiln-acceptance installed, kiln-sealed, which follows
+10.0.2.2:5050/kiln-rehearsal:stable, with the disk passphrase that run left
+in ~/.cache/kiln/install-test.
+
+ 1. moves stable to OLD and boots it, unless the VM runs it already;
+ 2. marks the link metered and moves stable to NEW: a check offers NEW, with
+    its version and size, downloads nothing, and tells the owner;
+ 3. marks the link unmetered, which starts the download, and metered again
+    while it runs: the download stops, nothing is staged, and NEW is on
+    offer again;
+ 4. marks the link unmetered: NEW is staged, without a reboot, and the owner
+    is told it starts at the next restart;
+ 5. moves stable to NEWER while NEW is staged: a check stages NEWER in place
+    of NEW, leaving one staged boot entry and bootc able to report its
+    status;
+ 6. reboots: NEWER boots.
+
+It records how many bytes the download after the stopped one moved, to show
+whether bootc reuses what the stopped one fetched. Screenshots and everything
+printed go to ~/.cache/kiln/update/TIME/.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TRACK = "10.0.2.2:5050/kiln-rehearsal:stable"
+DEV = "$(ip -o route show default | awk '{print $5; exit}')"
+OUT = os.path.join(os.path.expanduser("~/.cache/kiln/update"), time.strftime("%Y%m%dT%H%M%S"))
+
+
+def load_test_in_vm():
+    sys.dont_write_bytecode = True
+    path = os.path.join(ROOT, "install/test-in-vm")
+    spec = importlib.util.spec_from_loader("test_in_vm", importlib.machinery.SourceFileLoader("test_in_vm", path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def tee_to_log():
+    os.makedirs(OUT, mode=0o700, exist_ok=True)
+    env = dict(os.environ, KILN_UPDATE_OUT=OUT, PYTHONUNBUFFERED="1")
+    child = subprocess.Popen([sys.executable, *sys.argv], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with open(os.path.join(OUT, "log"), "wb", opener=lambda p, f: os.open(p, f, 0o600)) as log:
+        for line in child.stdout:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            log.write(line)
+            log.flush()
+    sys.exit(child.wait())
+
+
+if "KILN_UPDATE_OUT" not in os.environ:
+    tee_to_log()
+OUT = os.environ["KILN_UPDATE_OUT"]
+t = load_test_in_vm()
+os.environ["KILN_VM"] = t.VM
+
+
+def screenshot(name):
+    path = os.path.join(OUT, name)
+    t.vm("screenshot", path)
+    t.log(f"screenshot {path}")
+
+
+def kv(*commands):
+    """The KEY=VALUE pairs COMMANDS print, as root, after a KV marker spelled
+    split, so the console's echo of the command doesn't match."""
+    return dict(re.findall(r"KV (\w+)=(\S*)", t.console(*commands)))
+
+
+def state():
+    return kv("sed 's/ /_/g; s/^/K''V /' /run/kiln-update/state 2>/dev/null",
+              "echo K'V' download=$(systemctl is-active kiln-update-download.service)",
+              "echo K'V' staged=$(bootc status --format=json | jq -r '.status.staged.image.imageDigest // \"none\"')",
+              "echo K'V' metered_now=$(busctl get-property org.freedesktop.NetworkManager "
+              "/org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered | cut -d' ' -f2)",
+              "echo K'V' boot=$(cat /proc/sys/kernel/random/boot_id)",
+              "echo K'V' rx=$(cat /sys/class/net/$(ip -o route show default | awk '{print $5; exit}')/statistics/rx_bytes)")
+
+
+def notified():
+    """What the owner's session last told them about, as update-notify
+    records it."""
+    out = subprocess.run([os.path.join(ROOT, "bin/kiln-console"),
+                          "echo K'V' seen=$(tr ' ' _ < ~/.local/state/kiln/update-notified)"],
+                         text=True, capture_output=True, timeout=120).stdout
+    m = re.search(r"KV seen=(\S*)", out)
+    return m.group(1) if m else ""
+
+
+def set_metered(value):
+    """Marks the default route's connection metered or not, and brings it up
+    again so NetworkManager, and its dispatcher, see the change."""
+    t.console("c=$(nmcli -t -g GENERAL.CONNECTION device show "
+              "$(ip -o route show default | awk '{print $5; exit}')); "
+              f"nmcli connection modify \"$c\" connection.metered {value} && nmcli connection up \"$c\" >/dev/null")
+    want = "1" if value == "yes" else "2"
+    return bool(wait_for(f"the link to be metered={value}", lambda: state().get("metered_now") == want, 60))
+
+
+def wait_for(what, test, timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        value = test()
+        if value:
+            return value
+        time.sleep(1)
+    t.log(f"gave up waiting for {what}")
+    return None
+
+
+# bootc leaves the version out of its status on the composefs backend, so the
+# staged release is compared by digest.
+def digest(image):
+    """The digest bootc records for IMAGE: its amd64 manifest's, when IMAGE
+    names an index."""
+    tools = os.path.join(ROOT, "bin/kiln-tools")
+    raw = json.loads(t.run(tools, "skopeo", "inspect", "--tls-verify=false", "--raw", f"docker://{image}",
+                           capture_output=True).stdout)
+    for m in raw.get("manifests", []):
+        if m.get("platform", {}).get("architecture") == "amd64":
+            return m["digest"]
+    return image.split("@", 1)[1]
+
+
+def version_of(image):
+    tools = os.path.join(ROOT, "bin/kiln-tools")
+    out = t.run(tools, "skopeo", "inspect", "--tls-verify=false", "--no-tags", "--config", f"docker://{image}",
+                capture_output=True).stdout
+    m = re.search(r'"org\.opencontainers\.image\.version":\s*"([^"]+)"', out)
+    return m.group(1) if m else None
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) != 3 or not all(a.startswith("127.0.0.1:5050/") and "@sha256:" in a for a in args):
+        sys.exit(__doc__)
+    old, new, newer = args
+    new_version = version_of(new)
+    newer_version = version_of(newer)
+    old_version = version_of(old)
+    t.log(f"NEW is release {new_version}")
+    passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
+
+    # 1. OLD, the release with kiln-update, boots.
+    t.boot(passphrase)
+    before, _ = t.deployments()
+    target = t.sign_for_guest(old.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    if target != before:
+        out = t.in_background("kiln-update-to-old", "bootc upgrade", 3600)
+        t.check("bootc upgrade to OLD succeeds", "kiln-step-exit=0 " in out, out[-600:])
+        t.log_in(t.reboot(), passphrase)
+    booted, _ = t.deployments()
+    t.check("OLD boots", booted == target, str(booted))
+    t.check("Fedora's apply-and-reboot timer is masked",
+            kv("echo K'V' fedora=$(systemctl is-enabled bootc-fetch-apply-updates.timer)").get("fedora") == "masked")
+    t.check("kiln's update timer is enabled",
+            kv("echo K'V' kiln=$(systemctl is-enabled kiln-update.timer)").get("kiln") == "enabled")
+
+    # 2. On a metered link a check offers NEW and downloads nothing.
+    t.check("the link is marked metered", set_metered("yes"))
+    t.sign_for_guest(new.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    t.console("systemctl start kiln-update.service")
+    s = state()
+    t.log(f"after a metered check: {s}")
+    boot = s.get("boot")
+    t.check("a metered check offers NEW", s.get("status") == "available" and s.get("version") == new_version,
+            f"{s.get('status')} {s.get('version')}")
+    t.check("it reports a download size", bool(s.get("size")), s.get("size", ""))
+    t.check("it names OLD as the running release", s.get("running") == old_version, s.get("running", ""))
+    t.check("it downloads nothing", s.get("download") == "inactive" and s.get("staged") == "none",
+            f"download {s.get('download')}, staged {s.get('staged')}")
+    seen = wait_for("the owner's notification", lambda: (n := notified()).startswith("available") and n, 60)
+    t.check("it names NEW and the metered link", seen == f"available_{new_version}_0_yes", str(seen))
+    time.sleep(2)
+    screenshot("metered-offer.png")
+    t.check("the owner is told NEW is on offer", bool(seen), notified())
+
+    # 3. A download stops when the link turns metered. The host's registry is
+    # so close that a download would finish before NetworkManager reports the
+    # change, so the guest drops what arrives faster than 40 Mbit/s meanwhile.
+    rx0 = int(state().get("rx", "0"))
+    t.console(f"tc qdisc add dev {DEV} handle ffff: ingress && tc filter add dev {DEV} parent ffff: "
+              "matchall action police rate 40mbit burst 1m drop")
+    set_metered("no")
+    started = wait_for("the download", lambda: state().get("status") == "downloading", 60)
+    t.check("an unmetered link starts the download", bool(started))
+    set_metered("yes")
+    stopped = wait_for("the download to stop", lambda: (st := state()).get("download") == "inactive" and st, 60)
+    s = stopped or state()
+    first = int(s.get("rx", "0")) - rx0
+    t.log(f"after the link turned metered: {s}; the stopped download moved {first} bytes")
+    if s.get("staged") != "none":
+        t.log("the download finished before the link turned metered; the stop isn't tested")
+    else:
+        t.check("turning metered stops the download", s.get("download") == "inactive")
+        t.check("nothing is staged", s.get("staged") == "none", s.get("staged", ""))
+        t.check("NEW is on offer again", s.get("status") == "available", s.get("status", ""))
+
+    t.console(f"tc qdisc del dev {DEV} ingress")
+
+    # 4. On an unmetered link NEW is staged, without a reboot.
+    rx1 = int(state().get("rx", "0"))
+    set_metered("no")
+    staged = wait_for("NEW to be staged", lambda: (st := state()).get("status") == "staged" and st, 1800)
+    s = staged or state()
+    second = int(s.get("rx", "0")) - rx1
+    t.log(f"after the unmetered download: {s}; it moved {second} bytes, the stopped one {first}, "
+          f"bootc reported {s.get('size')}")
+    t.check("an unmetered link stages NEW", s.get("staged") == digest(new), s.get("staged", ""))
+    t.check("nothing rebooted", s.get("boot") == boot)
+    seen = wait_for("the owner's notification", lambda: (n := notified()).startswith("staged") and n, 60)
+    time.sleep(2)
+    screenshot("staged.png")
+    t.check("the owner is told NEW starts at the next restart", bool(seen), notified())
+
+    # 5. A newer release on offer while another is staged takes its place.
+    t.sign_for_guest(newer.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    t.console("systemctl start kiln-update.service")
+    restaged = wait_for("NEWER to be staged", lambda: state().get("staged") == digest(newer), 1800)
+    t.check("staging NEWER over the staged NEW works", bool(restaged), state().get("staged", ""))
+    # entries.staged holds the next boot's menu: the staged release, and the
+    # booted one as its rollback.
+    entries = kv("esp=$(lsblk -no PATH,PARTTYPE | awk 'tolower($2) ~ /c12a7328/ {print $1; exit}'); "
+                 "mkdir -p /tmp/esp && mount -o ro \"$esp\" /tmp/esp && "
+                 "echo K'V' staged_entries=$(ls /tmp/esp/loader/entries.staged | grep -c '^bootc_'); umount /tmp/esp")
+    t.check("one release is staged", entries.get("staged_entries") == "2", str(entries))
+    seen = wait_for("the owner's notification", lambda: (n := notified()).startswith(f"staged_{newer_version}") and n, 60)
+    t.check("the owner is told NEWER starts at the next restart", bool(seen), notified())
+
+    # 6. The next boot is NEWER.
+    t.log_in(t.reboot(), passphrase)
+    version = kv("echo K'V' version=$(bootc status --format=json | jq -r .status.booted.image.version)").get("version")
+    t.check("NEWER boots after a restart", version == newer_version, str(version))
+    t.console("c=$(nmcli -t -g GENERAL.CONNECTION device show $(ip -o route show default | awk '{print $5; exit}')); "
+              "nmcli connection modify \"$c\" connection.metered unknown; sync")
+
+    t.log(f"output: {OUT}")
+    if t.failures:
+        sys.exit(f"test-update: {len(t.failures)} failed: {t.failures}")
+    t.log("all passed")
+
+
+main()
