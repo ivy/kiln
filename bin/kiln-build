@@ -20,8 +20,8 @@
 # downloads only the layers it changes (docs/spikes/rechunking.md). podman
 # then builds Containerfile.seal, uncached, which makes the UKI from the
 # chunked image and adds it, so the composefs digest is the chunked image's.
-# Every stage no other stage is built on is tagged
-# localhost/kiln-cache:STAGE-ARCH, so podman image prune keeps the cache.
+# The package stages and these three are tagged
+# localhost/kiln-cache:STAGE-ARCH, so podman image prune keeps their cache.
 #
 # The pinned base images come from KILN_BASE_MIRROR, kiln's copies of them,
 # when the image store lacks them and it is set (bin/kiln-bases), so a build
@@ -55,11 +55,9 @@ readonly VERSION
 die() { echo "kiln-build: $*" >&2; exit 1; }
 
 # The process IDs of running kiln VMs, any user's: bin/kiln-vm-x86 starts each
-# Prints the Containerfile's stages that no other stage is built FROM.
-leaves() {
-  local file="${ROOT}/Containerfile"
-  comm -23 <(grep -oP '^FROM \S+ AS \K\S+' "${file}" | sort) \
-    <(grep -oP '^FROM \K\S+(?= AS )' "${file}" | sort -u)
+# Prints the Containerfile's stages that build kiln's packages, from BUILDER.
+package_stages() {
+  grep -oP '^FROM \$\{BUILDER\} AS \K\S+' "${ROOT}/Containerfile"
 }
 
 # QEMU with its pidfile under ~/.cache/kiln/vm/NAME.
@@ -175,10 +173,12 @@ main() {
   # podman's build cache is untagged images, which podman image prune
   # deletes, and nothing tagged is built on a stage whose files another stage
   # only copies: the sealed image is built on the rechunked one, not on
-  # split. So each stage no other stage is built FROM is tagged
-  # localhost/kiln-cache:STAGE-ARCH, which keeps it and the stages under it.
+  # split. So the package stages, which compile, and the stages built here are
+  # tagged localhost/kiln-cache:STAGE-ARCH, which keeps them and the stages
+  # under them. A tag costs a build of its stage, so the stages that only
+  # copy or sign are left to rebuild, which takes minutes after a prune.
   local stage
-  for stage in $(leaves) tools; do
+  for stage in $(package_stages) split tools kernel; do
     nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target "${stage}" \
       --tag "localhost/kiln-cache:${stage}-${platform##*/}" --iidfile "${work}/${stage}" "${ROOT}" >&2
   done
