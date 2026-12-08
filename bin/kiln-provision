@@ -4,6 +4,7 @@
 #
 #   bin/kiln-provision up --gateway DEST --lan ADDR [options]
 #   bin/kiln-provision up --lan ADDR [options]
+#   bin/kiln-provision fetch
 #   bin/kiln-provision status
 #   bin/kiln-provision down
 #
@@ -17,11 +18,15 @@
 #                      rendering with its defaults)
 #   --ssh-config FILE  an ssh_config(5) for reaching the gateway
 #
-# up checks Fedora's netinstall ISO against the CHECKSUM file Fedora's key
-# signed, extracts it, and serves the tree with a GRUB menu that installs with
-# the Kickstart. The HTTP server listens on 127.0.0.1 here; a reverse SSH
+# fetch downloads the netinstall ISO of Fedora's newest release, as Fedora's
+# release list names it (betas aside), and checks it against the CHECKSUM file
+# that release's key signed. It links the checked pair as
+# fedora-netinst-x86_64.iso and fedora-netinst-x86_64-CHECKSUM in
+# ~/.cache/kiln/images, where the VM tests find them. up fetches, extracts the
+# ISO, and serves the tree with a GRUB menu that installs with the Kickstart. The HTTP server listens on 127.0.0.1 here; a reverse SSH
 # tunnel exposes it as http://ADDR:PORT/ on the gateway, which stores nothing.
-# The target boots http://ADDR:PORT/f45/EFI/BOOT/BOOTX64.EFI. down stops the
+# The target boots http://ADDR:PORT/fedora/EFI/BOOT/BOOTX64.EFI, whichever
+# release is served. down stops the
 # tunnel and the server and deletes what up served.
 #
 # The gateway's sshd must let a client bind a remote forward to an address
@@ -36,11 +41,8 @@ readonly ROOT
 readonly CACHE="${HOME}/.cache/kiln"
 readonly STATE="${KILN_PROVISION_DIR:-${CACHE}/provision}"
 readonly IMAGES="${KILN_PROVISION_IMAGES:-${CACHE}/images}"
-readonly FEDORA_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/iso"
-readonly NETINST="Fedora-Everything-netinst-x86_64-45-1.4.iso"
-readonly CHECKSUM="Fedora-Everything-45-1.4-x86_64-CHECKSUM"
-# From fedora-gpg-keys, installed and verified by this host's package manager.
-readonly FEDORA_KEY="${KILN_PROVISION_FEDORA_KEY:-/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary}"
+readonly RELEASES="https://fedoraproject.org/releases.json"
+readonly NETINST="fedora-netinst-x86_64.iso" CHECKSUM="fedora-netinst-x86_64-CHECKSUM"
 
 log() { echo "kiln-provision: $*" >&2; }
 die() { log "$*"; exit 1; }
@@ -53,39 +55,70 @@ gw() {
   ssh "${config[@]}" -o BatchMode=yes -o ConnectTimeout=10 "$@"
 }
 
-# Fetches the ISO and its CHECKSUM, then checks the CHECKSUM's signature and
-# the ISO's SHA-256 against it. Run before anything is served.
-fetch() {
-  mkdir -p "${IMAGES}"
-  if [[ ! -s "${IMAGES}/${NETINST}" ]]; then
-    curl --fail --location --silent --show-error --output "${IMAGES}/${NETINST}.part" "${FEDORA_URL}/${NETINST}"
-    mv "${IMAGES}/${NETINST}.part" "${IMAGES}/${NETINST}"
-  fi
-  [[ -s "${IMAGES}/${CHECKSUM}" ]] || curl --fail --location --silent --show-error \
-    --output "${IMAGES}/${CHECKSUM}" "${FEDORA_URL}/${CHECKSUM}"
+# Prints the newest Fedora release's version and its x86_64 netinstall ISO's
+# file name, from Fedora's release list. The list only chooses them: what is
+# fetched comes from Fedora's own server and is trusted for that release's
+# signature.
+latest() {
+  local found version iso
+  found="$(curl --fail --location --silent --show-error "${RELEASES}" | jq -r '
+    [.[] | select(.arch == "x86_64" and .variant == "Everything"
+      and (.version | test("^[0-9]+$")) and (.link | endswith(".iso")) and (.link | contains("-netinst-")))]
+    | max_by(.version | tonumber) | "\(.version) \(.link | split("/") | last)"')" ||
+    die "can't read Fedora's release list, ${RELEASES}"
+  read -r version iso <<<"${found}"
+  [[ "${version}" =~ ^[0-9]+$ && "${iso}" =~ ^Fedora-Everything-netinst-x86_64-${version}-[0-9.]+\.iso$ ]] ||
+    die "no netinstall ISO for x86_64 in Fedora's release list: ${found}"
+  echo "${version} ${iso}"
+}
 
-  [[ -r "${FEDORA_KEY}" ]] || die "no ${FEDORA_KEY}: install fedora-gpg-keys"
+# Fetches the newest release's ISO and its CHECKSUM, checks the CHECKSUM's
+# signature and the ISO's SHA-256 against it, and only then links them under
+# the names the rest of kiln uses. Prints the ISO's SHA-256. Run before
+# anything is served.
+fetch() {
+  local found version iso sums url key
+  found="$(latest)" || exit 1
+  read -r version iso <<<"${found}"
+  sums="${iso#Fedora-Everything-netinst-x86_64-}"
+  sums="Fedora-Everything-${sums%.iso}-x86_64-CHECKSUM"
+  url="https://dl.fedoraproject.org/pub/fedora/linux/releases/${version}/Everything/x86_64/iso"
+  # From fedora-gpg-keys, installed and verified by this host's package manager.
+  key="${KILN_PROVISION_FEDORA_KEY:-/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-${version}-primary}"
+
+  mkdir -p "${IMAGES}"
+  if [[ ! -s "${IMAGES}/${iso}" ]]; then
+    log "fetching Fedora ${version}'s ${iso}"
+    curl --fail --location --silent --show-error --output "${IMAGES}/${iso}.part" "${url}/${iso}"
+    mv "${IMAGES}/${iso}.part" "${IMAGES}/${iso}"
+  fi
+  [[ -s "${IMAGES}/${sums}" ]] || curl --fail --location --silent --show-error \
+    --output "${IMAGES}/${sums}" "${url}/${sums}"
+
+  [[ -r "${key}" ]] || die "no ${key}: update fedora-gpg-keys"
   local gnupg
   gnupg="$(mktemp -d)"
-  gpg --quiet --homedir "${gnupg}" --dearmor --output "${gnupg}/fedora.gpg" "${FEDORA_KEY}"
-  if ! gpgv --quiet --keyring "${gnupg}/fedora.gpg" "${IMAGES}/${CHECKSUM}" 2>/dev/null; then
+  gpg --quiet --homedir "${gnupg}" --dearmor --output "${gnupg}/fedora.gpg" "${key}"
+  if ! gpgv --quiet --keyring "${gnupg}/fedora.gpg" "${IMAGES}/${sums}" 2>/dev/null; then
     rm -rf "${gnupg}"
-    die "${CHECKSUM} isn't signed by ${FEDORA_KEY}"
+    die "${sums} isn't signed by ${key}"
   fi
   rm -rf "${gnupg}"
 
   local want got
-  want="$(awk -v f="(${NETINST})" '$1 == "SHA256" && $2 == f {print $4}' "${IMAGES}/${CHECKSUM}")"
-  got="$(sha256sum "${IMAGES}/${NETINST}" | awk '{print $1}')"
-  [[ -n "${want}" && "${want}" == "${got}" ]] || die "${NETINST} doesn't match ${CHECKSUM}"
+  want="$(awk -v f="(${iso})" '$1 == "SHA256" && $2 == f {print $4}' "${IMAGES}/${sums}")"
+  got="$(sha256sum "${IMAGES}/${iso}" | awk '{print $1}')"
+  [[ -n "${want}" && "${want}" == "${got}" ]] || die "${iso} doesn't match ${sums}"
+  ln -sfn "${iso}" "${IMAGES}/${NETINST}"
+  ln -sfn "${sums}" "${IMAGES}/${CHECKSUM}"
   echo "${got}"
 }
 
-# Extracts the ISO into srv/f45 and writes a GRUB menu for BASE. Booted over
+# Extracts the ISO into srv/fedora and writes a GRUB menu for BASE. Booted over
 # HTTP, GRUB's root is the server the shim came from, so the menu's paths are
 # the server's; stage2 and the Kickstart are fetched by the installer by URL.
 serve_tree() {
-  local sum="$1" base="$2" kickstart="$3" tree="${STATE}/srv/f45"
+  local sum="$1" base="$2" kickstart="$3" tree="${STATE}/srv/fedora"
   if [[ "$(cat "${STATE}/srv/.iso" 2>/dev/null)" != "${sum}" ]]; then
     rm -rf "${STATE}/srv"
     mkdir -p "${STATE}/srv"
@@ -98,8 +131,8 @@ serve_tree() {
 set default="0"
 set timeout=5
 menuentry 'Install kiln' --class fedora --class gnu-linux --class gnu --class os {
-	linux /f45/images/pxeboot/vmlinuz inst.stage2=${base}/f45 inst.ks=${base}/ks.cfg inst.text
-	initrd /f45/images/pxeboot/initrd.img
+	linux /fedora/images/pxeboot/vmlinuz inst.stage2=${base}/fedora inst.ks=${base}/ks.cfg inst.text
+	initrd /fedora/images/pxeboot/initrd.img
 }
 EOF
   install -m 0644 "${kickstart}" "${STATE}/srv/ks.cfg"
@@ -147,7 +180,7 @@ up() {
       sleep 0.1
     done
     alive http || { down; die "the server didn't start: $(tail -1 "${STATE}/http.log" 2>/dev/null)"; }
-    log "serving http://${LAN}:${PORT}/ from 127.0.0.1:${PORT}; boot http://${LAN}:${PORT}/f45/EFI/BOOT/BOOTX64.EFI"
+    log "serving http://${LAN}:${PORT}/ from 127.0.0.1:${PORT}; boot http://${LAN}:${PORT}/fedora/EFI/BOOT/BOOTX64.EFI"
     return
   fi
 
@@ -169,7 +202,7 @@ up() {
     down
     die "the gateway isn't listening on ${LAN}:${PORT} (${why}); its sshd needs GatewayPorts clientspecified"
   fi
-  log "serving http://${LAN}:${PORT}/ ; boot http://${LAN}:${PORT}/f45/EFI/BOOT/BOOTX64.EFI"
+  log "serving http://${LAN}:${PORT}/ ; boot http://${LAN}:${PORT}/fedora/EFI/BOOT/BOOTX64.EFI"
 }
 
 status() {
@@ -216,6 +249,7 @@ while (($#)); do
 done
 case "${cmd}" in
   up) up ;;
+  fetch) fetch >/dev/null ;;
   status) status ;;
   down) down ;;
   *) usage ;;

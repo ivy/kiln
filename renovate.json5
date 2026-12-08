@@ -4,8 +4,8 @@
 // Tracked:
 // - FROM digests: Containerfile's BASE (fedora-bootc) and BUILDER (fedora),
 //   both under the latest tag, so a new Fedora release arrives as a digest
-//   bump; install/test-provision's Fedora image, with them; and
-//   tools/Containerfile's images.
+//   bump; tools/Containerfile's Fedora and install/test-provision's, with
+//   them; and tools/Containerfile's other images.
 // - Omarchy's release: the commit in files/scripts/omarchy.sh and the tag in
 //   bin/kiln-omarchy-tests, together.
 // - Zen Browser's release: the version in packages/zen-browser's spec and
@@ -142,7 +142,7 @@
     {
       "matchDatasources": ["docker"],
       "matchPackageNames": ["quay.io/fedora/fedora", "quay.io/fedora/fedora-bootc"],
-      "matchFileNames": ["Containerfile", "install/test-provision"],
+      "matchFileNames": ["Containerfile", "tools/Containerfile", "install/test-provision"],
       "groupName": "Fedora base images"
     },
     // Omarchy moves as one change: the image's install and its tests.

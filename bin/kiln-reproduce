@@ -2,7 +2,8 @@
 # Rebuild the kiln VM from this checkout, end to end: fetch and verify
 # Fedora's installer, build the image and install volume on the build host,
 # replace the Parallels VM, wait for the unattended install, and check every
-# policy the kickstart sets. Runs on the Mac that hosts the VM.
+# policy the kickstart sets. Runs on the Mac that hosts the VM, with curl, gpg
+# and jq.
 #
 #   KILN_BUILD_HOST=<ssh host> bin/kiln-reproduce
 #   bin/kiln-reproduce --verify     check the running VM only
@@ -15,9 +16,7 @@ readonly BUILD_HOST="${KILN_BUILD_HOST:-}"
 readonly CACHE="${HOME}/.cache/kiln"
 readonly ISO_DIR="${CACHE}/iso"
 readonly KNOWN_HOSTS="${CACHE}/known_hosts"
-readonly FEDORA_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Everything/aarch64/iso"
-readonly NETINST="Fedora-Everything-netinst-aarch64-44-1.7.iso"
-readonly CHECKSUM="Fedora-Everything-44-1.7-aarch64-CHECKSUM"
+readonly RELEASES="https://fedoraproject.org/releases.json"
 readonly LEASES="/Library/Preferences/Parallels/parallels_dhcp_leases"
 
 step() { printf '\n== %s (%s)\n' "$1" "$(date +%H:%M:%S)"; }
@@ -30,7 +29,21 @@ vm_ssh() {
     -o ConnectTimeout=5 "ivy@$1" "${@:2}"
 }
 
+# The installer is Fedora's newest release's, as Fedora's release list names
+# it (betas aside); Fedora's signature on its CHECKSUM is what's trusted.
 fetch_installer() {
+  local found version
+  found="$(curl --fail --location --silent --show-error "${RELEASES}" | jq -r '
+    [.[] | select(.arch == "aarch64" and .variant == "Everything"
+      and (.version | test("^[0-9]+$")) and (.link | endswith(".iso")) and (.link | contains("-netinst-")))]
+    | max_by(.version | tonumber) | "\(.version) \(.link | split("/") | last)"')" ||
+    die "can't read Fedora's release list, ${RELEASES}"
+  read -r version NETINST <<<"${found}"
+  [[ "${version}" =~ ^[0-9]+$ && "${NETINST}" =~ ^Fedora-Everything-netinst-aarch64-${version}-[0-9.]+\.iso$ ]] ||
+    die "no netinstall ISO for aarch64 in Fedora's release list: ${found}"
+  CHECKSUM="${NETINST#Fedora-Everything-netinst-aarch64-}"
+  CHECKSUM="Fedora-Everything-${CHECKSUM%.iso}-aarch64-CHECKSUM"
+  local FEDORA_URL="https://dl.fedoraproject.org/pub/fedora/linux/releases/${version}/Everything/aarch64/iso"
   mkdir -p "${ISO_DIR}"
   [[ -f "${ISO_DIR}/${NETINST}" ]] || curl --fail --location --silent --show-error \
     --output "${ISO_DIR}/${NETINST}" "${FEDORA_URL}/${NETINST}"

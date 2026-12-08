@@ -16,9 +16,9 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
 
 2. **Let the gateway's firewall accept the port (8088 by default) from the LAN.**
 
-3. **Choose how the target finds the boot URL.** It is `http://LAN_ADDR:8088/f45/EFI/BOOT/BOOTX64.EFI`, Fedora's Secure Boot-signed shim. Either the gateway's DHCP server hands it out to UEFI HTTP boot clients, with the dnsmasq options in [http-boot.md](../spikes/http-boot.md#giving-the-firmware-the-url), or it is typed into the firmware's HTTP boot setting, if the firmware has one.
+3. **Choose how the target finds the boot URL.** It is `http://LAN_ADDR:8088/fedora/EFI/BOOT/BOOTX64.EFI`, Fedora's Secure Boot-signed shim, for whichever release is served. Either the gateway's DHCP server hands it out to UEFI HTTP boot clients, with the dnsmasq options in [http-boot.md](../spikes/http-boot.md#giving-the-firmware-the-url), or it is typed into the firmware's HTTP boot setting, if the firmware has one.
 
-4. **Have Fedora's key.** The CHECKSUM file for the installer is verified against `/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary`, from the build host's `fedora-gpg-keys` package.
+4. **Have Fedora's key.** The installer is the newest Fedora release's, as Fedora's [release list](https://fedoraproject.org/releases.json) names it, betas aside. Its CHECKSUM file is verified against that release's key, `/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-<release>-primary`, from the build host's `fedora-gpg-keys` package; when Fedora releases, update that package first. `bin/kiln-provision fetch` downloads and checks it ahead of time.
 
 ## Install
 

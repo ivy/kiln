@@ -8,7 +8,7 @@
 FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
 FROM docker.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a AS syft
 
-FROM quay.io/fedora/fedora:44@sha256:cf8ee9c9b81ace2c8f9d8d61508bbced7deba4c98d683b5635633c2f8c796bf7
+FROM quay.io/fedora/fedora:latest@sha256:d4a54bde257be1157916009e442b6c5152510a6edceabb921852b997e9af5d16
 
 RUN dnf install -y --setopt=install_weak_deps=False \
       python3-virt-firmware \

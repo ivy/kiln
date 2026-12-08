@@ -65,7 +65,6 @@ The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
 - **Omarchy's own tools that v4.0.4 does not use** (`owe`, `omasnap`, `gliff`, `disktree`, `hype`, `monologue`, `signed`, `omarchy-hyprland-titlebars`) are in the package lists of Omarchy's later development branch only; v4.0.4 references none of them, so kiln does not ship them. Omarchy v4.0.4 takes screenshots with `grim`, `slurp` and `tensaku` and draws the wallpaper with its shell's own background plugin.
 - **Fonts**: `JetBrainsMono Nerd Font` and the iA Writer fonts are kiln-built packages under Omarchy's package names, with the same files at the same paths.
 - **Arch base packages Omarchy relies on without listing them** are installed explicitly where Fedora splits or omits them: `xdg-user-dirs`, `util-linux-script` (`script`), `libxkbcommon-utils` (`xkbcli`).
-- **systemd** is Fedora 44's 259, older than Arch's 262; switches added since, such as `systemd-tmpfiles --inline` (261), are unavailable. Omarchy's shipped configuration does not use them; one of its tests does.
 - **Qt logging** matches Arch: Fedora's `qt6-qtbase` turns off all debug output in `/usr/share/qt6/qtlogging.ini`, which also hides QML `console.log`, so kiln's `/etc/xdg/QtProject/qtlogging.ini` turns QML and JavaScript debug output back on and leaves Qt's own debug categories off.
 
 ## System setup

@@ -219,8 +219,8 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     [ "$(rpm -q --qf '%{VERSION}' bootc)" = 1.17.1 ] \
-    && dnf -y --enablerepo=updates-testing upgrade bootc-1.17.5-1.fc45 \
-    && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' bootc)" = 1.17.5-1.fc45 ]
+    && dnf -y --enablerepo=updates-testing upgrade "bootc-1.17.5-1$(rpm -E %dist)" \
+    && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' bootc)" = "1.17.5-1$(rpm -E %dist)" ]
 
 # systemd-boot in place of bootupd, GRUB and shim: the firmware trusts kiln's
 # db key directly, so shim has no place in the chain. Without ostree's

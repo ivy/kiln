@@ -31,7 +31,7 @@ bin/kiln-provision up --gateway GATEWAY --lan LAN_ADDR --kickstart ks.cfg
 bin/kiln-provision status
 ```
 
-Expect `kiln-provision: serving http://LAN_ADDR:8088/ ; boot http://LAN_ADDR:8088/f45/EFI/BOOT/BOOTX64.EFI`, and `status` showing the server, the tunnel, and the gateway listening on `LAN_ADDR:8088`. `kiln-kickstart`'s header lists the options: the image, the track, the bootstrap key and its lifetime.
+Expect `kiln-provision: serving http://LAN_ADDR:8088/ ; boot http://LAN_ADDR:8088/fedora/EFI/BOOT/BOOTX64.EFI`, and `status` showing the server, the tunnel, and the gateway listening on `LAN_ADDR:8088`. `kiln-kickstart`'s header lists the options: the image, the track, the bootstrap key and its lifetime.
 
 From here on, the person on the build host follows the installer's reports in `~/.cache/kiln/provision/http.log`: each `GET /report?stage=...` line names the stage the installer reached and the firmware's Secure Boot state (`SecureBoot`, `SetupMode`, `PK` and whether the firmware trusts kiln's db certificate, `kiln=yes`).
 

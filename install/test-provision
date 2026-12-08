@@ -83,10 +83,10 @@ echo "== a gateway that allows forwards to its LAN address"
 gateway clientspecified
 podman exec "${GW}" touch /run/kiln-provision-test.mark
 provision up
-shim="$(sha256sum <"${KILN_PROVISION_DIR}/srv/f45/EFI/BOOT/BOOTX64.EFI" | cut -d' ' -f1)"
-check "a LAN client fetches the shim" '[[ "$(lan_get f45/EFI/BOOT/BOOTX64.EFI | sha256sum | cut -d" " -f1)" == "${shim}" ]]'
+shim="$(sha256sum <"${KILN_PROVISION_DIR}/srv/fedora/EFI/BOOT/BOOTX64.EFI" | cut -d' ' -f1)"
+check "a LAN client fetches the shim" '[[ "$(lan_get fedora/EFI/BOOT/BOOTX64.EFI | sha256sum | cut -d" " -f1)" == "${shim}" ]]'
 check "a LAN client fetches the Kickstart" '[[ "$(lan_get ks.cfg)" == "# kiln-provision test Kickstart" ]]'
-check "the GRUB menu points at the LAN address" 'lan_get f45/EFI/BOOT/grub.cfg | grep -q "inst.ks=http://${LAN}:${PORT}/ks.cfg"'
+check "the GRUB menu points at the LAN address" 'lan_get fedora/EFI/BOOT/grub.cfg | grep -q "inst.ks=http://${LAN}:${PORT}/ks.cfg"'
 check "the forward listens on the LAN address only" '[[ "$(ssh -F "${WORK}/ssh_config" gw ss -Htln "sport = :${PORT}" | awk "{print \$4}")" == "${LAN}:${PORT}" ]]'
 podman exec "${GW}" find / -xdev \( -path /run -o -path /tmp -o -path /var/log -o -path /proc -o -path /sys -o -path /dev \
   -o -path /var/lib/lastlog \) \
@@ -100,7 +100,8 @@ check "after down a LAN client gets nothing" '! lan_get ks.cfg >/dev/null 2>&1'
 
 echo "== a CHECKSUM that Fedora's key didn't sign"
 mkdir -p "${WORK}/images"
-iso="Fedora-Everything-netinst-x86_64-45-1.4.iso" sums="Fedora-Everything-45-1.4-x86_64-CHECKSUM"
+iso="$(readlink "${HOME}/.cache/kiln/images/fedora-netinst-x86_64.iso")"
+sums="$(readlink "${HOME}/.cache/kiln/images/fedora-netinst-x86_64-CHECKSUM")"
 ln -s "${HOME}/.cache/kiln/images/${iso}" "${WORK}/images/${iso}"
 sed 's/^SHA256 (Fedora-Everything-netinst/SHA256 (Fedora-Everything-NETINST/' \
   "${HOME}/.cache/kiln/images/${sums}" >"${WORK}/images/${sums}"

@@ -3,7 +3,7 @@
 # kiln builds this one.
 #
 # build.rs builds the vendored libghostty-vt with Zig 0.15.2 and links it
-# statically. build.rs asks for exactly Zig 0.15.2 and Fedora 44 ships 0.16,
+# statically. build.rs asks for exactly Zig 0.15.2 and Fedora ships 0.16,
 # so the spec uses the PKGBUILD's pinned upstream Zig tarballs. Both are listed
 # for every architecture because packages/rpmbuild fetches and checks every
 # Source; %%prep unpacks the one for the build's architecture.

@@ -67,7 +67,7 @@ These are unbound after kiln's overrides:
 - **Super+X inside Vicinae is untested.** Super+X sends Ctrl+X to the focused surface, and Vicinae's default `action.remove` is Ctrl+X. In clipboard history, a Cmd+X reflex could remove the selected entry.
 - **Bindings for apps kiln doesn't ship.** Super+Shift+G (Signal) and Super+Shift+M (Spotify) launch apps that aren't in `image/packages.txt`. What their launchers do when the app is missing wasn't checked. The web-app bindings (ChatGPT, Grok, HEY, Google, WhatsApp, X, YouTube) open in the browser.
 - **Two screenshot paths.** Print runs Omarchy's `omarchy-capture-screenshot` (grim, slurp and the Tensaku editor), while kiln's Super+Ctrl+C runs `noctalia msg screenshot-region`.
-- **Where Cmd sits.** On a Mac keyboard, Cmd is the key next to the space bar. On a PC laptop that key is Alt, with Super one further out. xkeyboard-config 2.47 (Fedora 44) has `altwin:swap_lalt_lwin`, which swaps the left Alt and Super keys and can be set through Hyprland's `kb_options`, which Omarchy's `input.lua` already sets to `compose:caps,shift:both_capslock_cancel`.
+- **Where Cmd sits.** On a Mac keyboard, Cmd is the key next to the space bar. On a PC laptop that key is Alt, with Super one further out. xkeyboard-config has `altwin:swap_lalt_lwin`, which swaps the left Alt and Super keys and can be set through Hyprland's `kb_options`, which Omarchy's `input.lua` already sets to `compose:caps,shift:both_capslock_cancel`.
 
 ## Proposal
 

@@ -54,7 +54,7 @@ WORK = os.path.join(CACHE, "install-test")
 VM = "kiln-sealed"
 os.environ["KILN_VM"] = VM
 SOCK = os.path.join(CACHE, f"{VM}-serial.sock")
-FEDORA_ISO = os.path.join(CACHE, "images/Fedora-Everything-netinst-x86_64-45-1.4.iso")
+FEDORA_ISO = os.path.join(CACHE, "images/fedora-netinst-x86_64.iso")
 ISO = os.path.join(WORK, "installer.iso")
 SSH_KEY = os.path.join(CACHE, "vm-ssh-key")
 PROVISION = os.path.join(WORK, "provision")
@@ -219,11 +219,14 @@ def installer_iso():
     mode, on the screen only. Anaconda's tmux takes every console= on the
     command line, so the serial port stays free for the Kickstart's
     questions, as tty6 is on a laptop. GRUB reads /EFI/BOOT/grub.cfg from the
-    ISO 9660 filesystem; xorriso replaces it and replays the boot setup."""
-    if os.path.exists(ISO):
+    ISO 9660 filesystem; xorriso replaces it and replays the boot setup. The
+    installer is Fedora's newest release's, and is made again when that
+    changes."""
+    run(os.path.join(ROOT, "bin/kiln-provision"), "fetch")
+    source = os.path.basename(os.path.realpath(FEDORA_ISO))
+    stamp = ISO + ".source"
+    if os.path.exists(ISO) and os.path.exists(stamp) and open(stamp).read() == source:
         return
-    if not os.path.exists(FEDORA_ISO):
-        sys.exit(f"no {FEDORA_ISO}: download it and check its signed CHECKSUM")
     env = dict(os.environ, KILN_TOOLS_VOLUMES=f"{WORK} {os.path.dirname(FEDORA_ISO)}")
     tools = os.path.join(ROOT, "bin/kiln-tools")
     cfg = os.path.join(WORK, "grub.cfg")
@@ -238,6 +241,7 @@ def installer_iso():
     run(tools, "xorriso", "-indev", FEDORA_ISO, "-outdev", ISO + ".new", "-map", cfg, "/EFI/BOOT/grub.cfg",
         "-boot_image", "any", "replay", env=env, stderr=subprocess.DEVNULL)
     os.rename(ISO + ".new", ISO)
+    open(stamp, "w").write(source)
 
 
 def release_manifest(image):
@@ -263,7 +267,7 @@ def installer_report():
     firmware fetched the shim over HTTP, and Secure Boot was on, out of setup
     mode, with kiln's db certificate enrolled."""
     served = open(os.path.join(PROVISION, "http.log")).read()
-    check("the firmware fetched the shim over HTTP", "GET /f45/EFI/BOOT/BOOTX64.EFI" in served)
+    check("the firmware fetched the shim over HTTP", "GET /fedora/EFI/BOOT/BOOTX64.EFI" in served)
     check("the installer fetched the Kickstart over HTTP", "GET /ks.cfg" in served)
     m = re.search(r"GET /report\?stage=start&(\S+)", served)
     state = dict(kv.split("=", 1) for kv in m.group(1).split("&") if "=" in kv) if m else {}
@@ -308,7 +312,7 @@ def install(image, track, release, http_boot=False, reinstall=False):
         if os.path.exists(os.path.join(PROVISION, "env")):
             provision("down")
         provision("up", "--lan", "10.0.2.2", "--port", PROVISION_PORT, "--kickstart", KS)
-        shim = f"{PROVISION_URL}/f45/EFI/BOOT/BOOTX64.EFI"
+        shim = f"{PROVISION_URL}/fedora/EFI/BOOT/BOOTX64.EFI"
         vm("start", "--boot-uri" if reinstall else "--http-boot", shim)
     else:
         oemdrv = os.path.dirname(KS)
