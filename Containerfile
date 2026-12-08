@@ -376,7 +376,11 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
 # needs. kiln's update check replaces Fedora's, which would reboot into an
 # update on its own
 # (docs/adrs/0002-update-checks-and-metered-networks.md), and Omarchy's update
-# commands, which assume pacman and a writable root, run kiln-update.
+# commands, which assume pacman and a writable root, run kiln-update. kiln's
+# Flatpak apps come from Flathub alone: Fedora's registry, which Fedora's
+# service adds as a remote, hands out its apps only for a token asked of an
+# authenticator on the session bus, so a system-wide install at boot fails
+# whenever it holds an app kiln names.
 RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
@@ -386,7 +390,7 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-owner-home.service kiln-sunshine-firewall.service \
     && systemctl disable nfs-client.target \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
-      bootc-fetch-apply-updates.service \
+      bootc-fetch-apply-updates.service flatpak-add-fedora-repos.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
       kiln-recovery-key-reminder.service \
       kiln-theme-refresh.service kiln-update-notify.path \

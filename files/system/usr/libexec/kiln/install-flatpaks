@@ -21,6 +21,20 @@ for app in "${RETIRED[@]}"; do
   fi
 done
 
+# Fedora's registry, which flatpak-add-fedora-repos.service added as the
+# remote fedora before kiln masked that service, holds some of the apps
+# preinstall.d names, and preinstall installs each from every enabled remote
+# that has it: from fedora it needs a session bus this service lacks, and
+# fails. It is disabled once, so an owner who enables it again keeps it.
+readonly FEDORA_DONE=/var/lib/kiln/flatpak-fedora-remote-disabled
+if [[ ! -e "${FEDORA_DONE}" ]]; then
+  if flatpak remotes --system --columns=name | grep -qx fedora; then
+    flatpak remote-modify --system --disable fedora
+  fi
+  mkdir -p "${FEDORA_DONE%/*}"
+  touch "${FEDORA_DONE}"
+fi
+
 if ! /usr/libexec/kiln/update unmetered; then
   echo "install-flatpaks: the link is metered or not up; the next update check tries again" >&2
   exit 0
