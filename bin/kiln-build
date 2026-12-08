@@ -5,6 +5,7 @@
 # owner's session may use, and everything in it stalls.
 #
 #   bin/kiln-build --sign test|release|none [platform] [tag]
+#   bin/kiln-build clean
 #
 # --sign picks the Secure Boot db key that signs systemd-boot and the UKI:
 #   test     ~/.cache/kiln/test-keys (bin/kiln-keys test), for VMs
@@ -28,6 +29,13 @@
 # for the boot menu (Containerfile.seal); bin/kiln-release sets it, and it
 # defaults to dev.SHA, the checkout's commit.
 #
+# podman build leaves its working containers in the image store when it is
+# interrupted, and each one keeps its image from being pruned. A build that
+# fails or is interrupted removes the ones it left; clean removes those of a
+# build that was killed outright. Either removes only storage-only containers
+# whose image is one of kiln's bases or built on one, and does nothing while
+# another podman build runs, since that build's containers look the same.
+#
 # KILN_SB_KEY_SOURCE says how the key is read: "file" (the default), or
 # "provider:NAME" for an OpenSSL provider such as pkcs11, with db.key holding
 # the key's URI instead of the key. KILN_BUILD_MEMORY and KILN_BUILD_CPUS
@@ -48,8 +56,67 @@ die() { echo "kiln-build: $*" >&2; exit 1; }
 # QEMU with its pidfile under ~/.cache/kiln/vm/NAME.
 kiln_vms() { pgrep -f -- '^qemu-system-[^ ]+ .*-pidfile [^ ]*/\.cache/kiln/vm/[^/ ]+/qemu\.pid'; }
 
+# The image IDs of kiln's bases: each pin the image store holds, and each image
+# bin/kiln-bases named <repository>:kiln-base-<digest>, a pin's or a past one's.
+bases() {
+  local pin
+  while read -r pin; do
+    podman image inspect --format '{{.Id}}' "${pin}" 2>/dev/null || true
+  done < <("${ROOT}/bin/kiln-bases" list)
+  podman images --no-trunc --format '{{.Tag}} {{.ID}}' | sed -n 's/^kiln-base-[0-9a-f]\{64\} \(sha256:\)\{0,1\}//p'
+}
+
+# The IDs of the working containers kiln's builds left: storage-only
+# containers whose image is one of kiln's bases or descends from one.
+leftovers() {
+  local -A base=()
+  local id container image
+  while read -r id; do base["${id}"]=1; done < <(bases)
+  while read -r container image; do
+    while [[ -n "${image}" && -z "${base[${image}]:-}" ]]; do
+      image="$(podman image inspect --format '{{.Parent}}' "${image}" 2>/dev/null)" || image=""
+    done
+    if [[ -n "${image}" ]]; then echo "${container}"; fi
+  done < <(podman ps --all --external --no-trunc --format json |
+    jq -r '.[] | select(.State == "storage") | "\(.Id) \(.ImageID)"')
+}
+
+building() { pgrep -u "$(id -u)" -f '^podman build( |$)' >/dev/null; }
+
+clean() {
+  building && die "a podman build is running: run clean once it ends"
+  local ids
+  mapfile -t ids < <(leftovers)
+  if ((${#ids[@]})); then
+    podman rm --force -- "${ids[@]}" >/dev/null
+  fi
+  echo "kiln-build: removed ${#ids[@]} working containers" >&2
+}
+
+# Removes this build's work directory and, when the build didn't succeed, the
+# working containers that appeared while it ran.
+finish() {
+  local status=$? ids
+  [[ -z "${work:-}" ]] || rm -rf "${work}"
+  ((status)) || return 0
+  if building; then
+    echo "kiln-build: another podman build is running; run bin/kiln-build clean once it ends" >&2
+    return "${status}"
+  fi
+  mapfile -t ids < <(comm -13 <(echo "${before}") <(leftovers | sort))
+  if ((${#ids[@]})); then
+    podman rm --force -- "${ids[@]}" >/dev/null || true
+    echo "kiln-build: removed the ${#ids[@]} working containers this build left" >&2
+  fi
+  return "${status}"
+}
+
 main() {
-  [[ "${1:-}" == --sign && -n "${2:-}" ]] || die "usage: kiln-build --sign test|release|none [platform] [tag]"
+  if [[ "${1:-}" == clean ]]; then
+    clean
+    return
+  fi
+  [[ "${1:-}" == --sign && -n "${2:-}" ]] || die "usage: kiln-build --sign test|release|none [platform] [tag] | kiln-build clean"
   local sign="$2"
   shift 2
   local platform="${1:-linux/amd64}" tag="${2:-localhost/kiln:latest}"
@@ -70,6 +137,14 @@ main() {
   # os-release's VERSION_ID: lower-case letters, digits, ".", "_" and "-".
   [[ "${VERSION}" =~ ^[0-9a-z._-]+$ ]] || die "KILN_VERSION '${VERSION}' isn't a valid os-release VERSION_ID"
   "${ROOT}/bin/kiln-bases" pull
+  before="$(podman ps --all --external --no-trunc --quiet | sort)"
+  readonly before
+  # A signal leaves $? as the last command's status, so each one exits with
+  # its own, for finish to see.
+  trap finish EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   local args=(
     --platform "${platform}" --jobs 1 --memory "${MEMORY}"
@@ -88,7 +163,6 @@ main() {
 
   work="$(mktemp -d "${TMPDIR:-/var/tmp}/kiln-build.XXXXXX")"
   readonly work
-  trap 'rm -rf "${work}"' EXIT
   local stage
   for stage in split tools kernel; do
     nice podman build "${args[@]}" --file "${ROOT}/Containerfile" --target "${stage}" \
