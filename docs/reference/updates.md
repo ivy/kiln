@@ -27,6 +27,8 @@ nmcli connection modify "HOTSPOT" connection.metered yes
 
 On a metered link the check still runs, since it fetches only the manifest, and the owner sees the release and its size with **Download now**. The size is what bootc reports the download adds: the layers the running image lacks.
 
+A download stopped when the link turns metered starts over: bootc 1.17.5 on the composefs backend keeps nothing it fetched. In the VM, with 141.2 MB on offer, a download stopped after 24 MB was followed by one that moved 147 MB in one run and 174 MB in another, so nothing was reused (`install/test-update` logs both figures).
+
 ## The state
 
 `/run/kiln-update/state` holds what the last check or download found, as `KEY=VALUE` lines:
@@ -47,7 +49,7 @@ On a metered link the check still runs, since it fetches only the manifest, and 
 Each finding is told once:
 
 - **On offer, metered**: "kiln 45.YYYYMMDD.N is available", with the size and **Download now**.
-- **Staged**: "kiln 45.YYYYMMDD.N will start at the next restart".
+- **Staged**: "kiln 45.YYYYMMDD.N will start at the next restart". It replaces the offer, as a later release replaces either.
 - **Firmware**: fwupd offers an update. kiln never installs firmware on its own: it needs a restart on AC power, so the owner runs `fwupdmgr update`.
 
 A notification follows a change to the state, so a finding made before the owner logged in is told at the next check.
