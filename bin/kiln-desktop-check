@@ -37,8 +37,8 @@ theme,relogin. Then, with kiln's bindings:
   apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks,
             video and folders open in kiln's default apps; each viewer and
             tool opens a window; SUPER+SHIFT+F and the portal's Open dialog
-            are Luciole; and a Flathub app the owner uninstalls stays
-            uninstalled
+            are Luciole, and Trash takes a file and gives it back; and a
+            Flathub app the owner uninstalls stays uninstalled
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens Zen, which loads a local page, and
             Omarchy's web apps open in Chromium
@@ -396,6 +396,14 @@ def apps():
         keys("esc")
     nautilus = user("echo K'V' nautilus=$(rpm -q nautilus >/dev/null && echo yes || echo no)")
     t.check("apps: Nautilus isn't in the image", nautilus.get("nautilus") == "no")
+    # Luciole's Trash is GIO's trash:// (gvfs): a file trashed there is listed
+    # and restores.
+    trash = user("f=~/kiln-desktop-check-trash; echo x > $f; gio trash $f; "
+                 "echo K'V' listed=$(gio list trash:// | grep -c '^kiln-desktop-check-trash$'); "
+                 "gio trash --restore trash:///kiln-desktop-check-trash; "
+                 "echo K'V' restored=$(test -e $f && echo yes || echo no); rm -f $f")
+    t.check("apps: Trash takes a file and gives it back", trash.get("listed") == "1" and trash.get("restored") == "yes",
+            str(trash))
 
     # An app the owner uninstalls stays uninstalled through the next run.
     t.console("flatpak uninstall --system --noninteractive re.sonny.Junction >/dev/null",
