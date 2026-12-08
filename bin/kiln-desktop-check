@@ -347,12 +347,12 @@ def apps():
             kv.get("moonlight") == "moonlight-qt" and "com.moonlight_stream.Moonlight" not in flathub_apps()[1], str(kv))
 
     for desktop, cls in LAUNCHED.items():
-        as_owner(f"hyprctl dispatch exec 'gtk-launch {desktop}' >/dev/null")
+        as_owner(f"hyprctl dispatch 'hl.dsp.exec_cmd(\"gtk-launch {desktop}\")' >/dev/null")
         opened = wait_for(desktop, lambda: [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 60)
         if opened:
             shot("app-" + desktop.split(".")[-1].lower())
         t.check(f"apps: {desktop} opens a window", bool(opened), "" if opened else f"clients {clients()}")
-        as_owner(f"hyprctl dispatch closewindow 'class:^({re.escape(cls)})$' >/dev/null")
+        as_owner(f"hyprctl dispatch 'hl.dsp.window.close({{ window = [[class:^({re.escape(cls)})$]] }})' >/dev/null")
         wait_for(f"{desktop} to close", lambda: not [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 20)
 
     # Luciole is the file manager on Omarchy's binding, and the portal's file
