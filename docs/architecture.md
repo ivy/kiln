@@ -39,7 +39,7 @@ The seal covers `/usr` only. `/etc`, `/var` and home directories are mutable sta
 The layout is the most expensive decision to reverse, so it is deliberately simple:
 
 - **GPT** with an **EFI System Partition** sized from measured UKI sizes, the entries kept at once (booted, staged, rollback), firmware update capsules and headroom: 4 GiB ([disk-layout.md](reference/disk-layout.md#esp-size)).
-- **One LUKS2 volume** for the rest of the disk. Its passphrase is typed at the console; a second keyslot holds a recovery key that the owner keeps in a password manager.
+- **One LUKS2 volume** for the rest of the disk. Its passphrase is typed at the console; a second keyslot holds a recovery key, made after the first login with `kiln-recovery-key`, that the owner keeps in a password manager.
 - **Btrfs** inside it, with zstd compression and subvolumes chosen for what the composefs backend needs. They are not carried over from Fedora's OSTree layout.
 - **Swap** is Fedora's zram, plus a lower-priority swapfile in its own NOCOW subvolume. A swapfile can be resized later, so hibernation could arrive without repartitioning.
 

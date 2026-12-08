@@ -199,17 +199,10 @@ printf %s "${passphrase}" | cryptsetup luksFormat --type luks2 --batch-mode \
   --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id --sector-size 4096 \
   --label root --key-file - "$(part 2)"
 printf %s "${passphrase}" | cryptsetup open --allow-discards --persistent --key-file - "$(part 2)" root
-
-# The recovery key is shown here once and kept nowhere else.
-clear
-echo "kiln: the disk's recovery key. It unlocks the disk if the passphrase is lost."
-echo
-PASSWORD="${passphrase}" systemd-cryptenroll --recovery-key "$(part 2)"
 unset passphrase
-echo
-echo "Store it in the password manager now. It isn't shown again."
-read -r -p "Press Enter once it is stored. " _
-clear
+# The recovery key comes after the first login, from kiln-recovery-key, which
+# shows it as a QR code too: copying one off this screen by hand is
+# impractical.
 
 echo "Installing ${IMAGE}..."
 mkfs.btrfs -q -L root /dev/mapper/root

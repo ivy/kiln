@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# At each login, until the owner has made the disk a recovery key with
+# kiln-recovery-key, a notification asks for one; clicking it runs
+# kiln-recovery-key in a terminal. kiln's installer leaves the disk with its
+# passphrase alone, since copying a key off the installer's screen by hand is
+# impractical.
+set -euo pipefail
+
+# Noctalia, the notification server, starts with the session.
+for _ in $(seq 300); do
+  busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications GetServerInformation >/dev/null 2>&1 && break
+  sleep 0.1
+done
+
+# Waits for the click, so the unit stays active until the notification closes.
+action="$(notify-send --app-name=omarchy-action --urgency=critical --action=default="Make one" \
+  -- "Make a recovery key" "Click to make a key that unlocks the disk if its passphrase is lost.")" || exit 0
+[[ "${action}" == default ]] || exit 0
+exec omarchy-launch-floating-terminal-with-presentation kiln-recovery-key

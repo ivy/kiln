@@ -308,6 +308,7 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
       bootc-fetch-apply-updates.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
+      kiln-recovery-key-reminder.service \
       kiln-theme-refresh.service kiln-update-notify.path \
     && for cmd in omarchy-update omarchy-update-available omarchy-update-requires-free-space; do \
          [ -x "/usr/bin/${cmd}" ] && ln -sfn kiln-update "/usr/bin/${cmd}" || exit 1; \
