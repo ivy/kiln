@@ -426,8 +426,9 @@ def browser():
     # start marks it seen, as an owner's first run through it would.
     as_owner("MOZ_HEADLESS=1 timeout 25 zen-browser about:blank >/dev/null 2>&1")
     keys("meta_l+shift+ret")
-    window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith(TERMINAL)], 60)
-    t.check("browser: SUPER+SHIFT+RETURN opens Zen", bool(window) and window[0].startswith("zen|"), f"windows {clients()}")
+    # Zen's own window: one an earlier step couldn't close may still be open.
+    window = wait_for("the browser", lambda: [c for c in clients() if c.startswith("zen|")], 60)
+    t.check("browser: SUPER+SHIFT+RETURN opens Zen", bool(window), f"windows {clients()}")
     if not window:
         shot("browser")
         return
