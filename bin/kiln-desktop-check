@@ -335,6 +335,9 @@ def apps():
     done = wait_for("the Flathub apps", lambda: set(named) <= set(flathub_apps()[1]), 1800)
     t.check("apps: every Flathub app is installed", bool(done),
             f"missing {sorted(set(named) - set(flathub_apps()[1]))}")
+    if not done:
+        t.log("kiln-flatpaks.service's last lines:\n" +
+              t.console("journalctl -u kiln-flatpaks.service --no-pager -n 15 -o cat"))
 
     kv = user(*(f"echo K'V' {i}=$(xdg-mime query default {mime})" for i, mime in enumerate(DEFAULT_APPS)),
               "echo K'V' moonlight=$(rpm -q --qf %{NAME} moonlight-qt)")
