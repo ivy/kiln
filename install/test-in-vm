@@ -200,6 +200,22 @@ def rehearse(caller):
     return released
 
 
+def build(caller):
+    """Builds this checkout with the test db key (bin/kiln-build), pushes it to
+    the local test registry by digest and returns that reference. It skips the
+    SBOM and attestations a rehearsal adds: a device checks only the
+    signature, which upgrade adds for the name the VM follows."""
+    tag = "localhost/kiln:quick"
+    run(os.path.join(ROOT, "bin/kiln-build"), "--sign", "test", "linux/amd64", tag)
+    digestfile = os.path.join(WORK, "quick.digest")
+    run("podman", "push", "--quiet", "--tls-verify=false", "--digestfile", digestfile, tag,
+        "docker://127.0.0.1:5050/kiln-rehearsal:quick")
+    digest = open(digestfile).read().strip()
+    if not digest.startswith("sha256:"):
+        sys.exit(f"{caller}: the push gave no digest")
+    return f"127.0.0.1:5050/kiln-rehearsal@{digest}"
+
+
 def upgrade(image, track, passphrase):
     """Moves TRACK to IMAGE, a rehearsal in the local test registry, and
     unless the booted VM runs it already, upgrades to it and reboots, typing

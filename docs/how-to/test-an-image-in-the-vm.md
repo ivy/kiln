@@ -118,7 +118,7 @@ The network install is for gating a merge, not for iterating. Once `bin/kiln-acc
 bin/kiln-desktop-check --build --only theme
 ```
 
-`--build` stops the VM, rehearses a release of the checkout and boots the VM again. It moves the `stable` tag the VM follows to the rehearsal, signed with the test key, then runs `bootc upgrade` and reboots. The disk keeps its owner, passphrase and bootstrap, and Secure Boot stays enforced with the test keys. `--image 127.0.0.1:5050/kiln-rehearsal@sha256:…` takes a rehearsal that exists already. `--only` runs the login and then only the steps named, such as `--only menus,theme,relogin`; with no `--only`, every step runs.
+`--build` stops the VM, builds the checkout with the test db key (`bin/kiln-build`) and pushes it to the local test registry, without a rehearsal's SBOM and attestations, then boots the VM again. It moves the `stable` tag the VM follows to the rehearsal, signed with the test key, then runs `bootc upgrade` and reboots. The disk keeps its owner, passphrase and bootstrap, and Secure Boot stays enforced with the test keys. `--image 127.0.0.1:5050/kiln-rehearsal@sha256:…` takes a rehearsal that exists already. `--only` runs the login and then only the steps named, such as `--only menus,theme,relogin`; with no `--only`, every step runs.
 
 Use the quick loop while iterating, then run `bin/kiln-acceptance` and the whole desktop check before merging to main.
 

@@ -13,8 +13,9 @@ host's RENDERNODE (/dev/dri/renderD*).
 --image IMAGE, a rehearsal in the local test registry
 (127.0.0.1:5050/kiln-rehearsal@sha256:...), moves the stable tag the VM
 follows to IMAGE, signed with the test key, and upgrades the VM to it with
-bootc upgrade, as a device takes an update. --build first rehearses a
-release of this checkout (bin/kiln-release --rehearse) and checks that.
+bootc upgrade, as a device takes an update. --build first builds this
+checkout with the test db key (bin/kiln-build) and pushes it there, without
+the SBOM and attestations of a rehearsal, and checks that.
 Together they are the quick loop for a change to the image: no network
 install, and the disk keeps its owner, passphrase and bootstrap.
 
@@ -565,7 +566,7 @@ def main():
     if build:
         # A build doesn't start while a kiln VM runs (bin/kiln-build).
         t.vm("stop")
-        image = t.rehearse("kiln-desktop-check")
+        image = t.build("kiln-desktop-check")
     t.log(f"display: {'virtio-vga-gl on ' + start[1] if start else 'virtio-vga'}")
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
     t.boot(passphrase, *start)
