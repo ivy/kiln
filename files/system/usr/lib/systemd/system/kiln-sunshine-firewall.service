@@ -1,0 +1,13 @@
+[Unit]
+Description=Open Sunshine's ports to the LAN and the tailnet
+ConditionPathExists=!/var/lib/kiln/sunshine-firewall.done
+After=systemd-tmpfiles-setup.service kiln-omarchy-firewall.service
+Before=ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/sunshine-firewall
+ExecStartPost=/usr/bin/install -D -m 0644 /dev/null /var/lib/kiln/sunshine-firewall.done
+
+[Install]
+WantedBy=multi-user.target

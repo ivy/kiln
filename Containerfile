@@ -282,6 +282,25 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && rm -f /etc/yum.repos.d/wimpysworld.repo /var/tmp/wimpysworld.asc \
     && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sidra)" = "${SIDRA_VERSION}" ]
 
+# Sunshine, the game-stream host Moonlight connects to, for streaming the
+# desktop to the Vision Pro (kiln#132): LizardByte's Fedora RPM from its
+# release, checked against the digest pinned here for each architecture. Its
+# file capabilities let it capture the screen through KMS.
+# renovate: datasource=github-release-attachments depName=LizardByte/Sunshine
+ARG SUNSHINE_X86_64=v2026.914.233613@sha256:a46b83e8c8e6c8fc2e0601464b43e9c3fd2f67907a23b537ea64ff58ba4fadf3
+# renovate: datasource=github-release-attachments depName=LizardByte/Sunshine
+ARG SUNSHINE_AARCH64=v2026.914.233613@sha256:b46d98b0f675833814e61372c26faf35f128e137a4f4763d1b083dfbca87a7e2
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
+    --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
+    arch="$(uname -m)" \
+    && case "${arch}" in x86_64) pin="${SUNSHINE_X86_64}" ;; aarch64) pin="${SUNSHINE_AARCH64}" ;; *) exit 1 ;; esac \
+    && tag="${pin%@*}" && sum="${pin#*@sha256:}" \
+    && rpm="Sunshine-${tag#v}-1.fc$(rpm -E %fedora).${arch}.rpm" \
+    && curl -fsSL -o "/tmp/${rpm}" "https://github.com/LizardByte/Sunshine/releases/download/${tag}/${rpm}" \
+    && echo "${sum}  /tmp/${rpm}" | sha256sum --check --strict \
+    && dnf -y install "/tmp/${rpm}" \
+    && getcap /usr/bin/sunshine | grep -q cap_sys_admin
+
 # Omarchy itself, and the root-side half of its installer.
 COPY files/scripts/ /var/tmp/kiln-scripts/
 RUN --mount=type=tmpfs,target=/run \
@@ -363,13 +382,14 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap kiln-update.timer \
-      kiln-owner-home.service \
+      kiln-owner-home.service kiln-sunshine-firewall.service \
     && systemctl disable nfs-client.target \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
       bootc-fetch-apply-updates.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
       kiln-recovery-key-reminder.service \
       kiln-theme-refresh.service kiln-update-notify.path \
+      app-dev.lizardbyte.app.Sunshine.service \
     && for cmd in omarchy-update omarchy-update-available omarchy-update-requires-free-space; do \
          [ -x "/usr/bin/${cmd}" ] && ln -sfn kiln-update "/usr/bin/${cmd}" || exit 1; \
        done

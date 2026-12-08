@@ -12,6 +12,7 @@
 // - Sidra's version, from its author's RPM repository (Containerfile).
 // - Luciole's release tag, in packages/luciole's spec.
 // - Noctalia's community plugins, by commit on main (Containerfile).
+// - Sunshine's release RPM for each architecture, by digest (Containerfile).
 //
 // Not tracked, on purpose:
 // - packages/*.spec, but for Zen's and Luciole's, which kiln writes itself. Each is translated from Omarchy's PKGBUILD at the
@@ -70,6 +71,17 @@
       "versioningTemplate": "rpm"
     },
     {
+      // A release attachment, by version and digest on one line:
+      //   # renovate: datasource=github-release-attachments depName=OWNER/REPO
+      //   ARG NAME_ARCH=v1.2.3@sha256:<64 hex>
+      "customType": "regex",
+      "description": "Release attachments pinned in the Containerfile",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\nARG \\w+=(?<currentValue>[^@\\s]+)@sha256:(?<currentDigest>[0-9a-f]{64})"
+      ]
+    },
+    {
       // A git commit on a branch:
       //   # renovate: datasource=git-refs depName=URL currentValue=BRANCH
       //   ARG NAME_REF=<40 hex>
@@ -124,6 +136,11 @@
     {
       "matchPackageNames": ["basecamp/omarchy"],
       "groupName": "Omarchy"
+    },
+    // Sunshine's two architectures move as one change.
+    {
+      "matchPackageNames": ["LizardByte/Sunshine"],
+      "groupName": "Sunshine"
     },
     // The spec's version and the tarballs' digests move as one change.
     {

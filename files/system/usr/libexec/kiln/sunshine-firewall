@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Sunshine's ports for Moonlight, from private networks and the tailnet only
+# (kiln#132): pairing over HTTPS and HTTP, RTSP, and the video, control, audio
+# and microphone streams. The web UI's 47990 stays closed: Sunshine serves it
+# to this machine only (~/.config/sunshine/sunshine.conf), where a client's
+# pairing PIN is entered. Runs once, like omarchy-firewall.
+set -euo pipefail
+
+for source in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+  ufw allow in proto tcp from "${source}" to any port 47984,47989,48010 comment 'kiln: sunshine'
+  ufw allow in proto udp from "${source}" to any port 47998:48000,48002,48010 comment 'kiln: sunshine'
+done
+ufw allow in on tailscale0 proto tcp to any port 47984,47989,48010 comment 'kiln: sunshine over the tailnet'
+ufw allow in on tailscale0 proto udp to any port 47998:48000,48002,48010 comment 'kiln: sunshine over the tailnet'

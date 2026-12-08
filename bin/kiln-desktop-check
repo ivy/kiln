@@ -258,6 +258,10 @@ def global_menu():
               "age_s=$(ps -o etimes= -p $pid | tr -d ' ')")
     t.log(f"global-menu daemon weight: {kv}")
     t.check("global menu: its daemon runs", kv.get("daemon", "none") != "none", str(kv))
+    sunshine = user("echo K'V' sunshine=$(systemctl --user is-active sunshine.service)",
+                    "echo K'V' webui=$(curl -ks -o /dev/null -w %{http_code} https://localhost:47990/)")
+    t.check("sunshine: it runs in the owner's session, with its web UI here",
+            sunshine.get("sunshine") == "active" and sunshine.get("webui", "000") != "000", str(sunshine))
     keys("meta_l+w")
     time.sleep(2)
 

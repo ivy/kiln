@@ -448,6 +448,7 @@ def verify(manifest, track):
                   "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
                   "echo owner-home-rules=$(grep -c '^Z /var/home/' /etc/tmpfiles.d/kiln-owner.conf)/$(stat -c %U /var/home/ivy)",
                   "echo nfs-client=$(systemctl is-active nfs-client.target)",
+                  "echo sunshine-rules=$(ufw status | grep -c 'kiln: sunshine')",
                   "echo flatpak-runs=$(journalctl -b -u kiln-flatpaks -o cat | grep -c '^Starting kiln-flatpaks')"
                   "/$(journalctl -b -u kiln-flatpaks -o cat | grep -c 'metered or not up')",
                   "systemctl is-system-running")
@@ -472,6 +473,10 @@ def verify(manifest, track):
     check("the disk has one recovery key", "recovery-slots=1" in out)
     check("the owner's home is no longer re-owned at every boot", "owner-home-rules=0/ivy" in out)
     check("the NFS client isn't started at boot", "nfs-client=inactive" in out)
+    # Six from private networks, and the tailnet's two for IPv4 and IPv6.
+    rules = re.search(r"sunshine-rules=(\d+)", out)
+    check("Sunshine's ports are open to the LAN and the tailnet", rules is not None and int(rules[1]) >= 8,
+          rules[0] if rules else "")
     # At boot kiln-flatpaks runs before the link is up; the dispatcher starts
     # it again once it is, rather than leaving it to the update timer.
     runs = re.search(r"flatpak-runs=(\d+)/(\d+)", out)
