@@ -19,10 +19,11 @@ readonly OUTPUT=SUNSHINE
 readonly STATE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kiln-sunshine-panels"
 
 # The enabled outputs other than the headless one, as hl.monitor rules that
-# put each back where it was.
+# put each back where it was. hl.monitor amends an output's rule rather than
+# replacing it, so each rule also takes back the disabled = true of start.
 panels() {
   hyprctl monitors -j | jq -r --arg out "${OUTPUT}" '.[] | select(.name != $out)
-    | "hl.monitor({ output = \"\(.name)\", mode = \"\(.width)x\(.height)@\(.refreshRate)\", position = \"\(.x)x\(.y)\", scale = \(.scale) })"'
+    | "hl.monitor({ output = \"\(.name)\", mode = \"\(.width)x\(.height)@\(.refreshRate)\", position = \"\(.x)x\(.y)\", scale = \(.scale), disabled = false })"'
 }
 
 start() {
