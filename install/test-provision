@@ -19,7 +19,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 readonly WORK="${HOME}/.cache/kiln/provision-test"
-readonly FEDORA="quay.io/fedora/fedora:44@sha256:cf8ee9c9b81ace2c8f9d8d61508bbced7deba4c98d683b5635633c2f8c796bf7"
+readonly FEDORA="quay.io/fedora/fedora:latest@sha256:d4a54bde257be1157916009e442b6c5152510a6edceabb921852b997e9af5d16"
 readonly NET=kiln-provision-lan LAN=192.0.2.10 GW=kiln-provision-gw IMAGE=localhost/kiln-provision-gw
 readonly SSH_PORT=2224 PORT=8088
 export KILN_PROVISION_DIR="${WORK}/state"

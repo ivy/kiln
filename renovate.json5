@@ -4,7 +4,8 @@
 // Tracked:
 // - FROM digests: Containerfile's BASE (fedora-bootc) and BUILDER (fedora),
 //   both under the latest tag, so a new Fedora release arrives as a digest
-//   bump; and tools/Containerfile's images.
+//   bump; install/test-provision's Fedora image, with them; and
+//   tools/Containerfile's images.
 // - Omarchy's release: the commit in files/scripts/omarchy.sh and the tag in
 //   bin/kiln-omarchy-tests, together.
 // - Zen Browser's release: the version in packages/zen-browser's spec and
@@ -57,6 +58,18 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nreadonly \\w+_REF=\"(?<currentValue>[^\"]+)\""
       ]
+    },
+    {
+      // The Fedora image install/test-provision runs its stand-in gateway
+      // and LAN client on:
+      //   readonly FEDORA="quay.io/fedora/fedora:TAG@sha256:<64 hex>"
+      "customType": "regex",
+      "description": "The provisioning test's Fedora image",
+      "managerFilePatterns": ["/^install/test-provision$/"],
+      "matchStrings": [
+        "readonly FEDORA=\"(?<depName>[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     },
     {
       // A package from a vendor's RPM repository:
@@ -129,7 +142,7 @@
     {
       "matchDatasources": ["docker"],
       "matchPackageNames": ["quay.io/fedora/fedora", "quay.io/fedora/fedora-bootc"],
-      "matchFileNames": ["Containerfile"],
+      "matchFileNames": ["Containerfile", "install/test-provision"],
       "groupName": "Fedora base images"
     },
     // Omarchy moves as one change: the image's install and its tests.
