@@ -347,9 +347,6 @@ def apps():
             kv.get("moonlight") == "moonlight-qt" and "com.moonlight_stream.Moonlight" not in flathub_apps()[1], str(kv))
 
     for desktop, cls in LAUNCHED.items():
-        # A key press, since the launches alone are no input to the session,
-        # which locks itself after a few minutes idle.
-        keys("shift")
         as_owner(f"hyprctl dispatch 'hl.dsp.exec_cmd(\"gtk-launch {desktop}\")' >/dev/null")
         opened = wait_for(desktop, lambda: [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 60)
         if opened:
@@ -518,6 +515,10 @@ def main():
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
     t.boot(passphrase, *start)
     if session():
+        # Noctalia locks the session after a few minutes without input, and
+        # the waits for apps send none: its idle inhibitor holds it off until
+        # the logout.
+        user("noctalia msg caffeine-enable")
         terminal()
         menus()
         vicinae()
@@ -528,6 +529,7 @@ def main():
         browser()
         lock()
         theme()
+        user("noctalia msg caffeine-disable")
         relogin()
     t.log(f"screenshots and log: {OUT}")
     if t.failures:
