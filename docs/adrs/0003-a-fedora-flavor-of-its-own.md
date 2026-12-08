@@ -37,8 +37,25 @@ Chosen: **grow away from Omarchy one responsibility at a time**.
 - Omarchy's pieces stay in the image until kiln has a replacement for that responsibility.
 - Each replacement is trialled in a dev image that can be rolled back, as the desktop stack was ([desktop-stack.md](../spikes/desktop-stack.md)), and lands only with tests in the VM.
 - While a piece is still Omarchy's, it is used as Omarchy ships it, so `differences-from-omarchy.md` keeps listing where kiln departs from the release it started from.
-- Where kiln's choice conflicts with an Omarchy piece, kiln takes that piece out and owns its replacement, rather than layering an override on top of Omarchy's: one source for each behaviour. For example, kiln's default-apps list replaces Omarchy's.
+- Where kiln's choice conflicts with an Omarchy piece, kiln considers taking that piece out and owning its replacement before layering an override on top of it. The aim is one source for each behaviour; how a conflict is weighed is below.
 - Credit stays: the docs say where kiln came from, and anything kiln keeps from Omarchy keeps its licence notice.
+
+### Weighing a conflict
+
+Taking a piece out is the default, not a rule. These questions decide it:
+
+- **Does the conflict resolve silently at runtime?** If two files compete and a precedence nobody sees decides, take the piece out. Overrides of this kind fail without a trace.
+- **Is kiln replacing the whole responsibility?** If so, take out what it replaces, so nothing half-used is left behind.
+- **What calls the piece?** Before taking a piece out, find its callers. Give each caller a replacement, and add a VM check that the piece stays out.
+- **Is the change small and loud?** A one-line edit to Omarchy's file, guarded so the build fails if the line changes, can stay until the responsibility is replaced.
+- **Would the override have to track Omarchy over time?** An override that must follow every Omarchy change to keep working is a reason to own the piece.
+
+Examples from kiln today:
+
+- **Taken out: Omarchy's default-apps list.** kiln's system `mimeapps.list` named Zen, but Omarchy's first login wrote Chromium into each user's own file, which wins. kiln ships its own list and drops that first-login line.
+- **Taken out: Nautilus, its previewer, Omarchy's Nautilus extensions and its `omarchy-launch-nautilus` commands.** Luciole replaces the whole responsibility. The only callers were two bindings, which kiln rebinds, and the VM check asserts Nautilus isn't installed.
+- **Kept, with a guarded edit: the theme name in Omarchy's first-login theme script and the lock command in `omarchy-system-lock`.** Each is one line, and the build fails if Omarchy changes it.
+- **Kept as an override: kiln's rebinds in `/usr/share/kiln/desktop/hyprland.lua`.** Hyprland's own unbind-and-bind decides, visibly and in one file. The keymap audit (kiln#138) decides whether kiln owns the bindings outright.
 
 ### Consequences
 
