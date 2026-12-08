@@ -240,6 +240,26 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && [ "$(stat -c %G:%a /usr/bin/op)" = onepassword-cli:2755 ] \
     && [ "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755 ]
 
+# Sidra, the Apple Music client (BlueOak-1.0.0), from its author's signed RPM
+# repository, limited to Sidra and pinned to a release. Its signing key is
+# pinned in keys/vendor, and the build fails unless it is the key with the
+# fingerprint the repository's page publishes. Each package is checked against
+# it, and so is the repository's metadata.
+# renovate: datasource=rpm depName=sidra registryUrl=https://rpm.wimpys.world
+ARG SIDRA_VERSION=1.3.2-1
+COPY keys/vendor/wimpysworld.asc /var/tmp/wimpysworld.asc
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
+    --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
+    [ "$(gpg --show-keys --with-colons /var/tmp/wimpysworld.asc | awk -F: '/^fpr/ { print $10; exit }')" \
+      = B39939A127C7A8D338F53A3AE132098A87DB88E0 ] \
+    && rpmkeys --import /var/tmp/wimpysworld.asc \
+    && printf '%s\n' '[wimpysworld]' "name=Wimpy's World" 'baseurl=https://rpm.wimpys.world' \
+         'enabled=1' 'gpgcheck=1' 'repo_gpgcheck=1' 'gpgkey=file:///var/tmp/wimpysworld.asc' \
+         'includepkgs=sidra' >/etc/yum.repos.d/wimpysworld.repo \
+    && dnf -y install "sidra-${SIDRA_VERSION}" \
+    && rm -f /etc/yum.repos.d/wimpysworld.repo /var/tmp/wimpysworld.asc \
+    && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sidra)" = "${SIDRA_VERSION}" ]
+
 # Omarchy itself, and the root-side half of its installer.
 COPY files/scripts/ /var/tmp/kiln-scripts/
 RUN --mount=type=tmpfs,target=/run \

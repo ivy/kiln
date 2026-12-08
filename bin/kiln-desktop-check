@@ -250,7 +250,7 @@ DEFAULT_APPS = {
     "x-scheme-handler/https": "zen.desktop",
 }
 # Apps that open a window when launched with no file, by desktop file and the
-# window class they open: the image's RPMs, then Flathub's.
+# window class they open: the image's RPMs, Sidra included, then Flathub's.
 LAUNCHED = {
     "org.gnome.Loupe": "org.gnome.Loupe",
     "org.gnome.Papers": "org.gnome.Papers",
@@ -260,6 +260,7 @@ LAUNCHED = {
     "org.gnome.DiskUtility": "org.gnome.DiskUtility",
     "com.github.tchx84.Flatseal": "com.github.tchx84.Flatseal",
     "com.moonlight_stream.Moonlight": "com.moonlight_stream.Moonlight",
+    "sidra": "sidra",
     "io.github.seadve.Kooha": "io.github.seadve.Kooha",
     "io.github.diegopvlk.Cine": "io.github.diegopvlk.Cine",
     "be.alexandervanhee.gradia": "be.alexandervanhee.gradia",

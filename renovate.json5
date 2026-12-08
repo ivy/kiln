@@ -9,6 +9,7 @@
 //   bin/kiln-omarchy-tests, together.
 // - Zen Browser's release: the version in packages/zen-browser's spec and
 //   its sources file, with each architecture's tarball digest.
+// - Sidra's version, from its author's RPM repository (Containerfile).
 //
 // Not tracked, on purpose:
 // - packages/*.spec, but for Zen's, which is kiln's own repackaging. Each is translated from Omarchy's PKGBUILD at the
@@ -53,6 +54,18 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nreadonly \\w+_REF=\"(?<currentValue>[^\"]+)\""
       ]
+    },
+    {
+      // A package from a vendor's RPM repository:
+      //   # renovate: datasource=rpm depName=NAME registryUrl=URL
+      //   ARG NAME_VERSION=1.3.2-1
+      "customType": "regex",
+      "description": "Vendor RPMs pinned in the Containerfile",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>rpm) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nARG \\w+=(?<currentValue>\\S+)"
+      ],
+      "versioningTemplate": "rpm"
     },
     {
       // A spec's version:
