@@ -42,8 +42,8 @@ theme,relogin. Then, with kiln's bindings:
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens Zen, which loads a local page, and
             Omarchy's web apps open in Chromium
-  lock      the System menu's Lock engages the lock screen, which the
-            owner's password unlocks
+  lock      the System menu's Lock engages the lock screen, which shows
+            the light wallpaper by day, and the owner's password unlocks it
   theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
             Kiln or Kiln Light theme, its background and Ghostty's colours;
             again switches back
@@ -473,7 +473,23 @@ def is_locked():
     return noctalia().get("locked") == "true"
 
 
+def top_luminance(name):
+    """The mean luminance, 0 to 255, of the top third of a screenshot: on the
+    lock screen, the background above the login box."""
+    path = os.path.join(OUT, f"{name}.ppm")
+    t.vm("screenshot", path)
+    data = open(path, "rb").read()
+    header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+    width, height = int(header[1]), int(header[2])
+    top = data[header.end():header.end() + width * (height // 3) * 3]
+    return (0.2126 * sum(top[0::3]) + 0.7152 * sum(top[1::3]) + 0.0722 * sum(top[2::3])) / (len(top) // 3)
+
+
 def lock():
+    # By day, so the lock screen's background has to be the light one.
+    as_owner("noctalia msg theme-mode-set light >/dev/null")
+    wait_for("the light wallpaper",
+             lambda: user("echo K'V' background=$(noctalia msg wallpaper-get)").get("background", "").endswith("/light.png"), 60)
     keys("meta_l+esc")
     time.sleep(2)
     # 1 is Lock in Noctalia's session menu.
@@ -484,12 +500,19 @@ def lock():
     t.check("lock: the System menu's Lock engages the lock screen", bool(locked))
     if not locked:
         keys("esc")
+        as_owner("noctalia msg theme-mode-set auto >/dev/null")
         return
+    # Measured above the login box in light mode: about 143 over the light
+    # wallpaper, 87 over the dark one.
+    light = top_luminance("lock")
+    t.check("lock: by day the lock screen shows the light wallpaper", light > 115, f"luminance {light:.1f}")
     t.vm("type", PASSWORD)
     unlocked = wait_for("the unlock", lambda: not is_locked(), 30)
     time.sleep(2)
     shot("unlocked")
     t.check("lock: the owner's password unlocks it", bool(unlocked))
+    # Return the shell to following the sun.
+    as_owner("noctalia msg theme-mode-set auto >/dev/null")
 
 
 def relogin():

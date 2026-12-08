@@ -38,11 +38,12 @@ path = "/usr/share/backgrounds/kiln/dark.png"
 [hooks]
 theme_mode_changed = "/usr/libexec/kiln/noctalia-theme-mode"
 
+# With no wallpaper of its own, the lock screen shows the desktop's, so it is
+# light by day and dark by night with the rest.
 [lockscreen]
 enabled             = true
 lock_before_suspend = true
 blurred_desktop     = false
-wallpaper           = "/usr/share/backgrounds/kiln/dark.png"
 
 [idle.behavior.lock]
 timeout = 300

@@ -10,7 +10,7 @@
 #                         [--extra-disk QCOW2] [--credential NAME=FILE]... [--tap IFNAME]
 #                         [--gl RENDERNODE]
 #   bin/kiln-vm-x86 status | stop | destroy
-#   bin/kiln-vm-x86 screenshot FILE.png
+#   bin/kiln-vm-x86 screenshot FILE.png|FILE.ppm
 #   bin/kiln-vm-x86 type FILE
 #   bin/kiln-vm-x86 keys CHORD...
 #
@@ -304,7 +304,9 @@ case "${1:-}" in
     if alive "${DIR}/qemu.pid"; then echo running; elif [[ -d "${DIR}" ]]; then echo stopped; else echo absent; fi
     ;;
   screenshot)
-    qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"png\"}}" >/dev/null
+    format=png
+    [[ "$2" != *.ppm ]] || format=ppm
+    qmp "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$2")\", \"format\": \"${format}\"}}" >/dev/null
     ;;
   type) type_line "${2:?usage: kiln-vm-x86 type FILE}" ;;
   click)
