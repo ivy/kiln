@@ -61,6 +61,8 @@ bootc switch REPO:candidate
 
    `INDEX` is the digest the release printed. It verifies the signature, refuses a release older than `stable` and any development repository's image, and asks `HOST` over ssh, as the user who ran sudo, whether it booted that image sealed with its system and desktop session running. Only then does it tag the index `stable-FEDORA.YYYYMMDD.N`, which never moves, and move `stable`. `KILN_SSH` names a command to use instead of `ssh`.
 
+   The device that ran the release keeps following `candidate`. `bootc switch REPO:stable` there fails with "Target image has the same fs-verity digest as the existing Booted deployment": bootc's composefs backend refuses to switch to the image a device already runs, under any name. `stable` is for the devices that don't test releases.
+
 ## Notes
 
 - Nothing is recorded in a transparency log: the signing configuration names no Fulcio or Rekor service. A device trusts the keys in its own `policy.json` and nothing else ([crypto-inventory.md](../reference/crypto-inventory.md)).
