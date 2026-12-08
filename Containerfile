@@ -123,6 +123,21 @@ RUN /packages/rpmbuild zen-browser /out
 # it copies, but not on what a stage mount holds, so a mounted input that
 # changed back could bring a stale layer back with it (kiln#105). The image
 # that ships is flattened, so nothing deleted reaches it.
+# Noctalia plugins kiln ships, from the community repository at a pinned
+# commit; git checks the content against the commit's hash. Noctalia's own
+# git sources follow a branch and update themselves, so kiln's copy is a path
+# source instead (/etc/xdg/noctalia/50-kiln.toml).
+FROM ${BUILDER} AS noctalia-plugins
+# renovate: datasource=git-refs depName=https://github.com/noctalia-dev/community-plugins currentValue=main
+ARG COMMUNITY_PLUGINS_REF=7fd462061f11eee7423fa9a9c08a721537f090e7
+RUN dnf -y --quiet install git-core \
+    && git init -q /src \
+    && git -C /src fetch -q --depth 1 https://github.com/noctalia-dev/community-plugins "${COMMUNITY_PLUGINS_REF}" \
+    && git -C /src checkout -q FETCH_HEAD \
+    && [ "$(git -C /src rev-parse HEAD)" = "${COMMUNITY_PLUGINS_REF}" ] \
+    && mkdir -p /out \
+    && cp -a /src/global-menu /out/global-menu
+
 FROM scratch AS rpms
 COPY --from=pkg-aether /out/RPMS/ /aether/
 COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
@@ -189,6 +204,7 @@ RUN --mount=type=tmpfs,target=/run \
 # Every package the stages built, in one transaction. Debug packages and
 # SRPMs stay behind.
 COPY --from=rpms / /var/tmp/kiln-rpms/
+COPY --from=noctalia-plugins /out/ /usr/share/kiln/noctalia-plugins/
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \

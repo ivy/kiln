@@ -11,6 +11,7 @@
 //   its sources file, with each architecture's tarball digest.
 // - Sidra's version, from its author's RPM repository (Containerfile).
 // - Luciole's release tag, in packages/luciole's spec.
+// - Noctalia's community plugins, by commit on main (Containerfile).
 //
 // Not tracked, on purpose:
 // - packages/*.spec, but for Zen's and Luciole's, which kiln writes itself. Each is translated from Omarchy's PKGBUILD at the
@@ -67,6 +68,17 @@
         "# renovate: datasource=(?<datasource>rpm) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\nARG \\w+=(?<currentValue>\\S+)"
       ],
       "versioningTemplate": "rpm"
+    },
+    {
+      // A git commit on a branch:
+      //   # renovate: datasource=git-refs depName=URL currentValue=BRANCH
+      //   ARG NAME_REF=<40 hex>
+      "customType": "regex",
+      "description": "Repositories pinned by commit in the Containerfile",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+)\\nARG \\w+_REF=(?<currentDigest>[0-9a-f]{40})"
+      ]
     },
     {
       // A spec's version, for the specs kiln writes itself rather than

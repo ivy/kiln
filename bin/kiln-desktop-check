@@ -16,6 +16,8 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             closes each
   vicinae   Vicinae closes when another window is clicked, and its Toggle
             Dark Mode and Follow the Sun commands switch the desktop
+  menu      the global menu's daemon runs, and the log records its memory
+            and CPU time
   apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks,
             video and folders open in kiln's default apps; each viewer and
             tool opens a window; SUPER+SHIFT+F and the portal's Open dialog
@@ -242,6 +244,24 @@ def vicinae():
     back = wait_for("the theme to follow the sun", lambda: theme_state().get("theme") == before, 60)
     as_owner("sync")
     t.check("vicinae: Follow the Sun goes back to the sun's theme", bool(back), theme_state().get("theme", ""))
+def global_menu():
+    """The global-menu plugin's daemon runs, and what it weighs (kiln#141)."""
+    keys("meta_l+ret")
+    wait_for("Ghostty", lambda: [c for c in clients() if c.startswith(TERMINAL)], 30)
+    time.sleep(5)
+    shot("global-menu")
+    kv = user("pid=$(pgrep -f globalmenu_daemon.py | head -1); "
+              "echo K'V' daemon=${pid:-none}; "
+              "[ -n \"$pid\" ] && echo K'V' pss_kb=$(awk '/^Pss:/ {print $2}' /proc/$pid/smaps_rollup) "
+              "rss_kb=$(awk '/^VmRSS:/ {print $2}' /proc/$pid/status) "
+              "cpu_s=$(ps -o cputime= -p $pid | tr -d ' ') "
+              "age_s=$(ps -o etimes= -p $pid | tr -d ' ')")
+    t.log(f"global-menu daemon weight: {kv}")
+    t.check("global menu: its daemon runs", kv.get("daemon", "none") != "none", str(kv))
+    keys("meta_l+w")
+    time.sleep(2)
+
+
 # The default app for each type, from the owner's session.
 DEFAULT_APPS = {
     "image/png": "org.gnome.Loupe.desktop",
@@ -466,6 +486,7 @@ def main():
         terminal()
         menus()
         vicinae()
+        global_menu()
         apps()
         notifications()
         browser()

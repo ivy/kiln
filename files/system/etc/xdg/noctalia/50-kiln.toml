@@ -54,15 +54,15 @@ timeout = 330
 action  = "screen_off"
 enabled = true
 
-# The bar: minimal chrome (docs/design-language.md). Workspaces and the time,
-# and on the right only what needs a glance: the tray, unread notifications,
-# the network, volume and battery, whose numbers appear on hover; the battery
-# hides while full. Everything else lives in the control center. kiln's mark
-# opens the launcher.
+# The bar: minimal chrome (docs/design-language.md). Workspaces, the focused
+# app's menus and the time, and on the right only what needs a glance: the
+# tray, unread notifications, the network, volume and battery, whose numbers
+# are in their panels; the battery hides while full. Everything else lives in
+# the control center. kiln's mark opens the launcher.
 [bar.default]
 position = "top"
 thickness = 32
-start  = ["kiln", "workspaces"]
+start  = ["kiln", "workspaces", "global-menu"]
 center = ["clock"]
 end    = ["tray", "notifications", "network", "volume", "battery", "control-center"]
 
@@ -134,3 +134,27 @@ magnification      = true
 magnification_scale = 1.12
 show_dots          = true
 pinned = ["com.mitchellh.ghostty", "zen", "dev.noctalia.luciole", "md.obsidian.Obsidian", "com.onepassword.OnePassword"]
+
+# Plugins: Noctalia's own sources, and last, so it takes precedence, the
+# copy kiln pins in the image (Containerfile, stage noctalia-plugins).
+[[plugins.source]]
+kind     = "git"
+name     = "official"
+location = "https://github.com/noctalia-dev/official-plugins"
+
+[[plugins.source]]
+kind     = "git"
+name     = "community"
+location = "https://github.com/noctalia-dev/community-plugins"
+
+[[plugins.source]]
+kind     = "path"
+name     = "kiln"
+location = "/usr/share/kiln/noctalia-plugins"
+
+[plugins]
+enabled = ["amancode22/global-menu"]
+
+# The focused app's menus, as on macOS (kiln#141).
+[widget.global-menu]
+type = "amancode22/global-menu:menubar"
