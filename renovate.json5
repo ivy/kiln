@@ -7,9 +7,11 @@
 //   bump; and tools/Containerfile's images.
 // - Omarchy's release: the commit in files/scripts/omarchy.sh and the tag in
 //   bin/kiln-omarchy-tests, together.
+// - Zen Browser's release: the version in packages/zen-browser's spec and
+//   its sources file, with each architecture's tarball digest.
 //
 // Not tracked, on purpose:
-// - packages/*.spec. Each is translated from Omarchy's PKGBUILD at the
+// - packages/*.spec, but for Zen's, which is kiln's own repackaging. Each is translated from Omarchy's PKGBUILD at the
 //   release kiln pins, with that PKGBUILD's source pin kept
 //   (docs/differences-from-omarchy.md), and several carry a vendor tarball
 //   made from that exact version. They move when the Omarchy pin moves, by
@@ -51,6 +53,31 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nreadonly \\w+_REF=\"(?<currentValue>[^\"]+)\""
       ]
+    },
+    {
+      // A spec's version:
+      //   # renovate: datasource=github-releases depName=OWNER/REPO
+      //   Version:        1.25.1b
+      "customType": "regex",
+      "description": "Zen Browser's release, in its spec",
+      "managerFilePatterns": ["/^packages/zen-browser/zen-browser\\.spec$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nVersion:\\s+(?<currentValue>\\S+)"
+      ],
+      "versioningTemplate": "loose"
+    },
+    {
+      // Each architecture's release tarball, by digest:
+      //   <sha256>  zen-1.25.1b-x86_64.tar.xz
+      "customType": "regex",
+      "description": "Zen Browser's release tarballs",
+      "managerFilePatterns": ["/^packages/zen-browser/sources$/"],
+      "matchStrings": [
+        "(?<currentDigest>[0-9a-f]{64})  zen-(?<currentValue>[^-\\s]+)-(?:x86_64|aarch64)\\.tar\\.xz"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "zen-browser/desktop",
+      "versioningTemplate": "loose"
     }
   ],
 
@@ -67,6 +94,11 @@
     {
       "matchPackageNames": ["basecamp/omarchy"],
       "groupName": "Omarchy"
+    },
+    // The spec's version and the tarballs' digests move as one change.
+    {
+      "matchPackageNames": ["zen-browser/desktop"],
+      "groupName": "Zen Browser"
     }
   ]
 }

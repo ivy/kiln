@@ -20,7 +20,8 @@ host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
             and video open in kiln's default apps; each viewer and tool opens
             a window; and a Flathub app the owner uninstalls stays uninstalled
   notices   clicking an Omarchy notification runs the command it carries
-  browser   SUPER+SHIFT+RETURN opens the browser, which loads a local page
+  browser   SUPER+SHIFT+RETURN opens Zen, which loads a local page, and
+            Omarchy's web apps open in Chromium
   lock      the System menu's Lock engages the lock screen, which the
             owner's password unlocks
   theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
@@ -246,6 +247,7 @@ DEFAULT_APPS = {
     "audio/mpeg": "org.gnome.Decibels.desktop",
     "application/epub+zip": "com.github.johnfactotum.Foliate.desktop",
     "video/mp4": "io.github.diegopvlk.Cine.desktop",
+    "x-scheme-handler/https": "zen.desktop",
 }
 # Apps that open a window when launched with no file, by desktop file and the
 # window class they open: the image's RPMs, then Flathub's.
@@ -323,7 +325,7 @@ def browser():
     as_owner(f"printf '<title>kiln-desktop-check</title><h1>kiln desktop check</h1>\\n' > {PAGE}")
     keys("meta_l+shift+ret")
     window = wait_for("the browser", lambda: [c for c in clients() if not c.startswith(TERMINAL)], 60)
-    t.check("browser: SUPER+SHIFT+RETURN opens the browser", bool(window), f"windows {clients()}")
+    t.check("browser: SUPER+SHIFT+RETURN opens Zen", bool(window) and window[0].startswith("zen|"), f"windows {clients()}")
     if not window:
         shot("browser")
         return
@@ -337,6 +339,14 @@ def browser():
     t.check("browser: it loads a local page", bool(page), f"windows {clients()}")
     keys("meta_l+w")
     time.sleep(2)
+    # Omarchy's web apps stay on Chromium.
+    as_owner(f"omarchy-launch-webapp file://{PAGE} >/dev/null 2>&1 &")
+    app = wait_for("the web app", lambda: [c for c in clients() if "kiln-desktop-check" in c], 60)
+    shot("webapp")
+    t.check("browser: a web app opens in Chromium", bool(app) and app[0].lower().startswith("chrom"), f"windows {clients()}")
+    if app:
+        keys("meta_l+w")
+        time.sleep(2)
 
 
 def is_locked():

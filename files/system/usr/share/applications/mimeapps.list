@@ -1,7 +1,7 @@
 # kiln's default apps, based on Omarchy v4.0.4's
 # default/applications/mimeapps.list, which kiln doesn't install (ADR 0003): images open in Loupe, PDF in Papers, audio in Decibels and ebooks
-# in Foliate (kiln#136), and video in Cine (kiln#137). Folders and links are
-# still Omarchy's choices until kiln#134 and kiln#133 replace them.
+# in Foliate (kiln#136), video in Cine (kiln#137) and links in Zen
+# (kiln#133). Folders are still Omarchy's choice until kiln#134 replaces it.
 [Default Applications]
 inode/directory=org.gnome.Nautilus.desktop
 
@@ -18,8 +18,10 @@ image/jxl=org.gnome.Loupe.desktop
 
 application/pdf=org.gnome.Papers.desktop
 
-x-scheme-handler/http=chromium.desktop
-x-scheme-handler/https=chromium.desktop
+x-scheme-handler/http=zen.desktop
+x-scheme-handler/https=zen.desktop
+text/html=zen.desktop
+application/xhtml+xml=zen.desktop
 x-scheme-handler/mailto=HEY.desktop
 
 video/mp4=io.github.diegopvlk.Cine.desktop

@@ -107,6 +107,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/usage /packages/usage
 RUN /packages/rpmbuild usage /out
 
+FROM ${BUILDER} AS pkg-zen-browser
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/zen-browser /packages/zen-browser
+RUN /packages/rpmbuild zen-browser /out
+
 # Every package the stages built, gathered for one transaction. The build
 # inputs the root filesystem reads but doesn't keep are copied in and deleted
 # again, not bound with a mount: podman 5.8's build cache keys a step on what
@@ -132,6 +137,7 @@ COPY --from=pkg-ttfx /out/RPMS/ /ttfx/
 COPY --from=pkg-tzupdate /out/RPMS/ /tzupdate/
 COPY --from=pkg-ufw-docker /out/RPMS/ /ufw-docker/
 COPY --from=pkg-usage /out/RPMS/ /usage/
+COPY --from=pkg-zen-browser /out/RPMS/ /zen-browser/
 
 FROM ${BASE} AS rootfs
 
@@ -261,6 +267,12 @@ RUN plymouth-set-default-theme kiln \
          grep -q 'JetBrainsMono Nerd Font' "${file}" || { echo "${file} no longer names JetBrains Mono" >&2; exit 1; }; \
          sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
        done
+
+# kiln's default apps are /usr/share/applications/mimeapps.list's for every
+# user: Omarchy's first login doesn't write Chromium as the owner's browser
+# (ADR 0003).
+RUN grep -qxF 'env -u BROWSER xdg-settings set default-web-browser chromium.desktop' /usr/bin/omarchy-provision-user \
+    && sed -i '/^env -u BROWSER xdg-settings set default-web-browser chromium.desktop$/d' /usr/bin/omarchy-provision-user
 
 # kiln's desktop is Noctalia, Vicinae and Ghostty on Omarchy's Hyprland
 # (docs/spikes/desktop-stack.md): Omarchy starts its shell through kiln's
