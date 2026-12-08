@@ -2,10 +2,11 @@
 """Check kiln's updates in the installed VM
 (docs/adrs/0002-update-checks-and-metered-networks.md).
 
-  install/test-update OLD NEW
+  install/test-update OLD NEW NEWER
 
-OLD and NEW are rehearsals in the local test registry,
-127.0.0.1:5050/kiln-rehearsal@sha256:..., NEW the later release. It runs on
+OLD, NEW and NEWER are rehearsals in the local test registry,
+127.0.0.1:5050/kiln-rehearsal@sha256:..., in the order they were released.
+It runs on
 the VM bin/kiln-acceptance installed, kiln-sealed, which follows
 10.0.2.2:5050/kiln-rehearsal:stable, with the disk passphrase that run left
 in ~/.cache/kiln/install-test.
@@ -18,10 +19,10 @@ in ~/.cache/kiln/install-test.
     offer again;
  4. marks the link unmetered: NEW is staged, without a reboot, and the owner
     is told it starts at the next restart;
- 5. moves stable back to OLD and then to NEW again while NEW is staged: each
-    check stages the release on offer in place of the staged one, leaving
-    one staged boot entry and bootc able to report its status;
- 6. reboots: NEW boots.
+ 5. moves stable to NEWER while NEW is staged: a check stages NEWER in place
+    of NEW, leaving one staged boot entry and bootc able to report its
+    status;
+ 6. reboots: NEWER boots.
 
 It records how many bytes the download after the stopped one moved, to show
 whether bootc reuses what the stopped one fetched. Screenshots and everything
@@ -149,10 +150,11 @@ def version_of(image):
 
 def main():
     args = sys.argv[1:]
-    if len(args) != 2 or not all(a.startswith("127.0.0.1:5050/") and "@sha256:" in a for a in args):
+    if len(args) != 3 or not all(a.startswith("127.0.0.1:5050/") and "@sha256:" in a for a in args):
         sys.exit(__doc__)
-    old, new = args
+    old, new, newer = args
     new_version = version_of(new)
+    newer_version = version_of(newer)
     old_version = version_of(old)
     t.log(f"NEW is release {new_version}")
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
@@ -229,23 +231,24 @@ def main():
     screenshot("staged.png")
     t.check("the owner is told NEW starts at the next restart", bool(seen), notified())
 
-    # 5. A release on offer while another is staged takes its place.
-    for image, version in ((old, old_version), (new, new_version)):
-        t.sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
-        t.console("systemctl start kiln-update.service")
-        restaged = wait_for(f"{version} to be staged", lambda: state().get("staged") == digest(image), 1800)
-        t.check(f"staging {version} over the staged release works", bool(restaged), state().get("staged", ""))
-        # entries.staged holds the next boot's menu: the staged release, and
-        # the booted one as its rollback.
-        entries = kv("esp=$(lsblk -no PATH,PARTTYPE | awk 'tolower($2) ~ /c12a7328/ {print $1; exit}'); "
-                     "mkdir -p /tmp/esp && mount -o ro \"$esp\" /tmp/esp && "
-                     "echo K'V' staged_entries=$(ls /tmp/esp/loader/entries.staged | grep -c '^bootc_'); umount /tmp/esp")
-        t.check("one release is staged", entries.get("staged_entries") == "2", str(entries))
+    # 5. A newer release on offer while another is staged takes its place.
+    t.sign_for_guest(newer.replace("127.0.0.1:", "10.0.2.2:", 1), TRACK)
+    t.console("systemctl start kiln-update.service")
+    restaged = wait_for("NEWER to be staged", lambda: state().get("staged") == digest(newer), 1800)
+    t.check("staging NEWER over the staged NEW works", bool(restaged), state().get("staged", ""))
+    # entries.staged holds the next boot's menu: the staged release, and the
+    # booted one as its rollback.
+    entries = kv("esp=$(lsblk -no PATH,PARTTYPE | awk 'tolower($2) ~ /c12a7328/ {print $1; exit}'); "
+                 "mkdir -p /tmp/esp && mount -o ro \"$esp\" /tmp/esp && "
+                 "echo K'V' staged_entries=$(ls /tmp/esp/loader/entries.staged | grep -c '^bootc_'); umount /tmp/esp")
+    t.check("one release is staged", entries.get("staged_entries") == "2", str(entries))
+    seen = wait_for("the owner's notification", lambda: (n := notified()).startswith(f"staged_{newer_version}") and n, 60)
+    t.check("the owner is told NEWER starts at the next restart", bool(seen), notified())
 
-    # 6. The next boot is NEW.
+    # 6. The next boot is NEWER.
     t.log_in(t.reboot(), passphrase)
     version = kv("echo K'V' version=$(bootc status --format=json | jq -r .status.booted.image.version)").get("version")
-    t.check("NEW boots after a restart", version == new_version, str(version))
+    t.check("NEWER boots after a restart", version == newer_version, str(version))
     t.console("c=$(nmcli -t -g GENERAL.CONNECTION device show $(ip -o route show default | awk '{print $5; exit}')); "
               "nmcli connection modify \"$c\" connection.metered unknown; sync")
 

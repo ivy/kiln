@@ -89,7 +89,8 @@ firmware() {
 
 check() {
   local ref out size version
-  if systemctl is-active --quiet kiln-update-download.service; then
+  # The oneshot download is "activating" while it runs.
+  if [[ "$(systemctl show -P ActiveState kiln-update-download.service)" == @(activating|deactivating|active) ]]; then
     log "a download is running"
     return 0
   fi
