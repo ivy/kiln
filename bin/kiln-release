@@ -124,7 +124,7 @@ provenance() {
 }
 
 main() {
-  local rehearse="" image="" target=""
+  local rehearse="" image="" target="" built=""
   if [[ "${1:-}" == --rehearse ]]; then
     rehearse=1
     image="${2:-}"
@@ -218,6 +218,7 @@ main() {
     image="localhost/kiln:release-${sha:0:12}"
     log "building ${image} as ${dated}, signed with the ${sign} db key"
     KILN_VERSION="${dated}" "${ROOT}/bin/kiln-build" --sign "${sign}" "${platform}" "${image}"
+    built=1
     [[ "$(podman run --rm --entrypoint rpm "${image}" -E %fedora)" == "${fedora}" ]] ||
       die "${image} isn't built on Fedora ${fedora}, which its base image's label names"
   fi
@@ -268,6 +269,10 @@ main() {
   tag "${index}" "${gittag}"
   tag "${index}" candidate
   log "released ${repo}@${index} as ${dated}, ${gittag} and candidate"
+  # The registry holds the release now. The local copy is some 12 GB a build,
+  # and a day of builds filled the build host's disk; the build cache keeps
+  # the stages it was made from.
+  [[ -z "${built}" ]] || podman rmi "${image}" >/dev/null || log "couldn't remove ${image}"
 }
 
 main "$@"
