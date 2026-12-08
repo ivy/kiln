@@ -29,6 +29,7 @@ printed go to ~/.cache/kiln/update/TIME/.
 """
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -127,6 +128,14 @@ def wait_for(what, test, timeout):
 # bootc leaves the version out of its status on the composefs backend, so the
 # staged release is compared by digest.
 def digest(image):
+    """The digest bootc records for IMAGE: its amd64 manifest's, when IMAGE
+    names an index."""
+    tools = os.path.join(ROOT, "bin/kiln-tools")
+    raw = json.loads(t.run(tools, "skopeo", "inspect", "--tls-verify=false", "--raw", f"docker://{image}",
+                           capture_output=True).stdout)
+    for m in raw.get("manifests", []):
+        if m.get("platform", {}).get("architecture") == "amd64":
+            return m["digest"]
     return image.split("@", 1)[1]
 
 
