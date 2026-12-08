@@ -185,6 +185,38 @@ def in_background(name, command, timeout):
     sys.exit(f"{name} didn't finish in {timeout}s")
 
 
+def rehearse(caller):
+    """Releases this checkout to the local test registry (bin/kiln-release
+    --rehearse), printing what it prints, and returns the index it pushed."""
+    child = subprocess.Popen([os.path.join(ROOT, "bin/kiln-release"), "--rehearse"],
+                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    released = None
+    for line in child.stdout:
+        print(line, end="", flush=True)
+        m = re.search(r"released (\S+@sha256:[0-9a-f]{64})", line)
+        released = m.group(1) if m else released
+    if child.wait() != 0 or not released:
+        sys.exit(f"{caller}: the rehearsal failed")
+    return released
+
+
+def upgrade(image, track, passphrase):
+    """Moves TRACK to IMAGE, a rehearsal in the local test registry, and
+    unless the booted VM runs it already, upgrades to it and reboots, typing
+    PASSPHRASE. Returns the digest of the image the VM picked."""
+    before, _ = deployments()
+    target = sign_for_guest(image.replace("127.0.0.1:", "10.0.2.2:", 1), track)
+    if target == before:
+        log("the VM runs IMAGE already")
+        return target
+    out = in_background("kiln-upgrade", "bootc upgrade", 3600)
+    check("bootc upgrade succeeds", "kiln-step-exit=0 " in out, out[-600:])
+    log_in(reboot(), passphrase)
+    booted, _ = deployments()
+    check("the VM boots IMAGE", booted == target, f"booted {booted}, wanted {target}")
+    return target
+
+
 def sign_for_guest(image, track):
     """Tags IMAGE's digest as TRACK and signs it for the name the guest uses."""
     host = lambda ref: ref.replace("10.0.2.2:", "127.0.0.1:", 1)

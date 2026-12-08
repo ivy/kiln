@@ -69,21 +69,6 @@ def load_test_in_vm():
     return module
 
 
-def rehearse():
-    """Releases this checkout to the local test registry and returns the
-    index it pushed."""
-    child = subprocess.Popen([os.path.join(ROOT, "bin/kiln-release"), "--rehearse"],
-                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    released = None
-    for line in child.stdout:
-        print(line, end="", flush=True)
-        m = re.search(r"released (\S+@sha256:[0-9a-f]{64})", line)
-        released = m.group(1) if m else released
-    if child.wait() != 0 or not released:
-        sys.exit("kiln-acceptance: the rehearsal failed")
-    return released
-
-
 def omarchy_tests(t):
     """Runs Omarchy's suites over the bootstrap key and records the result."""
     r = subprocess.run([os.path.join(ROOT, "bin/kiln-omarchy-tests"), "--target", "ivy@127.0.0.1",
@@ -155,7 +140,7 @@ def main():
     if len(args) > 1 or (args and args[0].startswith("-")):
         sys.exit(__doc__)
     t = load_test_in_vm()
-    image = args[0] if args else rehearse()
+    image = args[0] if args else t.rehearse("kiln-acceptance")
     if not image.startswith("127.0.0.1:5050/"):
         sys.exit("kiln-acceptance: give a rehearsal in 127.0.0.1:5050, the local test registry")
     guest_image = image.replace("127.0.0.1:", "10.0.2.2:", 1)

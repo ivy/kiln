@@ -3,11 +3,23 @@
 keys and typing at its display, a check of each step over the serial
 console, and a screenshot per step.
 
-  bin/kiln-desktop-check [--gl RENDERNODE]
+  bin/kiln-desktop-check [--gl RENDERNODE] [--image IMAGE | --build]
+                        [--only STEP,...]
 
 It boots kiln-sealed, typing the disk passphrase that run left in
 ~/.cache/kiln/install-test, and with --gl gives it a GPU with OpenGL on the
-host's RENDERNODE (/dev/dri/renderD*). Then, with kiln's bindings:
+host's RENDERNODE (/dev/dri/renderD*).
+
+--image IMAGE, a rehearsal in the local test registry
+(127.0.0.1:5050/kiln-rehearsal@sha256:...), moves the stable tag the VM
+follows to IMAGE, signed with the test key, and upgrades the VM to it with
+bootc upgrade, as a device takes an update. --build first rehearses a
+release of this checkout (bin/kiln-release --rehearse) and checks that.
+Together they are the quick loop for a change to the image: no network
+install, and the disk keeps its owner, passphrase and bootstrap.
+
+--only runs session and then only the steps named, such as --only
+theme,relogin. Then, with kiln's bindings:
 
   session   SDDM logs the owner in to Hyprland, and Noctalia draws its bar
   terminal  SUPER+RETURN opens Ghostty, and a command typed into it runs
@@ -54,6 +66,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.expanduser("~/.cache/kiln")
 PASSWORD = os.path.join(CACHE, "console-password")
 PAGE = "/tmp/kiln-desktop-check.html"
+# The name the VM bin/kiln-acceptance installed follows.
+TRACK = "10.0.2.2:5050/kiln-rehearsal:stable"
 
 
 def load_test_in_vm():
@@ -516,33 +530,57 @@ def theme():
     as_owner("noctalia msg theme-mode-set auto >/dev/null; sync")
 
 
-def main():
-    args = sys.argv[1:]
-    start = []
-    if args[:1] == ["--gl"] and len(args) == 2:
-        start = ["--gl", args[1]]
-    elif args:
+# The steps after session, in the order they run, by the names --only takes.
+STEPS = {"terminal": terminal, "menus": menus, "vicinae": vicinae,
+         "menu": global_menu, "sunshine": sunshine, "apps": apps,
+         "notices": notifications, "browser": browser, "lock": lock,
+         "theme": theme}
+
+
+def options(args):
+    """Parses the command line into (start arguments, image, build, steps,
+    relogin)."""
+    start, image, build, only = [], None, False, None
+    while args:
+        if args[0] == "--gl" and len(args) > 1:
+            start, args = ["--gl", args[1]], args[2:]
+        elif args[0] == "--image" and len(args) > 1:
+            image, args = args[1], args[2:]
+        elif args[0] == "--build":
+            build, args = True, args[1:]
+        elif args[0] == "--only" and len(args) > 1:
+            only, args = args[1].split(","), args[2:]
+        else:
+            sys.exit(__doc__)
+    if image and (build or not image.startswith("127.0.0.1:5050/") or "@sha256:" not in image):
         sys.exit(__doc__)
-    t.log(f"display: {'virtio-vga-gl on ' + args[1] if start else 'virtio-vga'}")
+    if only and any(step not in [*STEPS, "relogin"] for step in only):
+        sys.exit(f"kiln-desktop-check: steps are {', '.join([*STEPS, 'relogin'])}")
+    steps = [step for step in STEPS if only is None or step in only]
+    return start, image, build, steps, only is None or "relogin" in only
+
+
+def main():
+    start, image, build, steps, again = options(sys.argv[1:])
+    if build:
+        # A build doesn't start while a kiln VM runs (bin/kiln-build).
+        t.vm("stop")
+        image = t.rehearse("kiln-desktop-check")
+    t.log(f"display: {'virtio-vga-gl on ' + start[1] if start else 'virtio-vga'}")
     passphrase = open(os.path.join(t.WORK, "passphrase")).read().strip()
     t.boot(passphrase, *start)
+    if image:
+        t.upgrade(image, TRACK, passphrase)
     if session():
         # Noctalia locks the session after a few minutes without input, and
         # the waits for apps send none: its idle inhibitor holds it off until
         # the logout.
         user("noctalia msg caffeine-enable")
-        terminal()
-        menus()
-        vicinae()
-        global_menu()
-        sunshine()
-        apps()
-        notifications()
-        browser()
-        lock()
-        theme()
+        for step in steps:
+            STEPS[step]()
         user("noctalia msg caffeine-disable")
-        relogin()
+        if again:
+            relogin()
     t.log(f"screenshots and log: {OUT}")
     if t.failures:
         sys.exit(f"kiln-desktop-check: {len(t.failures)} failed: {t.failures}")

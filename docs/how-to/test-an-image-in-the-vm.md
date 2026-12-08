@@ -109,3 +109,17 @@ bin/kiln-desktop-check --gl /dev/dri/renderD128 # virtio-vga-gl on a host GPU
 ```
 
 Checks run over the serial console, not SSH: a bootstrapped device takes SSH only over its tailnet.
+
+## Iterate on a change to the image
+
+The network install is for gating a merge, not for iterating. Once `bin/kiln-acceptance` has left the VM, check a change to the image on that disk instead, the way a device takes an update:
+
+```bash
+bin/kiln-desktop-check --build --only theme
+```
+
+`--build` stops the VM, rehearses a release of the checkout and boots the VM again. It moves the `stable` tag the VM follows to the rehearsal, signed with the test key, then runs `bootc upgrade` and reboots. The disk keeps its owner, passphrase and bootstrap, and Secure Boot stays enforced with the test keys. `--image 127.0.0.1:5050/kiln-rehearsal@sha256:…` takes a rehearsal that exists already. `--only` runs the login and then only the steps named, such as `--only menus,theme,relogin`; with no `--only`, every step runs.
+
+Use the quick loop while iterating, then run `bin/kiln-acceptance` and the whole desktop check before merging to main.
+
+Sealed builds tag the stages the build cache depends on as `localhost/kiln-cache:STAGE-ARCH`, so `podman image prune` keeps them, and a build after it doesn't compile the packages again. `podman image prune --all` deletes tagged images too, and the next build starts cold.
