@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Install every app /usr/share/kiln/flatpaks lists from Flathub, system-wide,
-# and bring the installed ones up to date. Runs at boot and after each update
+# and bring the installed ones up to date. Runs at boot, after each update
 # check (/usr/libexec/kiln/update), so an app added to the list in a new image
-# arrives after the upgrade. Only on an unmetered link
+# arrives after the upgrade, and when an unmetered link comes up while an app
+# is missing (the NetworkManager dispatcher's 90-kiln-update). Only on an unmetered link
 # (docs/adrs/0002-update-checks-and-metered-networks.md).
 set -euo pipefail
 

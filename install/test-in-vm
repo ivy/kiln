@@ -446,6 +446,8 @@ def verify(manifest, track):
                   f"printf %s '{first}' | cryptsetup open --test-passphrase --key-file - /dev/disk/by-partlabel/root || echo replaced-''refused",
                   "echo recovery-slots=$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/root | "
                   "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
+                  "echo flatpak-runs=$(journalctl -b -u kiln-flatpaks -o cat | grep -c '^Starting kiln-flatpaks')"
+                  "/$(journalctl -b -u kiln-flatpaks -o cat | grep -c 'metered or not up')",
                   "systemctl is-system-running")
     for key in (recovery, first):
         out = out.replace(key, "<recovery key>") if key else out
@@ -466,6 +468,11 @@ def verify(manifest, track):
     check("a wrong key doesn't", "wrong-refused" in out)
     check("the replaced recovery key doesn't", "replaced-refused" in out)
     check("the disk has one recovery key", "recovery-slots=1" in out)
+    # At boot kiln-flatpaks runs before the link is up; the dispatcher starts
+    # it again once it is, rather than leaving it to the update timer.
+    runs = re.search(r"flatpak-runs=(\d+)/(\d+)", out)
+    check("kiln's Flathub apps start installing once the link is up",
+          runs is not None and int(runs[1]) > int(runs[2]), runs[0] if runs else "")
     r = ssh("echo bootstrap-in")
     check("the bootstrap key logs in", "bootstrap-in" in r.stdout, r.stderr.strip())
 

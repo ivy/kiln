@@ -56,4 +56,4 @@ A notification follows a change to the state, so a finding made before the owner
 
 ## Flathub apps
 
-The apps in `/usr/share/kiln/flatpaks` are installed and updated after each check and at boot, on an unmetered link only.
+The apps in `/usr/share/kiln/flatpaks` are installed and updated after each check and at boot, on an unmetered link only. A missing one is also installed as soon as an unmetered link comes up, so a new install has them within minutes of its first connection.

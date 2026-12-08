@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
-# When the default route changes, a kiln download stops on a metered link, and
-# an update on offer starts downloading on an unmetered one
-# (/usr/libexec/kiln/update).
+# When the default route changes, a kiln download stops on a metered link. On
+# an unmetered one, an update on offer starts downloading
+# (/usr/libexec/kiln/update), and kiln's Flathub apps install if any is
+# missing: at boot, kiln-flatpaks.service runs before the first connection is
+# up and leaves them to the next update check.
 set -euo pipefail
+
+# Whether an app /usr/share/kiln/flatpaks lists isn't installed.
+missing_app() {
+  local app
+  while read -r app; do
+    [[ -z "${app}" || "${app}" == \#* ]] && continue
+    flatpak info --system "${app}" >/dev/null 2>&1 || return 0
+  done </usr/share/kiln/flatpaks
+  return 1
+}
 
 case "${2:-}" in
   up | down | connectivity-change | dhcp4-change | dhcp6-change | reapply) ;;
@@ -13,6 +25,11 @@ if ! /usr/libexec/kiln/update unmetered; then
   # A download in progress is "activating", which is-active doesn't count, and
   # stopping a unit that isn't running does nothing.
   systemctl stop --no-block kiln-update-download.service
-elif [[ "$(sed -n 's/^status=//p' /run/kiln-update/state 2>/dev/null)" == available ]]; then
-  systemctl start --no-block kiln-update-download.service
+else
+  if [[ "$(sed -n 's/^status=//p' /run/kiln-update/state 2>/dev/null)" == available ]]; then
+    systemctl start --no-block kiln-update-download.service
+  fi
+  if missing_app; then
+    systemctl start --no-block kiln-flatpaks.service
+  fi
 fi
