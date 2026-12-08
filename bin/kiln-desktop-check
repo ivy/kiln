@@ -363,25 +363,18 @@ def apps():
     t.check("apps: SUPER+SHIFT+F opens Luciole", bool(files), f"clients {clients()}")
     if files:
         keys("meta_l+w")
-    # The portal closes a request whose caller leaves the bus, as gdbus call
-    # does once it has the handle, so the caller stays a minute. It runs
-    # under the owner's service manager, as an app does: started from the
-    # console's login session, it gets no dialog once that session ends.
-    open_file = ("systemd-run --user --collect --quiet --unit=kiln-check-open-file -- python3 -c "
-                 "\"import time; from gi.repository import Gio, GLib; "
-                 "Gio.bus_get_sync(Gio.BusType.SESSION).call_sync('org.freedesktop.portal.Desktop', "
-                 "'/org/freedesktop/portal/desktop', 'org.freedesktop.portal.FileChooser', 'OpenFile', "
-                 "GLib.Variant('(ssa{sv})', ('', 'kiln desktop check', {})), None, 0, -1, None); "
-                 "time.sleep(60)\"")
-    chooser = lambda: [c for c in clients() if c.startswith("dev.noctalia.luciole-chooser|")]
-    as_owner(open_file)
-    dialog = wait_for("the file chooser", chooser, 20)
-    if not dialog:
-        # Luciole's chooser sometimes ends without a window (kiln#149); a
-        # second request is what an owner would make, and is logged.
-        t.log("NOTE: the first Open request drew no dialog; asking again (kiln#149)")
-        as_owner("systemctl --user stop kiln-check-open-file.service", open_file)
-        dialog = wait_for("the file chooser", chooser, 20)
+    # The portal closes a request whose caller leaves the bus, so the caller
+    # holds its connection and stays a minute. It runs under the owner's
+    # service manager, as an app does: started from the console's login
+    # session, it would leave the bus when that session ends.
+    as_owner("systemd-run --user --collect --quiet -- python3 -c "
+             "\"import time; from gi.repository import Gio, GLib; "
+             "bus = Gio.bus_get_sync(Gio.BusType.SESSION); "
+             "bus.call_sync('org.freedesktop.portal.Desktop', "
+             "'/org/freedesktop/portal/desktop', 'org.freedesktop.portal.FileChooser', 'OpenFile', "
+             "GLib.Variant('(ssa{sv})', ('', 'kiln desktop check', {})), None, 0, -1, None); "
+             "time.sleep(60)\"")
+    dialog = wait_for("the file chooser", lambda: [c for c in clients() if c.startswith("dev.noctalia.luciole-chooser|")], 20)
     shot("file-chooser")
     t.check("apps: the portal's Open dialog is Luciole's", bool(dialog), f"clients {clients()}")
     if dialog:
