@@ -284,7 +284,7 @@ LAUNCHED = {
     "org.gnome.Decibels": "org.gnome.Decibels",
     "com.github.johnfactotum.Foliate": "com.github.johnfactotum.Foliate",
     "org.gnome.baobab": "org.gnome.baobab",
-    "org.gnome.DiskUtility": "org.gnome.DiskUtility",
+    "org.gnome.DiskUtility": "gnome-disks",
     "com.github.tchx84.Flatseal": "com.github.tchx84.Flatseal",
     "com.moonlight_stream.Moonlight": "com.moonlight_stream.Moonlight",
     "sidra": "sidra",
@@ -347,6 +347,9 @@ def apps():
             kv.get("moonlight") == "moonlight-qt" and "com.moonlight_stream.Moonlight" not in flathub_apps()[1], str(kv))
 
     for desktop, cls in LAUNCHED.items():
+        # A key press, since the launches alone are no input to the session,
+        # which locks itself after a few minutes idle.
+        keys("shift")
         as_owner(f"hyprctl dispatch 'hl.dsp.exec_cmd(\"gtk-launch {desktop}\")' >/dev/null")
         opened = wait_for(desktop, lambda: [c for c in clients() if c.split("|")[0].lower() == cls.lower()], 60)
         if opened:
@@ -378,6 +381,8 @@ def apps():
               "systemctl start kiln-flatpaks.service")
     kept = "re.sonny.Junction" not in flathub_apps()[1]
     t.check("apps: an uninstalled Flathub app stays uninstalled", kept)
+    # Back as it was, so the check can run again on this install.
+    t.console("flatpak install --system --noninteractive flathub re.sonny.Junction >/dev/null")
 
 
 def notifications():
