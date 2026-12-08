@@ -10,9 +10,10 @@
 // - Zen Browser's release: the version in packages/zen-browser's spec and
 //   its sources file, with each architecture's tarball digest.
 // - Sidra's version, from its author's RPM repository (Containerfile).
+// - Luciole's release tag, in packages/luciole's spec.
 //
 // Not tracked, on purpose:
-// - packages/*.spec, but for Zen's, which is kiln's own repackaging. Each is translated from Omarchy's PKGBUILD at the
+// - packages/*.spec, but for Zen's and Luciole's, which kiln writes itself. Each is translated from Omarchy's PKGBUILD at the
 //   release kiln pins, with that PKGBUILD's source pin kept
 //   (docs/differences-from-omarchy.md), and several carry a vendor tarball
 //   made from that exact version. They move when the Omarchy pin moves, by
@@ -68,14 +69,18 @@
       "versioningTemplate": "rpm"
     },
     {
-      // A spec's version:
-      //   # renovate: datasource=github-releases depName=OWNER/REPO
+      // A spec's version, for the specs kiln writes itself rather than
+      // translating from Omarchy:
+      //   # renovate: datasource=github-releases depName=OWNER/REPO [extractVersion=REGEX]
       //   Version:        1.25.1b
+      // Luciole's sources file holds the digest of the tag's archive, which
+      // Renovate can't compute: its update fails the build until the digest
+      // is replaced by hand.
       "customType": "regex",
-      "description": "Zen Browser's release, in its spec",
-      "managerFilePatterns": ["/^packages/zen-browser/zen-browser\\.spec$/"],
+      "description": "Versions of the specs kiln writes",
+      "managerFilePatterns": ["/^packages/(zen-browser/zen-browser|luciole/luciole)\\.spec$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nVersion:\\s+(?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\nVersion:\\s+(?<currentValue>\\S+)"
       ],
       "versioningTemplate": "loose"
     },
