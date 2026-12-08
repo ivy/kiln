@@ -205,6 +205,11 @@ mesa-vulkan-drivers
 intel-media-driver
 ffmpeg
 noopenh264
+# Intel's Video Processing Library and its GPU runtime, as Omarchy's
+# install/hardware/intel/video-acceleration.sh installs them; libvpl only
+# recommends the runtime.
+libvpl
+intel-vpl-gpu-rt
 xorg-x11-server-Xwayland
 # Wireless, audio and camera firmware not in linux-firmware itself
 iwlwifi-mld-firmware
