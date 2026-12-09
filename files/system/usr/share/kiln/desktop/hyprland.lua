@@ -68,3 +68,41 @@ hl.layer_rule({
   },
   no_anim = true,
 })
+
+-- Panels that declare HDR only in their EDID's DisplayID 2.0 blocks, which the
+-- image's libdisplay-info doesn't read, so Hyprland takes them for SDR panels
+-- (docs/upstream-issues.md). Each gets the capabilities it declares, and a
+-- fullscreen HDR app switches it to HDR (render:cm_auto_hdr). A rule naming a
+-- panel replaces the rule for every output rather than adding to it, so every
+-- rule for all outputs (monitors.lua's) is copied to each panel's.
+local hdr_panels = {
+  -- Dell XPS 13 DX13260: Sharp LQ134Z1, PQ and BT.2020, 500 cd/m² at full and
+  -- 10% coverage, 0.25 cd/m² minimum.
+  ["desc:Sharp Corporation 0x15DD"] = {
+    supports_wide_color = 1,
+    supports_hdr = 1,
+    max_luminance = 500,
+    max_avg_luminance = 500,
+    min_luminance = 0.25,
+    -- Not a workaround: HDR's PQ bands at 8 bits, and the panel takes 10.
+    bitdepth = 10,
+  },
+}
+local monitor = hl.monitor
+hl.monitor = function(rule)
+  monitor(rule)
+  if rule.output ~= "" then
+    return
+  end
+  for output, capabilities in pairs(hdr_panels) do
+    local panel_rule = {}
+    for key, value in pairs(rule) do
+      panel_rule[key] = value
+    end
+    for key, value in pairs(capabilities) do
+      panel_rule[key] = value
+    end
+    panel_rule.output = output
+    monitor(panel_rule)
+  end
+end
