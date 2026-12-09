@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lets rootful podman's containers reach the network. Their traffic is routed
+# from a podman bridge (podman0, and podmanN for networks made later) to the
+# uplink, and ufw denies routed traffic by default; netavark's own nftables
+# rules don't lift ufw's. Only outbound: a port a container publishes stays
+# closed, as ufw-docker keeps Docker's. Rootless podman routes nothing through
+# here. Runs once, into the running firewall.
+set -euo pipefail
+
+ufw route allow in on podman+ comment 'kiln: podman containers to the network'
