@@ -137,3 +137,19 @@ On an encrypted root found by `systemd-gpt-auto-generator` (no `/etc/crypttab`, 
 Workaround: kiln's dracut module `kiln-unlock` (`files/system/usr/lib/dracut/modules.d/90kiln-unlock`) puts two drop-ins in the initramfs only. `dev-gpt\x2dauto\x2droot.device` gets `JobRunningTimeoutSec=infinity`, so the root waits as long as the prompt does. Without the timeout, a root that never appears would wait forever, so `systemd-cryptsetup@root.service` gets `OnFailure=emergency.target`: a failed unlock ends the boot. `systemd.default_device_timeout_sec=infinity` on the command line would also lift the timeout, but it applies after switch-root as well, to every device.
 
 Upstream fix: lift the timeout on the device the mount waits on when the root turns out to be encrypted, and fail that wait when `systemd-cryptsetup@root.service` fails. Lifting it unconditionally in the generator would make a missing unencrypted root wait forever, since the generator can't tell at that point whether the root is encrypted. Not reported yet; systemd's tracker had no report of it on 2026-12-07, and its `main` at `b8ce6675e9` behaves the same.
+
+## libdisplay-info (≤ `9f6f48a`): HDR declared only in a DisplayID 2.0 block goes undetected
+
+The Dell XPS 13 DX13260's panel (Sharp LQ134Z1, `Sharp Corporation 0x15DD`) has an EDID of a base block and a DisplayID 2.0 extension, with no CTA-861 data. It declares its HDR support in the DisplayID blocks:
+- The Display Interface Features block (0x26) gives 8 and 10 bpc, sRGB, and BT.2020 with SMPTE ST 2084 (PQ).
+- The Display Parameters block (0x21) gives 500 cd/m² at full and 10% coverage, and a 0.25 cd/m² minimum.
+
+libdisplay-info recognises both blocks but decodes neither. `di_info_get_hdr_static_metadata()` and `di_info_get_supported_signal_colorimetry()` build their answers from CTA-861 blocks alone (`derive_hdr_static_metadata` in `info.c`), so they report no PQ and no BT.2020. Hyprland 0.57.2 takes `supportsHDR()` and `supportsWideColor()` from them (`src/output/Monitor.cpp`): `hyprctl monitors all` shows `hdr: no` and `bt2020: no`, and a fullscreen HDR video never switches the panel to HDR. The kernel side is ready: the eDP connector exposes `HDR_OUTPUT_METADATA` and `Colorspace`. Fedora ships libdisplay-info 0.3.0, and upstream `main` at `9f6f48a` (2026-11-26) behaves the same. libdisplay-info issue #52 reports this on the XPS 13 9340/9345/9350 OLED too.
+
+Workaround: kiln `065c416`. `/usr/share/kiln/desktop/hyprland.lua` wraps `hl.monitor` so that every rule for all outputs is copied to a rule for this panel with what it declares: `supports_hdr`, `supports_wide_color` and the three luminances. A rule naming a panel replaces the rule for every output rather than adding to it, hence the copy.
+
+Upstream fix: [libdisplay-info MR !210](https://gitlab.freedesktop.org/emersion/libdisplay-info/-/merge_requests/210), "Parse DisplayID 2.0 Display Interface Features for HDR". It was open and unmerged at `aa9bbab` (2026-05-29), and conflicts with `main`. On this panel's EDID it reports PQ and BT.2020 (both false on `main`) but leaves every luminance at 0, because it doesn't read block 0x21.
+
+Removing the workaround:
+1. When a libdisplay-info with !210 reaches Fedora's package, drop `supports_hdr` and `supports_wide_color` from the panel's entry. On the XPS, `hyprctl monitors all` should show `hdr: yes` and `bt2020: yes` without them.
+2. When libdisplay-info also reads block 0x21's luminances, drop the luminances. Hyprland then reads them itself, and with the panel's entry empty the whole wrapper goes.
