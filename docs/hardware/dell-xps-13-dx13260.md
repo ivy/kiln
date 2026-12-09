@@ -153,7 +153,7 @@ Source: `dnf repoquery --releasever=45` against the Fedora 45 repositories on 20
 | Thermal and power daemons | `thermald`, `intel_lpmd` and `power-profiles-daemon` active | `measured` |
 | Watchdog | `iTCO_wdt` | `measured` |
 | NPU | `intel_vpu` with `vpu_50xx_v1.bin`, `/dev/accel/accel0` | `measured` |
-| Thunderbolt / USB4 | `thunderbolt` binds both DMA controllers; nothing attached yet | `measured` |
+| Thunderbolt / USB4 | `thunderbolt` binds both DMA controllers; a USB4 host at the other end of a cable links at 10 Gb/s on each of two lanes, and `thunderbolt_net` moved 10.5 Gb/s in and 11.4 to 12.4 Gb/s out with `iperf3` ([how-to](../how-to/share-the-network-over-thunderbolt.md)) | `measured` |
 | Firmware updates | fwupd sees an ESRT System Firmware entry (1.6.0) and other updatable devices; LVFS offers nothing | `measured` |
 
 The sections below give the evidence for each row.
@@ -364,7 +364,7 @@ Hardware under Fedora 45 (kernel 7.3.6; measured on 7.3.7):
 - [x] Power daemons: `systemctl status thermald intel_lpmd` both active without errors. Done.
 - [x] Charge limits: check whether `/sys/class/power_supply/BAT0/charge_control_end_threshold` exists and accepts a write. Done: it exists and reads fail with `ENXIO`.
 - [x] Watchdog: `cat /sys/class/watchdog/watchdog0/identity`. Done: `iTCO_wdt`.
-- [ ] Thunderbolt: `boltctl list` with a dock or USB4 device attached.
+- [ ] Thunderbolt: `boltctl list` with a dock or USB4 device attached. Partly: a USB4 host at the other end of a cable isn't a bolt device, so `boltctl list` stays empty and the link needs no authorisation; no dock yet.
 
 ## Where Dell's documentation differs from the order's description
 
