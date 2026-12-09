@@ -476,6 +476,15 @@ RUN cd /var/tmp/noctalia-icons \
 FROM rootfs AS rootfs-split
 COPY --from=sdboot-signed /out/ /usr/lib/systemd/boot/efi/
 COPY --from=noctalia-icons /out/ /usr/share/kiln/noctalia-assets/
+# Font caches that are still valid on a device. Rechunking moves the times of
+# the font directories (bin/kiln-build), which makes the caches fc-cache
+# wrote stale, and every first font lookup then scans every font: a second at
+# boot in Plymouth (kiln#142). At time 0, which rechunking keeps, fontconfig
+# takes the image's caches over any user's (fccache.c, "special take care of
+# OSTree").
+RUN --network=none find /usr/share/fonts /usr/share/X11/fonts -type d -exec touch -d @0 {} + \
+    && fc-cache --system-only --really-force \
+    && touch -d @0 /usr/lib/fontconfig/cache/*
 RUN --network=none mkdir /var/tmp/kernel \
     && bootc container split-kernel-and-rootfs --rootfs / --output /var/tmp/kernel \
     && rm -rf /var/tmp/kernel \
