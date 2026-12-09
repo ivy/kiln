@@ -539,10 +539,10 @@ def verify(manifest, track):
     check("the owner's home is no longer re-owned at every boot", "owner-home-rules=0/ivy" in out)
     check("the NFS client isn't started at boot", "nfs-client=inactive" in out)
     check("the owner has subordinate UIDs and GIDs", "subids=1/1" in out,
-          (re.search(r"subids=\S*", out) or [""])[0])
+          (re.search(r"(?m)^kiln> (subids=\S*)", out) or ["", ""])[1])
     # Its own UID, then the subordinate range: two lines.
     check("rootless podman maps a whole user namespace", "rootless-maps=2" in out,
-          (re.search(r"rootless-maps=\S*", out) or [""])[0])
+          (re.search(r"(?m)^kiln> (rootless-maps=\S*)", out) or ["", ""])[1])
     # Six from private networks, and the tailnet's two for IPv4 and IPv6.
     rules = re.search(r"sunshine-rules=(\d+)", out)
     check("Sunshine's ports are open to the LAN and the tailnet", rules is not None and int(rules[1]) >= 8,

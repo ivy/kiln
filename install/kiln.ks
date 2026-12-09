@@ -320,7 +320,9 @@ Wants=ufw.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/sbin/ufw allow 22/tcp comment kiln-bootstrap
+# The lock kiln's firewall units share: ufw rewrites its rules files whole,
+# so two at once can lose a rule.
+ExecStart=/usr/bin/flock /run/kiln-ufw.lock /usr/sbin/ufw allow 22/tcp comment kiln-bootstrap
 Restart=on-failure
 RestartSec=5s
 

@@ -6,7 +6,9 @@ Before=ufw.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/kiln/omarchy-firewall
+# ufw rewrites its rules files whole, so two at once can lose a rule; every
+# kiln unit that calls ufw takes this lock.
+ExecStart=/usr/bin/flock /run/kiln-ufw.lock /usr/libexec/kiln/omarchy-firewall
 ExecStartPost=/usr/bin/install -D -m 0644 /dev/null /var/lib/kiln/omarchy-firewall.done
 
 [Install]
