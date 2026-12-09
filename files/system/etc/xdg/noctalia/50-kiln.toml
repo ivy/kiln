@@ -104,6 +104,9 @@ left = "exec vicinae toggle"
 
 [widget.tray]
 hidden = ["vicinae"]
+# An app's own tray picture gives way to its ICON-symbolic, drawn in the bar's
+# colour, where the image has one (image/noctalia-icons/draw.py).
+icon_type = "symbolic"
 
 # The dock (docs/dock-and-app-icons.md) shows on an empty workspace and hides
 # once it has windows, so it never takes room from a tiled window. It floats

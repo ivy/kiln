@@ -78,3 +78,20 @@ icons["power"] = '<path d="M7.5 6.5 A8 8 0 1 0 16.5 6.5"/>' + ln(12, 3, 12, 11)
 for name, body in icons.items():
     (OUT / f"{name}.svg").write_text(svg(body))
 print(" ".join(sorted(icons)))
+
+# Tray icons for apps that hand the tray a picture of their own. Noctalia's tray
+# (icon_type = "symbolic" in 50-kiln.toml) matches the item to its desktop entry
+# and draws ICON-symbolic in the bar's colour, so each is named for the entry's
+# Icon=. They go to tray/, which patch-font.py doesn't read, and into hicolor.
+tray = {
+    # 1Password: a keyhole in a ring.
+    "1password-symbolic": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="10" r="2"/>' + ln(12, 12, 12, 15.5),
+    # Sunshine: a sun rising over the horizon.
+    "dev.lizardbyte.app.Sunshine-symbolic": (ln(3, 18, 21, 18) + '<path d="M7 18 A5 5 0 0 1 17 18"/>'
+                                             + ln(12, 10.5, 12, 8) + ln(16.6, 12.6, 18.4, 10.8)
+                                             + ln(7.4, 12.6, 5.6, 10.8)),
+}
+(OUT / "tray").mkdir(exist_ok=True)
+for name, body in tray.items():
+    (OUT / "tray" / f"{name}.svg").write_text(svg(body))
+print(" ".join(sorted(tray)))

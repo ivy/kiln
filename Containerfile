@@ -464,7 +464,8 @@ RUN cd /var/tmp/noctalia-icons \
     && mkdir -p /out/fonts \
     && cp /usr/share/noctalia/assets/fonts/tabler.json /out/fonts/ \
     && python3 patch-font.py /usr/share/noctalia/assets/fonts/noctalia-tabler.ttf \
-         /out/fonts/tabler.json svg /out/fonts/noctalia-tabler.ttf
+         /out/fonts/tabler.json svg /out/fonts/noctalia-tabler.ttf \
+    && mkdir -p /tray && cp svg/tray/*.svg /tray/
 
 # The rootfs as installed: signed systemd-boot, and no kernel or initramfs,
 # which live in the UKI. The split moves them by rename, so its output must be
@@ -472,6 +473,11 @@ RUN cd /var/tmp/noctalia-icons \
 FROM rootfs AS rootfs-split
 COPY --from=sdboot-signed /out/ /usr/lib/systemd/boot/efi/
 COPY --from=noctalia-icons /out/ /usr/share/kiln/noctalia-assets/
+# The bar's tray icons for apps that draw their own (image/noctalia-icons/). The
+# icon cache is rewritten so it lists them: Noctalia, like GTK, trusts a cache
+# over a directory no newer than it.
+COPY --from=noctalia-icons /tray/ /usr/share/icons/hicolor/scalable/apps/
+RUN --network=none gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # Font caches that are still valid on a device. Rechunking moves the times of
 # the font directories (bin/kiln-build), which makes the caches fc-cache
 # wrote stale, and every first font lookup then scans every font: a second at

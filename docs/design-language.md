@@ -38,6 +38,7 @@ A state is never shown by colour alone: an icon or a word goes with it.
 
 - Icons are the mark's line: one weight, round caps and joins, straight segments and gentle angles, in `accent` on dark surfaces.
 - Status icons sit on a 24-unit grid. A level (signal, volume, charge) is shown by how many parts are lit, and the unlit parts are drawn as hairlines rather than in a fainter colour, so they survive a one-colour icon font.
+- Tray icons are status icons too. An app that hands the tray its own picture gets a symbolic icon in the mark's line, named for its desktop entry's icon, which the bar tints like the rest (`image/noctalia-icons/draw.py`).
 - App icons and the dock follow [dock-and-app-icons.md](dock-and-app-icons.md): rounded tiles tinted from each app's accent, layered horizon shapes across the lower part, and one symbol. They are installed as the Kiln icon theme; apps without one keep Yaru's purple icons.
 - Generated art starts from [art/style.md](../art/style.md) and is kept with a record of how it was made ([art/README.md](../art/README.md)).
 
