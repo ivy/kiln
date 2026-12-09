@@ -392,7 +392,8 @@ RUN systemctl enable cups.service avahi-daemon.service docker.socket \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \
       kiln-dell-ish-firmware-stage.service kiln-dell-ish-firmware.service \
       kiln-unattended-boot.service var-swap-swapfile.swap kiln-update.timer \
-      kiln-owner-home.service kiln-sunshine-firewall.service \
+      kiln-owner-home.service kiln-sunshine-firewall.service kiln-thunderbolt-firewall.service \
+    && chmod 0600 /usr/lib/NetworkManager/system-connections/*.nmconnection \
     && systemctl disable nfs-client.target \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
       bootc-fetch-apply-updates.service flatpak-add-fedora-repos.service \

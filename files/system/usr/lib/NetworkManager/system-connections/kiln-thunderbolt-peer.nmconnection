@@ -1,0 +1,21 @@
+# A Thunderbolt or USB4 cable to another computer (thunderbolt_net) shares this
+# machine's network with that computer: NetworkManager gives the peer an
+# address and DNS over DHCP (dnsmasq) and masquerades its traffic out of
+# whichever connection carries the default route. The firewall lets the peer's
+# DHCP, DNS and forwarded traffic through (/usr/libexec/kiln/thunderbolt-firewall).
+[connection]
+id=Thunderbolt peer
+uuid=969eb2f9-ab49-4f77-84ef-24dd9b5f2ef3
+type=ethernet
+autoconnect=true
+
+[match]
+interface-name=thunderbolt*
+
+[ethernet]
+
+[ipv4]
+method=shared
+
+[ipv6]
+method=link-local

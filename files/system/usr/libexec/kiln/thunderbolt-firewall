@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lets a computer on the other end of a Thunderbolt or USB4 cable use this
+# machine's network (/usr/lib/NetworkManager/system-connections/
+# kiln-thunderbolt-peer.nmconnection): DHCP and DNS from dnsmasq, and its
+# traffic forwarded to the uplink. Runs once, into the running firewall.
+set -euo pipefail
+
+ufw allow in on thunderbolt+ proto udp to any port 67 comment 'kiln: thunderbolt peer dhcp'
+ufw allow in on thunderbolt+ to any port 53 comment 'kiln: thunderbolt peer dns'
+ufw route allow in on thunderbolt+ comment 'kiln: thunderbolt peer to the uplink'

@@ -238,6 +238,9 @@ intel-compute-runtime
 NetworkManager-wifi
 NetworkManager-bluetooth
 NetworkManager-config-connectivity-fedora
+# The DHCP and DNS server NetworkManager runs for a shared connection, such as
+# a Thunderbolt peer's (/usr/lib/NetworkManager/system-connections)
+dnsmasq
 wireguard-tools
 # Media playback in the file manager, previews and browser
 gstreamer1-plugins-good
