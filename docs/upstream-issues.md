@@ -152,4 +152,4 @@ Upstream fix: [libdisplay-info MR !210](https://gitlab.freedesktop.org/emersion/
 
 Removing the workaround:
 1. When a libdisplay-info with !210 reaches Fedora's package, drop `supports_hdr` and `supports_wide_color` from the panel's entry. On the XPS, `hyprctl monitors all` should show `hdr: yes` and `bt2020: yes` without them.
-2. When libdisplay-info also reads block 0x21's luminances, drop the luminances. Hyprland then reads them itself, and with the panel's entry empty the whole wrapper goes.
+2. When libdisplay-info also reads block 0x21's luminances, drop the luminances. Hyprland then reads them itself. The panel's entry is left with `bitdepth = 10`, which is kiln's choice for the panel, not part of the workaround, so it moves to wherever kiln then keeps per-panel settings, and the wrapper goes.

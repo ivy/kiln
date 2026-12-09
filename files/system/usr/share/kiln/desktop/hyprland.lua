@@ -84,6 +84,8 @@ local hdr_panels = {
     max_luminance = 500,
     max_avg_luminance = 500,
     min_luminance = 0.25,
+    -- Not a workaround: HDR's PQ bands at 8 bits, and the panel takes 10.
+    bitdepth = 10,
   },
 }
 local monitor = hl.monitor
