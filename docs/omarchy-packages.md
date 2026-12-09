@@ -6,10 +6,10 @@ Every package Omarchy v4.0.4 installs, from `install/omarchy-base.packages` (147
 
 | action | base | other | total |
 |---|---|---|---|
-| install | 117 | 24 | 141 |
+| install | 113 | 24 | 137 |
 | substitute | 6 | 18 | 24 |
-| build | 17 | 0 | 17 |
-| drop | 2 | 0 | 2 |
+| build | 16 | 0 | 16 |
+| drop | 7 | 0 | 7 |
 | skip-arch-only | 4 | 9 | 13 |
 | skip-hardware | 1 | 6 | 7 |
 | **all** | **147** | **57** | **204** |
@@ -48,9 +48,9 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `cups-filters` | arch extra | `cups-filters` 2.0.1 (Fedora; x86_64, aarch64) | install |  |
 | `cups-pk-helper` | arch extra | `cups-pk-helper` 0.2.7 (Fedora; x86_64, aarch64) | install |  |
 | `ddcutil` | arch extra | `ddcutil` 2.2.1 (Fedora; x86_64, aarch64) | install |  |
-| `docker` | arch extra | `moby-engine` 29.8.2 (Fedora; x86_64, aarch64) | install | Fedora's Docker engine is `moby-engine` (provides `docker`); `docker-cli` provides `/usr/bin/docker`. |
-| `docker-buildx` | arch extra | `docker-buildx` 0.38.0 (Fedora; x86_64, aarch64) | install |  |
-| `docker-compose` | arch extra | `docker-compose` 5.6.0 (Fedora; x86_64, aarch64) | install |  |
+| `docker` | arch extra | `moby-engine` 29.8.2 (Fedora; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
+| `docker-buildx` | arch extra | `docker-buildx` 0.38.0 (Fedora; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
+| `docker-compose` | arch extra | `docker-compose` 5.6.0 (Fedora; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
 | `dosfstools` | arch core | `dosfstools` 4.2 (Fedora; x86_64, aarch64) | install |  |
 | `dotnet-runtime` | arch extra | `dotnet-runtime-10.0` 10.0.4 (Fedora; x86_64, aarch64) | install | Arch tracks 10.0; Fedora versions the name. |
 | `dua-cli` | arch extra | `dua-cli` 2.38.1 (Fedora; x86_64, aarch64) | install |  |
@@ -92,7 +92,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `jq` | arch extra | `jq` 1.8.1 (Fedora; x86_64, aarch64) | install |  |
 | `kdenlive` | arch extra | `kdenlive` 26.08.1 (Fedora; x86_64, aarch64) | install |  |
 | `kernel-modules-hook` | arch extra | none | skip-arch-only | Keeps the running kernel's modules after a pacman kernel upgrade; ostree deployments never remove the booted kernel's modules. |
-| `lazydocker` | arch extra | `lazydocker` 0.23.3 (COPR atim/lazydocker; x86_64, aarch64) | install | COPR atim/lazydocker, **stale**: 0.23.3 (fc41 build) vs Arch's 0.25.2. |
+| `lazydocker` | arch extra | `lazydocker` 0.23.3 (COPR atim/lazydocker; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
 | `lazygit` | arch extra | `lazygit` 0.47.2 (COPR atim/lazygit; x86_64, aarch64) | install | COPR atim/lazygit, **stale**: 0.47.2 (fc43 build) vs Arch's 0.66.2. |
 | `less` | arch core | `less` 704 (Fedora; x86_64, aarch64) | install |  |
 | `libsecret` | arch core | `libsecret` 0.21.8.2 (Fedora; x86_64, aarch64) | install |  |
@@ -157,7 +157,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `tzupdate` | omarchy repo | none | build | Sets the timezone from geolocation (cdown/tzupdate 3.1.0, in Omarchy's repo for both arches); kiln#27. |
 | `udiskie` | arch extra | `udiskie` 2.7.0 (Fedora; x86_64, aarch64) | install |  |
 | `ufw` | arch extra | `ufw` 0.35 (Fedora; x86_64, aarch64) | install | Fedora Atomic ships firewalld; kiln has to pick one. |
-| `ufw-docker` | omarchy repo | none | build | Shell script (chaifeng/ufw-docker) that lets ufw govern Docker's published ports; kiln#28. |
+| `ufw-docker` | omarchy repo | none | drop | Shell script (chaifeng/ufw-docker) that lets ufw govern Docker's published ports; kiln has no Docker; containers are Fedora's podman. |
 | `unzip` | arch extra | `unzip` 6.0 (Fedora; x86_64, aarch64) | install |  |
 | `usage` | arch extra | none | build | jdx/usage (6.12.1 in Arch extra), the CLI-spec tool mise uses for completions; not in Fedora or the jdxcode/mise COPR; kiln#29. |
 | `uwsm` | arch extra | `uwsm` 0.27.0 (COPR lionheartp/Hyprland; x86_64, aarch64) | install | COPR lionheartp/Hyprland. |
@@ -270,7 +270,7 @@ Not in either of Omarchy's lists, because Arch's base system has them; found by 
 ## Findings
 
 - **quickshell** is `build` because Fedora 44's 0.2.1 snapshot breaks Omarchy's shell ([spike](spikes/omarchy-shell-on-fedora.md)). The lionheartp/Hyprland COPR kiln already uses now ships `quickshell-0.3.2-3.git.20261017.2b4501a` for both arches, the same commit as Omarchy's rc/edge package (`0.3.2.r7.g2b4501a`). kiln#24 should decide whether that is good enough before building.
-- **lazygit and lazydocker** are only in COPRs, and the atim builds are stale: lazygit 0.47.2 against Arch's 0.66.2, lazydocker 0.23.3 against 0.25.2. Other COPRs carry them, but none is obviously maintained.
+- **lazygit** is only in COPRs, and the atim build is stale: 0.47.2 against Arch's 0.66.2. Other COPRs carry them, but none is obviously maintained.
 - **pinta** is in Fedora but at 1.7.1 (GTK3, 2021); Omarchy ships 3.1.2. That makes Flathub the substitute, along with `localsend` and `obsidian`. omadora already installs LocalSend from Flathub.
 - **gnome-themes-extra** and **webp-pixbuf-loader** are not in Fedora 44. The substitutes (`adw-gtk3-theme`, `glycin-loaders`) are untested against Omarchy's theme settings and image previews.
 - **Firewall and NetworkManager**: Omarchy uses `ufw` (plus `ufw-docker`) and NetworkManager; Fedora Atomic defaults to firewalld, and omadora swaps NetworkManager for iwd + systemd-networkd. Both packages are available, but kiln still has to choose.

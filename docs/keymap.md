@@ -229,7 +229,7 @@ This is every binding in effect on kiln. Source is the Omarchy v4.0.4 file (`til
 | Super+Alt+Return | Terminal with tmux | apps | — |
 | Super+Ctrl+Return | Herdr | apps | — |
 | Super+Shift+M / Super+Shift+Alt+M | Spotify / cliamp | apps | — |
-| Super+Shift+D | Docker TUI | apps | — |
+| Super+Shift+D | Nothing: kiln unbinds Omarchy's Docker TUI, as it has no Docker | kiln | — |
 | Super+Shift+G | Signal | apps | — |
 | Super+Shift+O | Obsidian | apps | — |
 | Super+Shift+W | Omawrite | apps | — |

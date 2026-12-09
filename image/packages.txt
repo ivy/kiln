@@ -95,9 +95,6 @@ btrfs-progs
 zram-generator
 
 # Containers
-moby-engine
-docker-buildx
-docker-compose
 qemu-user-static
 qemu-user-binfmt
 
@@ -140,7 +137,6 @@ telnet
 inotify-tools
 inxi
 jq
-lazydocker
 lazygit
 less
 man-db

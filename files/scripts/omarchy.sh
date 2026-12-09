@@ -108,6 +108,9 @@ package_settings() {
   install -d /etc/omarchy-staging
   cp -a etc/. /etc/omarchy-staging/
   rm -rf /etc/omarchy-staging/limine-entry-tool.d /etc/omarchy-staging/mkinitcpio.conf.d
+  # kiln has no Docker (docs/differences-from-omarchy.md).
+  rm -rf /etc/omarchy-staging/docker /etc/omarchy-staging/systemd/system/docker.service.d
+  rm -f /etc/omarchy-staging/systemd/resolved.conf.d/20-docker-dns.conf
   if [[ ${CARCH} == aarch64 ]]; then
     rm -rf /etc/omarchy-staging/systemd/oomd.conf.d
     rm -f /etc/omarchy-staging/systemd/zram-generator.conf /etc/omarchy-staging/tmpfiles.d/omarchy-zswap.conf
@@ -136,6 +139,7 @@ EOF
 
   install -d /etc/skel/.local/share/applications
   cp applications/*.desktop /etc/skel/.local/share/applications/
+  rm -f /etc/skel/.local/share/applications/Docker.desktop
   if compgen -G 'applications/hidden/*.desktop' >/dev/null; then
     cp applications/hidden/*.desktop /etc/skel/.local/share/applications/
   fi

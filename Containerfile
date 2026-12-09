@@ -102,11 +102,6 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/tzupdate /packages/tzupdate
 RUN /packages/rpmbuild tzupdate /out
 
-FROM ${BUILDER} AS pkg-ufw-docker
-COPY packages/rpmbuild /packages/rpmbuild
-COPY packages/ufw-docker /packages/ufw-docker
-RUN /packages/rpmbuild ufw-docker /out
-
 FROM ${BUILDER} AS pkg-usage
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/usage /packages/usage
@@ -156,7 +151,6 @@ COPY --from=pkg-ttf-firacode-nerd-mono /out/RPMS/ /ttf-firacode-nerd-mono/
 COPY --from=pkg-ttf-jetbrains-mono-nerd-basic /out/RPMS/ /ttf-jetbrains-mono-nerd-basic/
 COPY --from=pkg-ttfx /out/RPMS/ /ttfx/
 COPY --from=pkg-tzupdate /out/RPMS/ /tzupdate/
-COPY --from=pkg-ufw-docker /out/RPMS/ /ufw-docker/
 COPY --from=pkg-usage /out/RPMS/ /usage/
 COPY --from=pkg-zen-browser /out/RPMS/ /zen-browser/
 
@@ -188,7 +182,7 @@ RUN --mount=type=tmpfs,target=/run \
     && dnf -y config-manager setopt \
          'rpmfusion-free*.includepkgs=ffmpeg,ffmpeg-libs,libavdevice,x264-libs,x265-libs,libde265,vvdec-libs,vvenc-libs,libheif-freeworld,obs-studio-plugin-x264' \
          'rpmfusion-nonfree*.includepkgs=intel-media-driver,fdk-aac' \
-    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit atim/lazydocker quadratech188/vicinae scottames/ghostty; do \
+    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit quadratech188/vicinae scottames/ghostty; do \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
@@ -386,7 +380,7 @@ RUN grep -q 'hl.exec_cmd("omarchy-launch-shell")' /usr/share/omarchy/default/hyp
 # service adds as a remote, hands out its apps only for a token asked of an
 # authenticator on the session bus, so a system-wide install at boot fails
 # whenever it holds an app kiln names.
-RUN systemctl enable cups.service avahi-daemon.service docker.socket \
+RUN systemctl enable cups.service avahi-daemon.service \
       systemd-resolved.service NetworkManager.service power-profiles-daemon.service \
       sddm.service systemd-oomd.service ufw.service bluetooth.service \
       kiln-omarchy-firewall.service kiln-flatpaks.service tailscaled.service \

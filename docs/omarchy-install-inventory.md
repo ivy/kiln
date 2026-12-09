@@ -23,8 +23,8 @@ The packages themselves are built from PKGBUILDs in [omacom/omarchy-pkgs](https:
 | `config/ssh-keepalive.sh` | writes `/etc/ssh/ssh_config.d/20-omarchy-keepalive.conf` | image |
 | `config/docker.sh` | no-op; users are not added to the docker group | none |
 | `config/snapper.sh` | snapper config, timers, `limine-snapper-sync` | arch: bootc deployments and `bootc rollback` |
-| `config/enable-services.sh` | enables cups, avahi-daemon, linux-modules-cleanup, docker.socket, systemd-resolved, NetworkManager, power-profiles-daemon, sddm, systemd-oomd; masks NetworkManager-wait-online | image (`linux-modules-cleanup` is Arch's kernel-modules-hook: drop) |
-| `config/firewall.sh` | `ufw default deny incoming`, allow 53317 tcp/udp (LocalSend), docker DNS rules, `ufw-docker install`, `ENABLED=yes`, enables ufw | image: pre-generate the ufw config, or firewalld zone XML |
+| `config/enable-services.sh` | enables cups, avahi-daemon, linux-modules-cleanup, docker.socket, systemd-resolved, NetworkManager, power-profiles-daemon, sddm, systemd-oomd; masks NetworkManager-wait-online | image (`linux-modules-cleanup` is Arch's kernel-modules-hook: drop; `docker.socket` dropped, as kiln has no Docker) |
+| `config/firewall.sh` | `ufw default deny incoming`, allow 53317 tcp/udp (LocalSend), docker DNS rules, `ufw-docker install`, `ENABLED=yes`, enables ufw | image: pre-generate the ufw config, or firewalld zone XML; the Docker rules dropped, as kiln has no Docker |
 | `login/sddm.sh` | deletes the `pam_gnome_keyring.so` auth and password lines from `/etc/pam.d/sddm` | image |
 | `post-install/pacman.sh` | restores `/etc/pacman.conf` and mirrorlist; installs `etc-overrides/cups-cups-files.conf` to `/etc/cups/cups-files.conf` (0640 root:cups) | arch, except the cups file (image) |
 | `post-install/udev.sh`, `post-install/localdb.sh` | `udevadm` reload and trigger; `updatedb` | install-env |

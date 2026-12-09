@@ -1,49 +1,15 @@
 #!/usr/bin/env bash
 # Omarchy's firewall policy, install/config/firewall.sh at v4.0.4, applied on
 # the installed system: ufw has to probe the running kernel's netfilter, which
-# an image build has none of. ufw-docker's rules are installed with Omarchy's
-# own function, unchanged. kiln's own rules for remote access come last.
+# an image build has none of. Its Docker rules (the DNS allowances and
+# ufw-docker's) are left out, as kiln has no Docker. kiln's own rules for
+# remote access come last.
 set -euo pipefail
 
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow 53317/udp
 ufw allow 53317/tcp
-ufw allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
-ufw allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns'
-
-install_ufw_docker_rules() {
-  local shim_dir status ufw_docker_bin
-
-  ufw_docker_bin=$(command -v ufw-docker)
-  shim_dir=$(mktemp -d)
-  cat >"$shim_dir/ufw" <<'EOF'
-#!/bin/bash
-if [[ ${1:-} == "status" ]]; then
-  echo "Status: active"
-  exit 0
-fi
-
-exec /usr/bin/ufw "$@"
-EOF
-
-  # The packaged ufw-docker pins PATH internally, so run a temporary copy whose
-  # PATH can see the status shim above.
-  sed "0,/^PATH=/s#^PATH=.*#PATH=\"$shim_dir:/bin:/usr/bin:/sbin:/usr/sbin:/snap/bin/\"#" \
-    "$ufw_docker_bin" >"$shim_dir/ufw-docker"
-  chmod 755 "$shim_dir/ufw" "$shim_dir/ufw-docker"
-
-  if "$shim_dir/ufw-docker" install; then
-    status=0
-  else
-    status=$?
-  fi
-
-  rm -rf "$shim_dir"
-  return "$status"
-}
-
-install_ufw_docker_rules
 
 # kiln's own: SSH and mosh, on the Tailscale interface only. The rules name
 # the interface, so they hold before tailscaled has created it.
