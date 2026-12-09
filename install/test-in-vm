@@ -523,6 +523,9 @@ def verify(manifest, track):
     check("bootc booted the installed digest", f'"booted":"{manifest}"' in out)
     check("lockdown is integrity", "[integrity]" in out)
     check("the owner is in wheel", re.search(r"uid=\d+\(ivy\).*\(wheel\)", out) is not None)
+    owner = re.search(r"uid=(\d+)\(ivy\) gid=(\d+)", out)
+    check("the owner's UID and GID are a person's, 1000", owner is not None and owner.groups() == ("1000", "1000"),
+          owner[0] if owner else "")
     check("the password credential is removed", "credstore-files=0" in out)
     check("the home is a copy of /etc/skel", "skel-copied" in out)
     check("SDDM's last user is the owner", "[Last]" in out and "sddm 600" in out)

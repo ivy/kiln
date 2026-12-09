@@ -296,7 +296,10 @@ mkdir -p "${etc}/sysusers.d" "${etc}/tmpfiles.d" "${etc}/systemd/system/multi-us
 mkdir -p -m 0700 "${etc}/credstore"
 mkdir -p "${etc}/sddm.conf.d"
 printf '[Autologin]\nUser=%s\nSession=omarchy.desktop\n' "${OWNER}" >"${etc}/sddm.conf.d/kiln-autologin.conf"
-printf 'u %s - - /var/home/%s /bin/bash\nm %s wheel\n' "${OWNER}" "${OWNER}" "${OWNER}" >"${etc}/sysusers.d/kiln-owner.conf"
+# UID and GID 1000, a person's. Left to sysusers, the UID would come from the
+# system range, and tools that tell people from services by UID would take
+# the owner for a service.
+printf 'u %s 1000 - /var/home/%s /bin/bash\nm %s wheel\n' "${OWNER}" "${OWNER}" "${OWNER}" >"${etc}/sysusers.d/kiln-owner.conf"
 (umask 077 && printf %s "${hash}" >"${etc}/credstore/passwd.hashed-password.${OWNER}")
 printf '[Service]\nImportCredential=passwd.hashed-password.%s\n' "${OWNER}" \
   >"${etc}/systemd/system/systemd-sysusers.service.d/kiln-owner.conf"
