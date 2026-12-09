@@ -1,0 +1,19 @@
+[Unit]
+Description=Let a Thunderbolt peer use this machine's network through the firewall
+ConditionPathExists=!/var/lib/kiln/thunderbolt-firewall.done
+# The rules go into the running firewall: ufw is enabled by then, and a rule
+# added before ufw.service has loaded its chains fails.
+After=ufw.service kiln-omarchy-firewall.service
+Wants=ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/thunderbolt-firewall
+ExecStartPost=/usr/bin/install -D -m 0644 /dev/null /var/lib/kiln/thunderbolt-firewall.done
+# Other services create netfilter chains at boot too, and ufw fails if one
+# appears while it probes the kernel.
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
