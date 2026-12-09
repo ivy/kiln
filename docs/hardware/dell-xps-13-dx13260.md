@@ -136,7 +136,7 @@ Source: `dnf repoquery --releasever=45` against the Fedora 45 repositories on 20
 |---|---|---|
 | Graphics | `xe` with GuC 70.83.0, HuC 10.3.3, GSC 105.0.2.1397, DMC 2.36 | `measured` |
 | Panel self-refresh | Under Fedora's default, Panel Replay with Selective Update, the boot passphrase screen flickers; kiln limits the panel to PSR1, which stops it | `measured`, `report` |
-| Wi-Fi (BE211, `8086:e440`) | `iwlwifi` with `iwlmld`, firmware `c107`; 6 GHz 160 MHz HE link at 960 Mbit/s; EHT advertised, untested | `measured` |
+| Wi-Fi (BE211, `8086:e440`) | `iwlwifi` with `iwlmld`, firmware `c107`; on 6 GHz at 160 MHz, `iperf3` received 1049 Mbit/s over HE and 966 Mbit/s over EHT (802.11be) | `measured` |
 | Bluetooth (`8086:e476`) | `btintel_pcie`, firmware `ibt-00a0-01a1` 110-44.26; controller up | `measured` |
 | Speakers | Both CS35L56 load `spkid2` tuning and apply calibration; playback untested | `measured` |
 | Microphones | A capture device and PipeWire source exist; recording untested | `measured` |
@@ -352,7 +352,7 @@ Hardware under Fedora 45 (kernel 7.3.6; measured on 7.3.7):
 
 - [x] Display: flicker with defaults, on the boot passphrase screen only; gone under `xe.enable_psr=1 xe.enable_panel_replay=0`.
 - [ ] Display: compare battery draw under PSR1 and Panel Replay with `powertop` or `upower`.
-- [ ] Wi-Fi: associate on a Wi-Fi 7 access point; watch for receive stalls in EHT mode; record the firmware file `iwlwifi` loads. Partly: firmware `c107`; associated on Wi-Fi 6E only.
+- [ ] Wi-Fi: associate on a Wi-Fi 7 access point; watch for receive stalls in EHT mode; record the firmware file `iwlwifi` loads. Partly: firmware `c107`; associated with EHT at 160 MHz and received 966 Mbit/s without a stall over a 15-second `iperf3` run; a stall over hours of use is unwatched, and 320 MHz is untested.
 - [ ] Bluetooth: record the firmware file from `dmesg`; pair a device; suspend and resume. Partly: firmware `ibt-00a0-01a1`; pairing untested.
 - [ ] Audio: `dmesg | grep -i spkid` shows a speaker ID of 1, 2 or 3 and `Calibration applied`; reboot ten times and count `sof_sdw` probe failures with `-16`; test the headset jack and the internal microphones.
 - [x] Cameras: `ls /sys/bus/acpi/devices/` and `cat /sys/bus/acpi/devices/*/hid` for sensor IDs (`OVTI*`, `HIMX*`, `INTC10*`); check that `intel_ipu7`, `intel_cvs` and `usbio` bind; run `cam -l` and capture a frame with `cam -c 1 --capture=1`. Superseded: the camera is USB UVC; see [Cameras](#cameras).
