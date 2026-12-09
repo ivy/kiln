@@ -501,6 +501,9 @@ def verify(manifest, track):
                   "jq '[.tokens[] | select(.type == \"systemd-recovery\")] | length')",
                   "echo owner-home-rules=$(grep -c '^Z /var/home/' /etc/tmpfiles.d/kiln-owner.conf)/$(stat -c %U /var/home/ivy)",
                   "echo nfs-client=$(systemctl is-active nfs-client.target)",
+                  "echo subids=$(grep -c '^ivy:[0-9]*:65536$' /etc/subuid)/$(grep -c '^ivy:[0-9]*:65536$' /etc/subgid)",
+                  "echo rootless-maps=$(runuser -u ivy -- env XDG_RUNTIME_DIR=/run/user/$(id -u ivy) "
+                  "podman unshare cat /proc/self/uid_map | wc -l)",
                   "echo sunshine-rules=$(ufw status | grep -c 'kiln: sunshine')",
                   "echo flatpak-runs=$(journalctl -b -u kiln-flatpaks -o cat | grep -c '^Starting kiln-flatpaks')"
                   "/$(journalctl -b -u kiln-flatpaks -o cat | grep -c 'metered or not up')",
@@ -535,6 +538,11 @@ def verify(manifest, track):
     check("the disk has one recovery key", "recovery-slots=1" in out)
     check("the owner's home is no longer re-owned at every boot", "owner-home-rules=0/ivy" in out)
     check("the NFS client isn't started at boot", "nfs-client=inactive" in out)
+    check("the owner has subordinate UIDs and GIDs", "subids=1/1" in out,
+          (re.search(r"subids=\S*", out) or [""])[0])
+    # Its own UID, then the subordinate range: two lines.
+    check("rootless podman maps a whole user namespace", "rootless-maps=2" in out,
+          (re.search(r"rootless-maps=\S*", out) or [""])[0])
     # Six from private networks, and the tailnet's two for IPv4 and IPv6.
     rules = re.search(r"sunshine-rules=(\d+)", out)
     check("Sunshine's ports are open to the LAN and the tailnet", rules is not None and int(rules[1]) >= 8,

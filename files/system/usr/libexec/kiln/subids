@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Gives each person's account a range of subordinate UIDs and GIDs, as useradd
+# does when it makes one. A person's account is one with a UID within
+# login.defs' UID_MIN..UID_MAX or a home under /home or /var/home: the
+# installer's sysusers.d line leaves the owner's UID to systemd-sysusers, which
+# picks it from the system range.
+# systemd-sysusers, which makes the owner's account from the installer's
+# sysusers.d line, gives none, and rootless podman needs them. A range is the
+# next free one past every range already listed, SUB_UID_COUNT wide; an account
+# that has a range keeps it. Runs at every boot, so a later account gets one too.
+set -euo pipefail
+
+login_def() { awk -v key="$1" '$1 == key { print $2 }' /etc/login.defs; }
+
+# The first ID past every range in $1, and no lower than $2.
+next_free() {
+	awk -F: -v start="$2" '$2 + $3 > start { start = $2 + $3 } END { print start }' "$1"
+}
+
+uid_min=$(login_def UID_MIN)
+uid_max=$(login_def UID_MAX)
+
+while IFS=: read -r name _ uid _ _ home _; do
+	if ! ((uid >= uid_min && uid <= uid_max)) && [[ ${home} != /home/* && ${home} != /var/home/* ]]; then
+		continue
+	fi
+	for kind in uid gid; do
+		file=/etc/sub${kind}
+		[[ -e ${file} ]] || install -m 0644 /dev/null "${file}"
+		grep -q "^${name}:" "${file}" && continue
+		count=$(login_def "SUB_${kind^^}_COUNT")
+		start=$(next_free "${file}" "$(login_def "SUB_${kind^^}_MIN")")
+		end=$((start + count - 1))
+		if ((end > $(login_def "SUB_${kind^^}_MAX"))); then
+			echo "subids: no free ${kind} range for ${name} under SUB_${kind^^}_MAX" >&2
+			continue
+		fi
+		usermod "--add-sub${kind}s" "${start}-${end}" "${name}"
+		echo "subids: ${name} has ${kind}s ${start}-${end}"
+	done
+done </etc/passwd

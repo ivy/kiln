@@ -1,0 +1,13 @@
+[Unit]
+Description=Give people's accounts subordinate UIDs and GIDs for rootless containers
+Documentation=file:///usr/libexec/kiln/subids
+# After the accounts exist, and before anyone can log in and start podman.
+After=systemd-sysusers.service
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/subids
+
+[Install]
+WantedBy=multi-user.target
