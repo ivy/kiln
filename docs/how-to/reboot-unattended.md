@@ -23,6 +23,8 @@ sudo cryptsetup luksAddKey /dev/disk/by-partlabel/root /run/unattended-key
 
 `/run/unattended-key` is the new key, copied there root-only (`umask 077`) for the moment it takes. Delete it afterwards.
 
+The firmware must also boot without a key press. A Dell with "Adapter Warnings" on stops every boot on a charger below the shipped wattage and waits for a key, so the reboot never reaches the TPM unlock. [Install step 2](install-on-bare-metal.md#2-set-up-the-firmware) turns it off. Where it is still on, turn it off in Setup (F2), Advanced, or reboot unattended only on a full-power charger.
+
 ## Reboot
 
 Pipe the key to `arm --reboot` over SSH. It never touches the command line or a file outside `/run`:

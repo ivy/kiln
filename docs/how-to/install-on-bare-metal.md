@@ -47,11 +47,12 @@ Every change here can be undone in the same menus.
 Press F2 at power-on for firmware setup:
 
 1. **Advanced: turn on "IPv4 HTTP Support".** It's off by default, and HTTP boot entries don't appear without it.
-2. **Secure Boot: choose a route.** The installed system boots only if the firmware's db holds kiln's db certificate. Fedora's installer boots on Microsoft's certificates either way.
+2. **Advanced: turn off "Adapter Warnings".** On a charger below the shipped wattage, the warning stops every boot until someone presses a key, so an [unattended reboot](reboot-unattended.md) never reaches the disk unlock. Linux can't change this option on the XPS 13 ([hardware page](../hardware/dell-xps-13-dx13260.md#power-suspend-and-thermal)), so it's set here.
+3. **Secure Boot: choose a route.** The installed system boots only if the firmware's db holds kiln's db certificate. Fedora's installer boots on Microsoft's certificates either way.
    - **The keys can be cleared** (Expert Key Management, Custom Mode, delete all keys, leaving no platform key): the installer enrolls kiln's db, KEK and PK, keeps Microsoft's certificates, and Secure Boot is enforced from the first boot. Use this route when the firmware allows it.
    - **The keys can't be cleared**: turn Secure Boot off. The installer says so and installs, kiln boots unverified, and [step 8](#8-enroll-kilns-keys-if-secure-boot-was-off) enrolls the key afterwards. The XPS 13 at BIOS 1.6.0 takes this route: it refused "Delete All Keys" with Secure Boot on and off, and put Dell's platform key back.
    - **Secure Boot on with the factory keys**: the installer stops before erasing anything ("Secure Boot has the factory keys, so kiln wouldn't boot. Nothing was changed."). Come back here and pick one of the routes above.
-3. Save and exit.
+4. Save and exit.
 
 If it fails:
 
