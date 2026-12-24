@@ -1,0 +1,5 @@
+# OpenComic, the comic reader, which browses OPDS catalogues, from Flathub
+# (kiln#161). Uninstalling it is kept: flatpak preinstall does not install
+# it again.
+[Flatpak Preinstall app.opencomic.OpenComic]
+Branch=stable

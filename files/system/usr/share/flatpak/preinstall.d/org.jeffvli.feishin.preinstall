@@ -1,0 +1,5 @@
+# Feishin, the music client for Subsonic and Jellyfin servers, from Flathub
+# (kiln#161). Uninstalling it is kept: flatpak preinstall does not install
+# it again.
+[Flatpak Preinstall org.jeffvli.feishin]
+Branch=stable

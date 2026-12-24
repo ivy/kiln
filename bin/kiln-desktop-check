@@ -34,7 +34,7 @@ theme,relogin. Then, with kiln's bindings:
   sunshine  Sunshine runs with its web UI on this machine, and the Desktop
             app's prep and undo move the desktop to a headless output at the
             client's resolution and back
-  apps      kiln's eight Flathub apps install; images, PDF, audio, ebooks,
+  apps      kiln's eleven Flathub apps install; images, PDF, audio, ebooks,
             video and folders open in kiln's default apps; each viewer and
             tool opens a window; SUPER+SHIFT+F and the portal's Open dialog
             are Luciole, and Trash takes a file and gives it back; and a
@@ -353,7 +353,7 @@ def sunshine():
 
 def apps():
     named, _ = flathub_apps()
-    t.check("apps: the image names eight Flathub apps", len(named) == 8, " ".join(named))
+    t.check("apps: the image names eleven Flathub apps", len(named) == 11, " ".join(named))
     # The first boot's link is unmetered, so the dispatcher has started
     # installing them; a GNOME runtime and Electron take a while.
     done = wait_for("the Flathub apps", lambda: set(named) <= set(flathub_apps()[1]), 1800)
