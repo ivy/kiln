@@ -122,6 +122,8 @@ RUN /packages/rpmbuild zen-browser /out
 # commit; git checks the content against the commit's hash. Noctalia's own
 # git sources follow a branch and update themselves, so kiln's copy is a path
 # source instead (/etc/xdg/noctalia/50-kiln.toml).
+# The global menu's daemon runs on the system's Python, which has the D-Bus
+# modules it imports. The session's PATH can put the owner's own Python first.
 FROM ${BUILDER} AS noctalia-plugins
 # renovate: datasource=git-refs depName=https://github.com/noctalia-dev/community-plugins currentValue=main
 ARG COMMUNITY_PLUGINS_REF=7fd462061f11eee7423fa9a9c08a721537f090e7
@@ -131,7 +133,9 @@ RUN dnf -y --quiet install git-core \
     && git -C /src checkout -q FETCH_HEAD \
     && [ "$(git -C /src rev-parse HEAD)" = "${COMMUNITY_PLUGINS_REF}" ] \
     && mkdir -p /out \
-    && cp -a /src/global-menu /out/global-menu
+    && cp -a /src/global-menu /out/global-menu \
+    && sed -i 's|"python3 %s --data|"/usr/bin/python3 %s --data|' /out/global-menu/entries/service.luau \
+    && grep -qF '"/usr/bin/python3 %s --data' /out/global-menu/entries/service.luau
 
 FROM scratch AS rpms
 COPY --from=pkg-aether /out/RPMS/ /aether/
