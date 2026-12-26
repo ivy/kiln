@@ -6,17 +6,17 @@ Every package Omarchy v4.0.4 installs, from `install/omarchy-base.packages` (147
 
 | action | base | other | total |
 |---|---|---|---|
-| install | 113 | 24 | 137 |
+| install | 104 | 24 | 128 |
 | substitute | 6 | 18 | 24 |
-| build | 16 | 0 | 16 |
-| drop | 7 | 0 | 7 |
+| build | 13 | 0 | 13 |
+| drop | 19 | 0 | 19 |
 | skip-arch-only | 4 | 9 | 13 |
 | skip-hardware | 1 | 6 | 7 |
 | **all** | **147** | **57** | **204** |
 
 - **install**: the same software is packaged for Fedora, under the name shown. Repositories beyond Fedora's own are COPR [lionheartp/Hyprland](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/), [jdxcode/mise](https://copr.fedorainfracloud.org/coprs/jdxcode/mise/), [atim/starship](https://copr.fedorainfracloud.org/coprs/atim/starship/), [atim/lazygit](https://copr.fedorainfracloud.org/coprs/atim/lazygit/), [atim/lazydocker](https://copr.fedorainfracloud.org/coprs/atim/lazydocker/), [lukenukem/asus-linux](https://copr.fedorainfracloud.org/coprs/lukenukem/asus-linux/), [sharpenedblade/t2linux](https://copr.fedorainfracloud.org/coprs/sharpenedblade/t2linux/), and [RPM Fusion](https://rpmfusion.org/) free and nonfree.
 - **substitute**: different software, or a different delivery (Flatpak, akmod), does the same job.
-- **drop**: kiln has no use for it, since what needed it was replaced.
+- **drop**: kiln has no use for it, since what needed it was replaced or belongs to the owner's dotfiles.
 - **build**: nothing usable exists; kiln has to package it. Each one has a node under kiln#6 "Package Omarchy's own tools for Fedora", named in the note.
 - **skip-arch-only**: belongs to Arch's packaging, boot or snapshot machinery; the note names the Fedora Atomic mechanism that replaces it.
 - **skip-hardware**: drives hardware kiln runs on none of; re-filed if kiln ever does (kiln#31, dropped 2026-12-07).
@@ -52,12 +52,12 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `docker-buildx` | arch extra | `docker-buildx` 0.38.0 (Fedora; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
 | `docker-compose` | arch extra | `docker-compose` 5.6.0 (Fedora; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
 | `dosfstools` | arch core | `dosfstools` 4.2 (Fedora; x86_64, aarch64) | install |  |
-| `dotnet-runtime` | arch extra | `dotnet-runtime-10.0` 10.0.4 (Fedora; x86_64, aarch64) | install | Arch tracks 10.0; Fedora versions the name. |
+| `dotnet-runtime` | arch extra | `dotnet-runtime-10.0` 10.0.4 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `dua-cli` | arch extra | `dua-cli` 2.38.1 (Fedora; x86_64, aarch64) | install |  |
 | `evince` | arch extra | `papers` 51.1 (Fedora; x86_64, aarch64) | substitute | kiln's PDF viewer is Papers, GNOME's successor to evince (kiln#136). |
 | `exfatprogs` | arch extra | `exfatprogs` 1.4.3 (Fedora; x86_64, aarch64) | install |  |
 | `expac` | arch extra | none | skip-arch-only | pacman database query tool; `rpm -q --queryformat` / `dnf repoquery` replace it. |
-| `eza` | arch extra | `eza` 0.23.5 (Fedora; x86_64, aarch64) | install |  |
+| `eza` | arch extra | `eza` 0.23.5 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `fakeroot` | arch core | `fakeroot` 1.37.1 (Fedora; x86_64, aarch64) | install |  |
 | `fastfetch` | arch extra | `fastfetch` 2.68.1 (Fedora; x86_64, aarch64) | install |  |
 | `fcitx5` | arch extra | `fcitx5` 5.1.23 (Fedora; x86_64, aarch64) | install |  |
@@ -77,7 +77,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `gvfs-mtp` | arch extra | `gvfs-mtp` 1.60.3 (Fedora; x86_64, aarch64) | install |  |
 | `gvfs-nfs` | arch extra | `gvfs-nfs` 1.60.3 (Fedora; x86_64, aarch64) | install |  |
 | `gvfs-smb` | arch extra | `gvfs-smb` 1.60.3 (Fedora; x86_64, aarch64) | install |  |
-| `herdr` | omarchy repo | none | build | kiln#18. |
+| `herdr` | omarchy repo | none | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `hyprland` | arch extra (also omarchy repo) | `hyprland` 0.56.2 (COPR lionheartp/Hyprland; x86_64, aarch64) | install | COPR lionheartp/Hyprland, 0.56.2. |
 | `hyprland-guiutils` | arch extra | `hyprland-guiutils` 0.2.2 (COPR lionheartp/Hyprland; x86_64, aarch64) | install | COPR lionheartp/Hyprland. |
 | `hyprland-preview-share-picker` | omarchy repo (x86_64 only) | none | build | kiln#23. |
@@ -93,7 +93,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `kdenlive` | arch extra | `kdenlive` 26.08.1 (Fedora; x86_64, aarch64) | install |  |
 | `kernel-modules-hook` | arch extra | none | skip-arch-only | Keeps the running kernel's modules after a pacman kernel upgrade; ostree deployments never remove the booted kernel's modules. |
 | `lazydocker` | arch extra | `lazydocker` 0.23.3 (COPR atim/lazydocker; x86_64, aarch64) | drop | kiln has no Docker; containers are Fedora's podman. |
-| `lazygit` | arch extra | `lazygit` 0.47.2 (COPR atim/lazygit; x86_64, aarch64) | install | COPR atim/lazygit, **stale**: 0.47.2 (fc43 build) vs Arch's 0.66.2. |
+| `lazygit` | arch extra | `lazygit` 0.47.2 (COPR atim/lazygit; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `less` | arch core | `less` 704 (Fedora; x86_64, aarch64) | install |  |
 | `libsecret` | arch core | `libsecret` 0.21.8.2 (Fedora; x86_64, aarch64) | install |  |
 | `libvips` | arch extra | `vips` 8.18.3 (Fedora; x86_64, aarch64) | install |  |
@@ -101,8 +101,8 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `libreoffice-fresh` | arch extra | `libreoffice` 26.2.6.3 (Fedora; x86_64, aarch64) | install |  |
 | `llvm` | arch extra | `llvm` 22.1.8 (Fedora; x86_64, aarch64) | install |  |
 | `localsend` | omarchy repo | Flathub `org.localsend.localsend_app` 1.18.2 (x86_64, aarch64) | substitute | Not in Fedora; no maintained COPR for both arches. Flathub 1.18.2 (same as Omarchy). omadora does this, with a CLI wrapper. |
-| `lua51` | arch extra | `compat-lua` 5.1.5 (Fedora; x86_64, aarch64) | install | Lua 5.1 interpreter as `/usr/bin/lua-5.1`; Arch's is `lua5.1`. Needed by LazyVim's luarocks support. |
-| `luarocks` | arch extra | `luarocks` 3.9.2 (Fedora; x86_64, aarch64) | install |  |
+| `lua51` | arch extra | `compat-lua` 5.1.5 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
+| `luarocks` | arch extra | `luarocks` 3.9.2 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `man-db` | arch core | `man-db` 2.13.1 (Fedora; x86_64, aarch64) | install |  |
 | `mariadb-libs` | arch extra | `mariadb-connector-c` 3.4.9 (Fedora; x86_64, aarch64) | install |  |
 | `mise-bin` | omarchy repo | `mise` 2026.9.18 (COPR jdxcode/mise; x86_64, aarch64) | install | COPR jdxcode/mise. |
@@ -122,7 +122,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `omacalc` | omarchy repo (x86_64 only) | none | build | kiln#22. |
 | `omacut` | omarchy repo (x86_64 only) | none | build | kiln#22. |
 | `omawrite` | omarchy repo (x86_64 only) | none | build | kiln#22. |
-| `omarchy-nvim` | omarchy repo (x86_64 only) | none | build | Omarchy's LazyVim configuration package (2026.8.13, x86_64-only in Omarchy's repo; arch-independent content); kiln#25. |
+| `omarchy-nvim` | omarchy repo (x86_64 only) | none | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `pacman-contrib` | arch extra | none | skip-arch-only | pacman helpers (`paccache`, `checkupdates`); rpm-ostree / bootc handle updates and cleanup. |
 | `pamixer` | arch extra | `pamixer` 1.6 (Fedora; x86_64, aarch64) | install |  |
 | `pinta` | arch extra (also omarchy repo) | Flathub `com.github.PintaProject.Pinta` 3.1.2 (x86_64, aarch64) | substitute | Fedora's `pinta` is 1.7.1 (GTK3, 2021); Omarchy ships 3.1.2. Flathub has 3.1.2. |
@@ -138,20 +138,20 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `qt6-imageformats` | arch extra | `qt6-qtimageformats` 6.11.2 (Fedora; x86_64, aarch64) | install |  |
 | `quickshell` | arch extra | `quickshell` 0.2.1^git20260209.dacfa9d (Fedora; x86_64, aarch64) | build | Fedora 44 has 0.2.1^git20260209, too old for Omarchy's shell (needs `updatesEnabled` and the IPC display fix); kiln builds 0.3.2 from Fedora's spec, see docs/spikes/omarchy-shell-on-fedora.md. The lionheartp/Hyprland COPR now carries a 0.3.2 git snapshot (0.3.2-3.git.20261017.2b4501a) for both arches, which may make the build unnecessary; kiln#24. |
 | `ripgrep` | arch extra | `ripgrep` 15.2.0 (Fedora; x86_64, aarch64) | install |  |
-| `ruby` | arch extra | `ruby` 4.0.7 (Fedora; x86_64, aarch64) | install |  |
+| `ruby` | arch extra | `ruby` 4.0.7 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `tensaku` | omarchy repo | none | build | From Omarchy's repo (jondkinney/tensaku 0.29.0, both arches); kiln#26. |
 | `sddm` | arch extra | `sddm` 0.21.0 (Fedora; x86_64, aarch64) | install |  |
 | `slurp` | arch extra | `slurp` 1.5.0 (Fedora; x86_64, aarch64) | install |  |
 | `socat` | arch extra | `socat` 1.8.1.1 (Fedora; x86_64, aarch64) | install |  |
-| `starship` | arch extra | `starship` 1.24.2 (COPR atim/starship; x86_64, aarch64) | install | COPR atim/starship. |
+| `starship` | arch extra | `starship` 1.24.2 (COPR atim/starship; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `sushi` | arch extra | none | drop | Nautilus's previewer; Luciole previews files itself (kiln#134). |
 | `system-config-printer` | arch extra | `system-config-printer` 1.5.18 (Fedora; x86_64, aarch64) | install |  |
 | `tesseract` | arch extra | `tesseract` 5.5.3 (Fedora; x86_64, aarch64) | install |  |
 | `tesseract-data-eng` | arch extra | `tesseract-langpack-eng` 4.1.0 (Fedora; x86_64, aarch64) | install |  |
-| `tldr` | arch extra | `tldr` 3.4.4 (Fedora; x86_64, aarch64) | install | Same Python client as Arch (3.4.4). |
+| `tldr` | arch extra | `tldr` 3.4.4 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `tree-sitter-cli` | arch extra | `tree-sitter-cli` 0.26.11 (Fedora; x86_64, aarch64) | install |  |
 | `tmux` | arch extra | `tmux` 3.7c (Fedora; x86_64, aarch64) | install |  |
-| `tobi-try` | omarchy repo | none | build | kiln#20. |
+| `tobi-try` | omarchy repo | none | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 | `ttf-ia-writer` | omarchy repo | none | build | iA Writer fonts (iaolo/iA-Fonts); kiln#30. |
 | `ttf-jetbrains-mono-nerd-basic` | omarchy repo | none | build | Fedora has plain JetBrains Mono, but Omarchy's configs name the `JetBrainsMono Nerd Font` family; kiln#30. |
 | `tzupdate` | omarchy repo | none | build | Sets the timezone from geolocation (cdown/tzupdate 3.1.0, in Omarchy's repo for both arches); kiln#27. |
@@ -175,7 +175,7 @@ v4.0.4 has no aarch64 package lists (they exist only on the `quattro` branch), b
 | `yay` | omarchy repo (x86_64 only) | none | skip-arch-only | AUR helper; rpm-ostree / dnf in the image build replace it. |
 | `yt-dlp` | arch extra | `yt-dlp` 2026.08.19 (Fedora; x86_64, aarch64) | install |  |
 | `zbar` | arch extra | `zbar` 0.23.95 (Fedora; x86_64, aarch64) | install |  |
-| `zoxide` | arch extra | `zoxide` 0.9.8 (Fedora; x86_64, aarch64) | install |  |
+| `zoxide` | arch extra | `zoxide` 0.9.8 (Fedora; x86_64, aarch64) | drop | The developer environment is the owner's dotfiles' (ADR 0004). |
 
 ## Other packages
 
@@ -270,7 +270,6 @@ Not in either of Omarchy's lists, because Arch's base system has them; found by 
 ## Findings
 
 - **quickshell** is `build` because Fedora 44's 0.2.1 snapshot breaks Omarchy's shell ([spike](spikes/omarchy-shell-on-fedora.md)). The lionheartp/Hyprland COPR kiln already uses now ships `quickshell-0.3.2-3.git.20261017.2b4501a` for both arches, the same commit as Omarchy's rc/edge package (`0.3.2.r7.g2b4501a`). kiln#24 should decide whether that is good enough before building.
-- **lazygit** is only in COPRs, and the atim build is stale: 0.47.2 against Arch's 0.66.2. Other COPRs carry them, but none is obviously maintained.
 - **pinta** is in Fedora but at 1.7.1 (GTK3, 2021); Omarchy ships 3.1.2. That makes Flathub the substitute, along with `localsend` and `obsidian`. omadora already installs LocalSend from Flathub.
 - **gnome-themes-extra** and **webp-pixbuf-loader** are not in Fedora 44. The substitutes (`adw-gtk3-theme`, `glycin-loaders`) are untested against Omarchy's theme settings and image previews.
 - **Firewall and NetworkManager**: Omarchy uses `ufw` (plus `ufw-docker`) and NetworkManager; Fedora Atomic defaults to firewalld, and omadora swaps NetworkManager for iwd + systemd-networkd. Both packages are available, but kiln still has to choose.

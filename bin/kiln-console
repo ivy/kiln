@@ -67,7 +67,8 @@ def main(argv):
     commands = argv[1:] if (sudo or putting) else argv
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(SOCK)
-    # Any shell prompt: Omarchy's is starship's, ending in a glyph, not "$".
+    # Any shell prompt: starship's, which the owner's dotfiles may set, ends in a
+    # glyph, not "$".
     shell = r"[$#\u276f>] *(\x1b\[[0-9;]*m)* *$"
     # Ctrl-C first: a session left mid-command must not swallow the login.
     s.sendall(b"\x03\r")

@@ -43,6 +43,20 @@ patch_omarchy() {
   done
 }
 
+# The owner's dotfiles bring the shell, terminal, multiplexer, editor and
+# command-line tools (docs/adrs/0004-dotfiles-own-the-developer-environment.md),
+# so Omarchy's configuration for them is taken out of the checkout, and a path
+# that is gone fails the build. foot stays, as the terminal the desktop's own
+# TUIs run in, and so does env-bootstrap, which sets the session's environment.
+drop_developer_environment() {
+  local path
+  for path in config/{alacritty,ghostty,git,herdr,kitty,lazygit,opencode,starship.toml,tmux} \
+    bin/omarchy-refresh-{herdr,tmux} \
+    default/bashrc default/bash/{aliases,completions,envs,fns,functions,init,inputrc,rc,shell}; do
+    rm -r "${src:?}/${path}"
+  done
+}
+
 # pkgbuilds/omarchy/PKGBUILD, package()
 package_omarchy() {
   local bin base migration
@@ -121,7 +135,6 @@ EOF
     rm -f /etc/omarchy-staging/modprobe.d/omarchy-usb-autosuspend.conf
   fi
   install -d /usr/share/omarchy/etc-overrides
-  install -Dm644 default/bashrc /usr/share/omarchy/etc-overrides/dot.bashrc
   mv /etc/omarchy-staging/security/faillock.conf /usr/share/omarchy/etc-overrides/security-faillock.conf
   mv /etc/omarchy-staging/nsswitch.conf /usr/share/omarchy/etc-overrides/nsswitch.conf
   mv /etc/omarchy-staging/cups/cups-browsed.conf /usr/share/omarchy/etc-overrides/cups-cups-browsed.conf
@@ -204,13 +217,12 @@ apply_etc_overrides() {
     grep --quiet '^SystemGroup .*cups-browsed' /etc/cups/cups-files.conf ||
       sed --in-place 's/^SystemGroup /SystemGroup cups-browsed /' /etc/cups/cups-files.conf
   fi
-  install -d /etc/plymouth /etc/security /etc/skel
+  install -d /etc/plymouth /etc/security
   install -m 0644 "${o}/security-faillock.conf" /etc/security/faillock.conf
   if [[ -f /etc/cups/cups-browsed.conf ]]; then
     install -m 0644 "${o}/cups-cups-browsed.conf" /etc/cups/cups-browsed.conf
   fi
   install -m 0644 "${o}/plymouth-plymouthd.conf" /etc/plymouth/plymouthd.conf
-  install -m 0644 "${o}/dot.bashrc" /etc/skel/.bashrc
 }
 
 main() {
@@ -219,6 +231,7 @@ main() {
   systemctl set-default graphical.target
   fetch
   patch_omarchy
+  drop_developer_environment
   cd "${src}"
   package_omarchy
   package_settings

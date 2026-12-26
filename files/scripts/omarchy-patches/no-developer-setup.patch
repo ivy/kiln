@@ -1,0 +1,59 @@
+diff --git a/bin/omarchy-provision-user b/bin/omarchy-provision-user
+index 052cfb6..e3021b7 100755
+--- a/bin/omarchy-provision-user
++++ b/bin/omarchy-provision-user
+@@ -10,7 +10,7 @@ usage() {
+ Usage: omarchy finalize user [--force] [--first-install]
+ 
+ Runs the per-user setup steps that /etc/skel can't seed:
+-dev-aware skill symlinks, xdg-user-dirs + gtk bookmarks (need \$HOME),
++xdg-user-dirs + gtk bookmarks (need \$HOME),
+ default browser/mailto, and install/user/all.sh.
+ 
+ For shipped configs see /etc/skel (new users) and omarchy-reinstall-configs
+@@ -81,27 +81,6 @@ else
+   }
+ fi
+ 
+-# Dev-aware skill symlinks. Cannot live in /etc/skel because OMARCHY_PATH may
+-# point at a dev checkout (omarchy dev link) where the target differs.
+-# Loops every skill directory, so shipping a new one needs no edit here.
+-mkdir -p ~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.hermes/skills
+-for skill in "$OMARCHY_PATH"/default/agents/skills/*/; do
+-  skill=${skill%/}
+-  name=${skill##*/}
+-  ln -sfn "$skill" ~/.agents/skills/"$name"
+-  ln -sfn "$skill" ~/.claude/skills/"$name"
+-  ln -sfn "$skill" ~/.codex/skills/"$name"
+-  ln -sfn "$skill" ~/.pi/agent/skills/"$name"
+-  ln -sfn "$skill" ~/.hermes/skills/"$name"
+-  if [[ -d ~/.hermes/profiles ]]; then
+-    for profile in ~/.hermes/profiles/*/; do
+-      [[ -d $profile ]] || continue
+-      mkdir -p "$profile/skills"
+-      ln -sfn "$skill" "$profile/skills/$name"
+-    done
+-  fi
+-done
+-
+ mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.config/gtk-3.0
+ xdg-user-dirs-update --set TEMPLATES "$HOME"
+ xdg-user-dirs-update --set PUBLICSHARE "$HOME"
+diff --git a/install/user/all.sh b/install/user/all.sh
+index 39d98ea..2ff0256 100644
+--- a/install/user/all.sh
++++ b/install/user/all.sh
+@@ -1,8 +1,6 @@
+ run_logged "$OMARCHY_INSTALL/user/theme.sh"
+ run_logged "$OMARCHY_INSTALL/user/chromium.sh"
+-run_logged "$OMARCHY_INSTALL/user/git.sh"
+ run_logged "$OMARCHY_INSTALL/user/xcompose.sh"
+-run_logged "$OMARCHY_INSTALL/user/mise-work.sh"
+ 
+ run_logged "$OMARCHY_INSTALL/user/hardware/asus/fix-audio-mixer.sh"
+ run_logged "$OMARCHY_INSTALL/user/hardware/asus/fix-mic.sh"
+@@ -11,4 +9,3 @@ run_logged "$OMARCHY_INSTALL/user/hardware/dell/xps13-text-scaling.sh"
+ run_logged "$OMARCHY_INSTALL/user/hardware/fix-nouveau-cursor.sh"
+ 
+ run_logged "$OMARCHY_INSTALL/user/default-keyring.sh"
+-run_logged "$OMARCHY_INSTALL/user/mise.sh"

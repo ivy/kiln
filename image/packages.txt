@@ -121,12 +121,12 @@ baobab
 flatseal
 moonlight-qt
 
-# Command line
+# Command line: what the desktop's own scripts and launchers run, and basics. The
+# developer environment is the owner's dotfiles' (docs/adrs/0004-dotfiles-own-the-developer-environment.md).
 bash-completion
 bat
 btop
 dua-cli
-eza
 fastfetch
 fd-find
 fzf
@@ -137,7 +137,6 @@ telnet
 inotify-tools
 inxi
 jq
-lazygit
 less
 man-db
 mise
@@ -146,8 +145,6 @@ plocate
 qrencode
 ripgrep
 socat
-starship
-tldr
 tmux
 tree-sitter-cli
 unzip
@@ -158,7 +155,6 @@ grim
 slurp
 yt-dlp
 zbar
-zoxide
 ImageMagick
 ffmpegthumbnailer
 tesseract
@@ -172,13 +168,10 @@ htop
 iperf3
 zsh
 
-# Toolchains and libraries Omarchy's dev setup expects
+# Compilers and libraries that tools installed per user build against, since
+# nothing can add them over a read-only /usr
 clang
 llvm
-ruby
-compat-lua
-luarocks
-dotnet-runtime-10.0
 fakeroot
 libyaml
 vips

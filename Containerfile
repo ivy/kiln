@@ -27,11 +27,6 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/cliamp /packages/cliamp
 RUN /packages/rpmbuild cliamp /out
 
-FROM ${BUILDER} AS pkg-herdr
-COPY packages/rpmbuild /packages/rpmbuild
-COPY packages/herdr /packages/herdr
-RUN /packages/rpmbuild herdr /out
-
 FROM ${BUILDER} AS pkg-hyprland-preview-share-picker
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/hyprland-preview-share-picker /packages/hyprland-preview-share-picker
@@ -57,11 +52,6 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/omacut /packages/omacut
 RUN /packages/rpmbuild omacut /out
 
-FROM ${BUILDER} AS pkg-omarchy-nvim
-COPY packages/rpmbuild /packages/rpmbuild
-COPY packages/omarchy-nvim /packages/omarchy-nvim
-RUN /packages/rpmbuild omarchy-nvim /out
-
 FROM ${BUILDER} AS pkg-omawrite
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/omawrite /packages/omawrite
@@ -71,11 +61,6 @@ FROM ${BUILDER} AS pkg-tensaku
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/tensaku /packages/tensaku
 RUN /packages/rpmbuild tensaku /out
-
-FROM ${BUILDER} AS pkg-tobi-try
-COPY packages/rpmbuild /packages/rpmbuild
-COPY packages/tobi-try /packages/tobi-try
-RUN /packages/rpmbuild tobi-try /out
 
 FROM ${BUILDER} AS pkg-ttf-ia-writer
 COPY packages/rpmbuild /packages/rpmbuild
@@ -140,16 +125,13 @@ RUN dnf -y --quiet install git-core \
 FROM scratch AS rpms
 COPY --from=pkg-aether /out/RPMS/ /aether/
 COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
-COPY --from=pkg-herdr /out/RPMS/ /herdr/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
 COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
 COPY --from=pkg-luciole /out/RPMS/ /luciole/
 COPY --from=pkg-omacalc /out/RPMS/ /omacalc/
 COPY --from=pkg-omacut /out/RPMS/ /omacut/
-COPY --from=pkg-omarchy-nvim /out/RPMS/ /omarchy-nvim/
 COPY --from=pkg-omawrite /out/RPMS/ /omawrite/
 COPY --from=pkg-tensaku /out/RPMS/ /tensaku/
-COPY --from=pkg-tobi-try /out/RPMS/ /tobi-try/
 COPY --from=pkg-ttf-ia-writer /out/RPMS/ /ttf-ia-writer/
 COPY --from=pkg-ttf-firacode-nerd-mono /out/RPMS/ /ttf-firacode-nerd-mono/
 COPY --from=pkg-ttf-jetbrains-mono-nerd-basic /out/RPMS/ /ttf-jetbrains-mono-nerd-basic/
@@ -186,7 +168,7 @@ RUN --mount=type=tmpfs,target=/run \
     && dnf -y config-manager setopt \
          'rpmfusion-free*.includepkgs=ffmpeg,ffmpeg-libs,libavdevice,x264-libs,x265-libs,libde265,vvdec-libs,vvenc-libs,libheif-freeworld,obs-studio-plugin-x264' \
          'rpmfusion-nonfree*.includepkgs=intel-media-driver,fdk-aac' \
-    && for copr in lionheartp/Hyprland jdxcode/mise atim/starship atim/lazygit quadratech188/vicinae scottames/ghostty; do \
+    && for copr in lionheartp/Hyprland jdxcode/mise quadratech188/vicinae scottames/ghostty; do \
          dnf -y copr enable "${copr}" || exit 1; \
        done \
     && dnf -y config-manager addrepo --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo \
@@ -325,10 +307,7 @@ RUN plymouth-set-default-theme kiln \
     && [ "$(grep -c 'omarchy-theme-set "Tokyo Night"' /usr/share/omarchy/install/user/theme.sh)" = 2 ] \
     && sed -i 's/omarchy-theme-set "Tokyo Night"/omarchy-theme-set Kiln/' /usr/share/omarchy/install/user/theme.sh \
     && for file in /usr/share/fontconfig/conf.avail/50-omarchy.conf /usr/share/omarchy/default/foot/screensaver.ini \
-         /etc/skel/.config/alacritty/alacritty.toml /usr/share/omarchy/config/alacritty/alacritty.toml \
-         /etc/skel/.config/foot/foot.ini /usr/share/omarchy/config/foot/foot.ini \
-         /etc/skel/.config/ghostty/config /usr/share/omarchy/config/ghostty/config \
-         /etc/skel/.config/kitty/kitty.conf /usr/share/omarchy/config/kitty/kitty.conf; do \
+         /etc/skel/.config/foot/foot.ini /usr/share/omarchy/config/foot/foot.ini; do \
          grep -q 'JetBrainsMono Nerd Font' "${file}" || { echo "${file} no longer names JetBrains Mono" >&2; exit 1; }; \
          sed -i 's/JetBrainsMono Nerd Font/FiraCode Nerd Font Mono/g' "${file}" || exit 1; \
        done

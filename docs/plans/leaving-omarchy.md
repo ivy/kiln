@@ -44,9 +44,9 @@ Effort: **S** fits one node; **M** takes two to four; **L** needs its own spike 
 
 ### Session and environment
 
-- **kiln uses today:** the session entry `/usr/share/wayland-sessions/omarchy.desktop` (uwsm starts Hyprland); `/usr/share/uwsm/env.d/10-omarchy`, which sources `default/bash/env-bootstrap` to set `OMARCHY_PATH` and `PATH` for every `omarchy-*` command; `/etc/profile.d/omarchy.sh`; `/usr/lib/environment.d/10-omarchy-fcitx.conf`; Omarchy's `default/bashrc` as `/etc/skel/.bashrc`; SDDM's `10-wayland.conf` and `/usr/share/sddm/hyprland.lua` for the greeter's compositor.
+- **kiln uses today:** the session entry `/usr/share/wayland-sessions/omarchy.desktop` (uwsm starts Hyprland); `/usr/share/uwsm/env.d/10-omarchy`, which sources `default/bash/env-bootstrap` to set `OMARCHY_PATH` and `PATH` for every `omarchy-*` command; `/etc/profile.d/omarchy.sh`; `/usr/lib/environment.d/10-omarchy-fcitx.conf`; SDDM's `10-wayland.conf` and `/usr/share/sddm/hyprland.lua` for the greeter's compositor.
 - **Depends on it:** both kickstarts write `Session=omarchy.desktop` for autologin (`install/kiln.ks`, `install/parallels.ks`), and `install/test-in-vm` checks for it. Every Omarchy command still in use needs `OMARCHY_PATH`.
-- **Replacement:** a `kiln.desktop` session and kiln's own uwsm environment, and Fedora's bash defaults with a small kiln bashrc. Lands with or after the Hyprland configuration, since the session names the configuration it loads.
+- **Replacement:** a `kiln.desktop` session and kiln's own uwsm environment, and Fedora's bash defaults, which new accounts already get ([ADR 0004](../adrs/0004-dotfiles-own-the-developer-environment.md)). Lands with or after the Hyprland configuration, since the session names the configuration it loads.
 - **Stays Omarchy's for now:** all of it, until the Hyprland step.
 
 ### Hyprland configuration and bindings
@@ -120,7 +120,7 @@ Effort: **S** fits one node; **M** takes two to four; **L** needs its own spike 
 ### Developer helpers and Omarchy's own apps
 
 - `omarchy-dev-*`, `omarchy-debug*`, `omarchy-hook*` and `omarchy-cmd-*` (17) serve Omarchy's development and its hook system. `omarchy-cmd-present` is used inside Omarchy's uwsm environment; the rest go when their callers go.
-- kiln builds 15 packages from Omarchy's PKGBUILDs at omarchy-pkgs `5fe23673`: `aether`, `cliamp`, `herdr`, `hyprland-preview-share-picker`, `omacalc`, `omacut`, `omawrite`, `omarchy-nvim`, `tensaku`, `tobi-try`, `ttf-ia-writer`, `ttf-jetbrains-mono-nerd-basic`, `ttfx`, `tzupdate`, `usage`. These are already kiln's RPMs; each is a keep-or-drop question, not a replacement. `tzupdate` (`kiln-timezone`) and `tensaku` (capture) have kiln callers; the rest are apps Ivy may or may not use.
+- kiln builds 12 packages from Omarchy's PKGBUILDs at omarchy-pkgs `5fe23673`: `aether`, `cliamp`, `hyprland-preview-share-picker`, `omacalc`, `omacut`, `omawrite`, `tensaku`, `ttf-ia-writer`, `ttf-jetbrains-mono-nerd-basic`, `ttfx`, `tzupdate`, `usage`. These are already kiln's RPMs; each is a keep-or-drop question, not a replacement. `tzupdate` (`kiln-timezone`) and `tensaku` (capture) have kiln callers; the rest are apps Ivy may or may not use.
 
 ### Tests
 
@@ -302,7 +302,7 @@ From `grep -rIn -i omarchy` over `files/`, `bin/`, `install/`, `packages/`, `ima
 - `/usr/share/wayland-sessions/omarchy.desktop`, `/usr/share/uwsm/env.d/10-omarchy`, `/usr/share/omarchy/default/bash/*`, `/etc/profile.d/omarchy.sh`, `/usr/lib/environment.d/10-omarchy-fcitx.conf`, `/etc/skel/.bashrc`: the session.
 - `/etc/sddm.conf.d/10-wayland.conf`, `/usr/share/sddm/hyprland.lua`: the greeter's compositor.
 - `/usr/lib/systemd/user/{bt-agent,omarchy-sleep-lock,omarchy-recover-internal-monitor,omarchy-migrate-notify,omarchy-tailscale-receive,omarchy-fcitx5,omarchy-crash-watch}.service`, `omarchy-update-user-notify.service`, `app.slice.d/10-oomd.conf`, `zram-generator.conf.d/90-omarchy.conf`, `system-sleep/unmount-fuse`.
-- `/etc/skel/.config/*`: Alacritty, btop, Chromium flags and preferences, fcitx5, foot, Ghostty, git, herdr, Hyprland, the share picker, imv, kitty, lazygit, Obsidian, Omarchy's hooks and shell settings, opencode, starship, tmux, WirePlumber, Xournal++.
+- `/etc/skel/.config/*`: btop, Chromium flags and preferences, fcitx5, foot, Hyprland, the share picker, imv, Obsidian, Omarchy's hooks and shell settings, WirePlumber, Xournal++.
 - `/etc/skel/.local/share/applications/*.desktop` and their `hicolor` icons: web apps and app overrides.
 - `/usr/share/fontconfig/conf.avail/50-omarchy.conf`, `/usr/share/fonts/omarchy/omarchy.ttf`, `/usr/share/xdg-terminal-exec/hyprland-xdg-terminals.list`.
 - `/usr/share/omarchy/etc-overrides/*`: `faillock.conf`, `cups-browsed.conf`, `plymouthd.conf`, `dot.bashrc`.
@@ -318,7 +318,7 @@ From `grep -rIn -i omarchy` over `files/`, `bin/`, `install/`, `packages/`, `ima
 - `bin/kiln-desktop-check`: the cheat sheet (Super+K), notifications, web apps, and theme state under `~/.local/state/omarchy`.
 - `files/system/usr/libexec/kiln/omarchy-firewall` and `kiln-omarchy-firewall.service`: Omarchy's ufw policy, less its Docker rules; `kiln-sunshine-firewall.service` orders after it.
 - `packages/kiln-branding`: the Kiln and Kiln Light Omarchy themes in `/usr/share/omarchy/themes`.
-- `packages/omarchy-nvim`: `omarchy-nvim-setup`, `omarchy-nvim-refresh` and the `omarchy-theme-hotreload` plugin; with the other 15 Omarchy-derived specs, pinned to omarchy-pkgs `5fe23673`.
+- The 12 Omarchy-derived specs under `packages/`, pinned to omarchy-pkgs `5fe23673`.
 - `renovate.json5`: the "Omarchy" group, the commit pin in `files/scripts/omarchy.sh` and the tag pin in `bin/kiln-omarchy-tests`.
 
 </details>
