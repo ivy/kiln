@@ -164,6 +164,14 @@ ffmpegthumbnailer
 tesseract
 tesseract-langpack-eng
 
+# kiln: what the owner's dotfiles need from the system and can't install over a
+# read-only /usr: chezmoi, which applies them, and the packages they expect.
+chezmoi
+git-lfs
+htop
+iperf3
+zsh
+
 # Toolchains and libraries Omarchy's dev setup expects
 clang
 llvm

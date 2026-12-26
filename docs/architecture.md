@@ -84,7 +84,9 @@ The OS, the device's identity, the developer environment and user data each have
   - SSH host keys are generated on the device.
   - The owner's SSH public keys are pinned at bootstrap.
   - Tailscale is enrolled as the owner's personal device, not a tagged one.
-- **The developer environment** lives in the owner's dotfiles, managed independently of the image.
+- **The developer environment** lives in the owner's dotfiles, managed independently of the image. The image owns the system, the desktop and its apps; the dotfiles own the shell, terminal, multiplexer, editor and command-line tools.
+  - The image carries chezmoi and the system packages the dotfiles expect, because nothing can install them over a read-only `/usr`.
+  - A tool may ship in both. Shells put the dotfiles' copy first, and desktop shortcuts run the image's.
 - **User data** is the owner's.
 
 **Bootstrap access expires.** For first-boot setup, the build host gets SSH access through a key whose `authorized_keys` entry carries `expiry-time=`. Bootstrap removes it when it finishes. After that, no host has standing access into the laptop: authority runs outward from the daily driver, never into it. There is no configuration management on the device, because there is nothing for it to converge: system configuration is in the image, user configuration in dotfiles, and identity is set once.
