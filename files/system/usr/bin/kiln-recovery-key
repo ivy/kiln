@@ -1,31 +1,78 @@
 #!/usr/bin/env bash
-# Make the disk a new recovery key, in place of any it has, and show it once,
-# as text and as a QR code to scan with a phone, to keep in the password
-# manager. At boot, the recovery key unlocks the disk in place of its
-# passphrase, which unlocks this enrollment. Any earlier recovery key stops
-# working once the new one is made.
+# Make the disk a new recovery key, in place of any it has. At boot, the
+# recovery key unlocks the disk in place of its passphrase, which unlocks this
+# enrollment. Any earlier recovery key stops working once the new one is made.
 #
 #   kiln-recovery-key
 #
-# The key isn't copied to the clipboard, whose history Vicinae keeps.
+# With 1Password's CLI signed in, the key goes straight into a new item there
+# and isn't shown. Otherwise, or if saving fails, it's shown once, as text and
+# as a QR code to scan with a phone, to keep in the password manager.
+#
+# The key isn't copied to the clipboard, whose history Vicinae keeps, and
+# reaches other programs only on their standard input.
 set -euo pipefail
 
 die() { echo "kiln-recovery-key: $*" >&2; exit 1; }
 as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
 
+# Prints the ID of a new 1Password item holding the key on standard input.
+save() {
+  jq --raw-input --slurp --arg title "Disk recovery key: ${HOSTNAME} ($(date +%F))" --arg disk "$(lsblk -dno UUID "${device}")" '{
+    title: $title, category: "PASSWORD",
+    fields: [
+      {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: rtrimstr("\n")},
+      {id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain",
+       value: "Type this at the boot prompt in place of the disk passphrase. LUKS volume \($disk)."}
+    ]}' | op item create --format json - | jq --raw-output --exit-status .id
+}
+
+# Succeeds if the key 1Password returns for item ID opens the disk.
+opens() {
+  op item get "$1" --fields label=password --reveal --format json | jq --join-output .value |
+    as_root cryptsetup open --test-passphrase --key-file=- "${device}"
+}
+
 # The LUKS partition under the root file system.
 source="$(findmnt -no SOURCE /sysroot 2>/dev/null || findmnt -no SOURCE /)"
 source="${source%%\[*}"
-device="$(lsblk -nrso PATH,TYPE "${source}" | awk '$2 == "part" {print $1; exit}')"
-[[ -n "${device}" && "$(lsblk -dno FSTYPE "${device}")" == crypto_LUKS ]] ||
+device="${KILN_RECOVERY_DEVICE:-$(lsblk -nrso PATH,TYPE "${source}" | awk '$2 == "part" {print $1; exit}')}"
+[[ -n "${device}" && "$(as_root blkid -p -s TYPE -o value "${device}")" == crypto_LUKS ]] ||
   die "the root file system isn't on an encrypted partition"
+
+# Asked before the key is made: this is when 1Password asks for approval.
+saving=0
+if ((EUID != 0)) && op vault list >/dev/null 2>&1; then
+  saving=1
+else
+  echo "1Password's CLI isn't signed in, so the key will be shown here instead. To save it"
+  echo "straight to 1Password, turn on Settings > Developer > Integrate with 1Password CLI"
+  echo "in its app, then run this again."
+  echo
+fi
 
 echo "Making a new recovery key for ${device}. Any earlier one stops working."
 echo
-as_root systemd-cryptenroll --recovery-key --wipe-slot=recovery "${device}" ||
-  die "no recovery key was made; the disk is as it was"
-echo
-echo "Store the key in the password manager now. It isn't shown again."
+if ((saving)); then
+  # Without colors, systemd-cryptenroll draws no QR code, which it would send
+  # to the terminal even with the key itself captured here.
+  key="$(as_root env SYSTEMD_COLORS=0 systemd-cryptenroll --recovery-key --wipe-slot=recovery "${device}" 2>/dev/null)" && [[ -n "${key}" ]] ||
+    die "no recovery key was made; the disk is as it was"
+  if item="$(save <<<"${key}")" && opens "${item}"; then
+    echo "Saved to 1Password, and the saved key opens the disk."
+  else
+    echo "1Password didn't save the key. Store it in the password manager now. It isn't shown again."
+    echo
+    echo "    ${key}"
+    echo
+  fi
+  unset key
+else
+  as_root systemd-cryptenroll --recovery-key --wipe-slot=recovery "${device}" ||
+    die "no recovery key was made; the disk is as it was"
+  echo
+  echo "Store the key in the password manager now. It isn't shown again."
+fi
 if ((EUID != 0)); then
   mkdir -p "${XDG_STATE_HOME:-${HOME}/.local/state}/kiln"
   touch "${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/recovery-key-made"

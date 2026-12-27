@@ -148,7 +148,7 @@ If it fails:
 
 ## 7. Make a recovery key
 
-At the first login, a notification says "Make a recovery key". Click it: a terminal asks for the disk passphrase and shows the key as text and as a QR code. Scan the QR code into the password manager with the phone. The key isn't shown again. Until a key is made, the notification comes back at each login, and `kiln-recovery-key` makes one by hand. Making another replaces the first ([disk-layout.md](../reference/disk-layout.md#encryption)).
+At the first login, a notification says "Make a recovery key". To have the key saved to 1Password, first sign in to its app and turn on Settings > Developer > Integrate with 1Password CLI. Then click the notification: a terminal asks for the disk passphrase, saves the key as a new item and checks that the saved key opens the disk. Without the integration, it shows the key once, as text and as a QR code to scan into the password manager with the phone. Until a key is made, the notification comes back at each login, and `kiln-recovery-key` makes one by hand. Making another replaces the first ([disk-layout.md](../reference/disk-layout.md#encryption)).
 
 ## 8. Enroll kiln's keys if Secure Boot was off
 

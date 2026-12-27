@@ -63,7 +63,7 @@ Commands run on the build host from a kiln checkout. `GATEWAY` is the gateway as
 
    From then on, the device is reached over the tailnet with the owner's own keys.
 
-6. **Make a recovery key** after the first login: the notification "Make a recovery key" runs `kiln-recovery-key`, which asks for the disk passphrase and shows the key once, as text and as a QR code. Store it in the password manager. The notification comes back at each login until a key is made, and running the command again replaces the key.
+6. **Make a recovery key** after the first login: the notification "Make a recovery key" runs `kiln-recovery-key`, which asks for the disk passphrase. It saves the key to 1Password if 1Password's CLI is signed in ([install-on-bare-metal.md](install-on-bare-metal.md)); otherwise it shows the key once, as text and as a QR code, to store in the password manager. The notification comes back at each login until a key is made, and running the command again replaces the key.
 
 ## Test the endpoint
 
