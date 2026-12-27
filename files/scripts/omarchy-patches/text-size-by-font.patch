@@ -1,0 +1,102 @@
+diff --git a/bin/omarchy-display-text-size b/bin/omarchy-display-text-size
+index bdf8778..32fc601 100755
+--- a/bin/omarchy-display-text-size
++++ b/bin/omarchy-display-text-size
+@@ -7,8 +7,7 @@
+ # One knob for apparent text size across the desktop. It drives three settings
+ # in lockstep, all anchored to the shell default of 12px:
+ #   • the omarchy shell's font base-size (~/.config/omarchy/shell.toml [font])
+-#   • GNOME/GTK's text-scaling-factor    (12px -> 1.0, quantized so the GTK
+-#     interface font lands on a whole point size, so 16 -> 15pt/11pt = 1.3636)
++#   • the GTK font sizes                 (12px -> 11pt for the interface font)
+ #   • the terminal font point size       (12px -> 9pt, so terminal_pt = px * 9/12)
+ # The shell override layers on top of the active theme (so the size survives
+ # theme switches) and the shell watches the file, so shell text re-flows live.
+@@ -27,9 +26,9 @@ shell_config="$HOME/.config/omarchy/shell.toml"
+ 
+ usage() {
+   echo "Usage: omarchy-display-text-size [size|reset]"
+-  echo "  (no args)   print the current text size, GTK factor, and terminal size"
++  echo "  (no args)   print the current text size, GTK font, and terminal size"
+   echo "  <size>      set text size in px ($MIN–$MAX); shell + GTK + terminals together"
+-  echo "  reset       return all three to their defaults (12px / 1.0 / 9pt)"
++  echo "  reset       return all three to their defaults (12px / 11pt / 9pt)"
+ }
+ 
+ # ---- shell base-size: the rem root every shell type size derives from ----
+@@ -101,24 +100,22 @@ reset_base_size() {
+   mv "$tmp" "$shell_config"
+ }
+ 
+-# ---- GTK text-scaling-factor ----
+-
+-# Point size of the GTK interface font (font-name), used to quantize the
+-# scaling factor. Falls back to the GNOME default when unreadable.
+-gtk_font_pt() {
+-  local name pt
+-  name="$(gsettings get "$GKEY_SCHEMA" font-name 2>/dev/null)"
+-  pt="${name%\'}"
+-  pt="${pt##* }"
+-  if [[ $pt =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+-    echo "$pt"
+-  else
+-    echo 11
+-  fi
+-}
+-
+-set_factor() {
+-  gsettings set "$GKEY_SCHEMA" "$GKEY_NAME" "$1" 2>/dev/null || true
++# ---- GTK font sizes ----
++
++# kiln: the fonts change size, and text-scaling-factor stays 1. Chromium draws
++# a fixed-size window scaled by that factor but asks for its full size, so
++# below 1 Electron's dialogs leave part of their frame empty.
++set_gtk_fonts() {
++  local size="$1" entry key default name pt
++  gsettings reset "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null || true
++  for entry in font-name:11 document-font-name:12 monospace-font-name:11; do
++    key="${entry%:*}" default="${entry#*:}"
++    name="$(gsettings get "$GKEY_SCHEMA" "$key" 2>/dev/null)" || continue
++    name="${name//\'/}"
++    # Whole point sizes: GTK4 menus clip fractional ones on scale-1 monitors.
++    pt="$(awk -v f="$default" -v s="$size" -v b="$SHELL_DEFAULT_PX" 'BEGIN { printf "%d", int(f * s / b + 0.5) }')"
++    gsettings set "$GKEY_SCHEMA" "$key" "${name% *} $pt" 2>/dev/null || true
++  done
+ }
+ 
+ # ---- terminal font point size ----
+@@ -201,15 +198,15 @@ case "${1:-}" in
+   "")
+     cur="$(current_base_size)"
+     size="${cur:-12 (default)}"
+-    factor="$(gsettings get "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null)"
++    font="$(gsettings get "$GKEY_SCHEMA" font-name 2>/dev/null)"
+     term="$(term_current_pt)"
+-    printf 'text size: %s px\ngtk text-scaling-factor: %s\nterminal font: %s pt\n' \
+-      "$size" "$factor" "${term:-n/a}"
++    printf 'text size: %s px\ngtk font: %s\nterminal font: %s pt\n' \
++      "$size" "$font" "${term:-n/a}"
+     exit 0
+     ;;
+   reset | default)
+     reset_base_size
+-    gsettings reset "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null || true
++    set_gtk_fonts "$SHELL_DEFAULT_PX"
+     set_terminal_size "$TERM_DEFAULT_PT"
+     exit 0
+     ;;
+@@ -225,12 +222,8 @@ fi
+ # Shell side: base-size in px (the omarchy shell's rem root).
+ set_base_size "$size"
+ 
+-# GTK side: multiplier anchored so 12px == 1.0, quantized so the interface
+-# font renders at a whole point size. Raw ratios yield fractional point sizes,
+-# which GTK4 menus clip at the ascenders on scale-1 monitors.
+-factor="$(awk -v s="$size" -v b="$SHELL_DEFAULT_PX" -v f="$(gtk_font_pt)" \
+-  'BEGIN { printf "%.4f", int(f * s / b + 0.5) / f }')"
+-set_factor "$factor"
++# GTK side: font sizes anchored so 12px == 11pt.
++set_gtk_fonts "$size"
+ 
+ # Terminal side: point size anchored so 12px == 9pt.
+ set_terminal_size "$(term_pt_for "$size")"

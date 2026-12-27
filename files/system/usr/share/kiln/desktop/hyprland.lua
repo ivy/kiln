@@ -21,6 +21,11 @@ rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", 'uwsm-app -- luciole "$(
 -- Luciole's file chooser is a dialog, like the portal's GTK one.
 o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-window" })
 
+-- 1Password's windows are opaque, so one doesn't show the vault behind it. They
+-- stay visible to screen capture: Sunshine streams through the same protocol
+-- as screenshots, and the owner uses 1Password over it.
+o.window("^com\\.onepassword\\.OnePassword$", { tag = "-default-opacity", opacity = "1 1" })
+
 rebind("SUPER + comma", "Dismiss notifications", "noctalia msg notification-clear-active")
 rebind("SUPER + SHIFT + comma", "Dismiss all notifications", "noctalia msg notification-clear-active")
 rebind("SUPER + SHIFT + ALT + comma", "Notification history", "noctalia msg panel-toggle control-center")
