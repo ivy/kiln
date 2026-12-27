@@ -39,6 +39,8 @@ check "no developer config seeded" "$(cd /etc/skel && ls -d .config/{alacritty,g
 check "Fedora's bashrc seeded"  "$(grep -c -i omarchy /etc/skel/.bashrc)" 0
 check "no developer tools"      "$(rpm -q --qf '%{NAME} ' herdr omarchy-nvim tobi-try starship lazygit eza zoxide 2>/dev/null | grep -v 'not installed' | tr -d '\n')" ""
 check "lua for the keybindings menu" "$(lua -e 'print("ok")' 2>&1 | head -c 60)" "ok"
+# Omarchy's menu runs the desktop's Hyprland config with a stand-in for hl.
+check "keybindings menu finishes" "$(timeout 20 omarchy-menu-keybindings --print >/dev/null 2>&1; echo $?)" 0
 check "AirPlay discovery off"   "$(grep -c 'module.raop = false' /etc/pipewire/pipewire.conf.d/kiln-no-raop.conf)" 1
 check "mDNS services visible"   "$(timeout 6 avahi-browse -a -t 2>/dev/null | grep -c '^+')" 0
 exit "${fail}"

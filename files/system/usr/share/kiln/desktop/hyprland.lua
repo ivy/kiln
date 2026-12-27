@@ -31,9 +31,12 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeOut
 -- Three fingers up shows every workspace (packages/hyprexpo), three down goes
 -- back to the one it opened from. Hyprland loads the plugin after its first
 -- pass over this file, then runs the file again with the plugin's functions.
+-- The loop is numeric because the keybindings menu (Super+K) also runs this
+-- file, with a stand-in for hl whose every index has a value: ipairs never ends.
 hl.plugin.load("/usr/lib64/hyprland/hyprexpo.so")
-for _, plugin in ipairs(hl.get_loaded_plugins()) do
-  if plugin.name == "hyprexpo" then
+local plugins = hl.get_loaded_plugins()
+for index = 1, #plugins do
+  if plugins[index].name == "hyprexpo" then
     hl.config({ plugin = { hyprexpo = {
       columns = 3, gaps_in = 8, gaps_out = 8,
       -- A swipe counts from half of this: 30, as for the workspace swipe.
