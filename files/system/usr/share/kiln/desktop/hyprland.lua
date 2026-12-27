@@ -21,6 +21,11 @@ rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", 'uwsm-app -- luciole "$(
 -- Luciole's file chooser is a dialog, like the portal's GTK one.
 o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-window" })
 
+-- Super+Shift+/ opens 1Password, so a missed Shift would rescale the screen and
+-- save it. Noctalia's display settings set the scale.
+hl.unbind("SUPER + SLASH")
+hl.unbind("SUPER + ALT + SLASH")
+
 -- Swipe between workspaces with three fingers. A swipe counts once it's 10% of
 -- the way there; a shorter one springs back.
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
@@ -104,7 +109,7 @@ rebind("XF86AudioPrev", "Previous track", "noctalia msg media previous", { locke
 
 -- Vicinae's and Noctalia's own layer rules: no animation, so the launcher and
 -- panels appear in place.
-hl.layer_rule({ name = "kiln-vicinae", match = { namespace = "^vicinae$" }, blur = true, ignore_alpha = 0, no_anim = true })
+hl.layer_rule({ name = "kiln-vicinae", match = { namespace = "^vicinae(-zone)?$" }, blur = true, ignore_alpha = 0, no_anim = true })
 hl.layer_rule({
   name = "kiln-noctalia",
   match = {

@@ -25,7 +25,7 @@ Each row is a key a macOS hand reaches for, what kiln does with it today, and wh
 | Keys | kiln does | macOS does | Effect of a slip |
 |------|-----------|------------|------------------|
 | Super+Shift+3, 4, 5 | Moves the window to workspace 3, 4 or 5 and follows it (`tiling.lua`) | Screenshot: screen, region, toolbar | The window leaves the screen and the view jumps workspaces |
-| Super+/ | Steps the monitor's scale up (`omarchy-hyprland-monitor-scaling up`) | Nothing system-wide | Everything resizes; see below |
+| Super+/ | Nothing | Nothing system-wide | None |
 | Super+W | Closes the whole window (`hl.dsp.window.close()`) | Closes the tab or document | A browser loses every tab in the window |
 | Ctrl+Alt+Delete | Closes all windows (`omarchy-hyprland-window-close-all`) | Nothing; a Windows reflex | Every window closes |
 | Super+T | Toggles floating | New tab | The window detaches from the tiling |
@@ -45,7 +45,7 @@ Three findings stand out.
 
 **Super+Shift+digit is the worst collision.** Cmd+Shift+4 is among the most-used macOS shortcuts, and on kiln it moves the focused window to workspace 4 and follows it there. The silent variant, Super+Shift+Alt+digit, moves the window without following.
 
-**Super+/ and Super+Shift+/ are the same physical key.** Super+/ steps the scale up and Super+Alt+/ steps it down. Super+Shift+/ opens 1Password (`applications.lua`, `omarchy-launch-1password`; kiln installs 1Password from its repository). A missed Shift changes the scale. The script steps through `1 1.25 1.6 2 3 4`, rounding each step to a scale the mode divides into evenly, so one press goes from 2 to 3 (or the next clean scale) and two presses go from 2 to 4. The script also writes the new scale into `~/.config/hypr/monitors.lua` when that file still has Omarchy's catch-all monitor line, so an accidental change survives a reboot. Every change is logged with its parent process to `~/.local/state/omarchy/monitor-scaling.log`, which can show what happened when the scale jumped from 2 to 4.
+**Super+/ and Super+Shift+/ are the same physical key.** Super+Shift+/ opens 1Password (`applications.lua`, `omarchy-launch-1password`; kiln installs 1Password from its repository). Omarchy steps the display's scale on Super+/ and Super+Alt+/, so a missed Shift would change it, and the script saves the new scale into `~/.config/hypr/monitors.lua`. kiln unbinds both.
 
 **Cmd+C, V and X work, but Cmd+A, Z, Q, N do not.** Omarchy's `clipboard.lua` binds Super+C, Super+V and Super+X to send Ctrl+C, Ctrl+V and Ctrl+X to the focused surface, including layer-shell surfaces such as Vicinae and Noctalia's panels. In a window tagged `terminal` it sends Ctrl+Insert and Shift+Insert instead, which Omarchy's Ghostty config binds to copy and paste. Nothing does the same for Super+A, Super+Z, Super+Q or Super+N: they're unbound and do nothing. Hands that trust Cmd+C get no feedback when Cmd+Z silently fails.
 
@@ -121,7 +121,7 @@ There are three ways to make Cmd+letter do what it does on a Mac.
 | Print | `noctalia msg screenshot-region` | Omarchy's grim/slurp capture |
 | Super+Ctrl+Q | Lock (as Super+Ctrl+L) | Calculator |
 | Super+Ctrl+Space | Emoji picker (as Super+Ctrl+E) | Wallpaper panel |
-| Super+/, Super+Alt+/ | Unbound | Monitor scale up / down |
+| Super+/, Super+Alt+/ | Unbound | Same |
 | Super+Ctrl+Alt+= / - | Monitor scale up / down | Unbound |
 | Super+Shift+/ | 1Password (unchanged) | Same |
 
@@ -135,7 +135,7 @@ For an editor, Noctalia has its own annotation overlay (`--annotate` or `screens
 
 ### Scaling
 
-Take scaling off Super+/ entirely, because the step it takes is large, it persists across reboots and it sits under 1Password's key. A three-modifier chord (Super+Ctrl+Alt+= and -) keeps it reachable without being a slip away from anything. Alternatively, drop the keys and leave scaling to the display settings and `omarchy-hyprland-monitor-scaling` from a terminal or the launcher.
+kiln leaves Super+/ and Super+Alt+/ unbound; the scale is set in the display settings, or with `omarchy-hyprland-monitor-scaling` from a terminal. A three-modifier chord (Super+Ctrl+Alt+= and -) could bring keys back without being a slip away from anything.
 
 ### Left as they are, and why
 
@@ -149,7 +149,7 @@ Take scaling off Super+/ entirely, because the step it takes is large, it persis
 1. Should kiln own its keymap outright, taking Omarchy's binding files out, or keep layering rebinds?
 2. Super+W closes a tab and Super+Q closes the window: is that the split you want?
 3. Should Super stay where it is, or swap the left Alt and Super keys (`altwin:swap_lalt_lwin`) so Cmd sits beside the space bar as on a Mac?
-4. Should the scaling keys move to Super+Ctrl+Alt+= and -, or go away?
+4. Should scaling get keys again, on Super+Ctrl+Alt+= and -?
 5. Which screenshot editor: Noctalia's annotation, Gradia, or Omarchy's Tensaku on Print?
 6. Should Super+Tab switch workspaces (today) or open Noctalia's window switcher (`noctalia msg window-switcher`) like Cmd+Tab?
 7. Should Omarchy's preinstalled app and web-app bindings be kept, pruned, or disabled?
@@ -185,7 +185,7 @@ This is every binding in effect on kiln. Source is the Omarchy v4.0.4 file (`til
 | Super+Backspace | Toggle transparency | util | — |
 | Super+Shift+Backspace | Toggle gaps | util | — |
 | Super+Ctrl+Backspace | Toggle single-window square aspect | util | — |
-| Super+/ / Super+Alt+/ | Monitor scale up / down | tiling | — |
+| Super+/ / Super+Alt+/ | Unbound | — | — |
 
 ### Groups
 
