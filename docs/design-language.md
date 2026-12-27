@@ -5,6 +5,7 @@ kiln's look is called **Beyond the Horizon**: expansive, quiet, precise and atmo
 ## Principles
 
 - **Content brings the colour.** Covers, photos and documents are the vivid things on screen. The interface around them is flat, with no gradients, blurs or washes taken from the content.
+- **Dark mode rests your eyes.** Nothing glows until you look at it. Pictures you are browsing sit back at 80% opacity, and the one under the pointer or the keyboard focus comes up to full. What you have chosen, such as the open album or the playing track, stays at full. Light mode shows every picture at full.
 - **One accent, used sparingly.** Mauve marks what is active, focused or in progress, and the one main action in a view. Everything else is neutral.
 - **One desktop, not a set of apps.** Text, rows, corners and gaps are the same size in the bar, the shell and every app kiln styles.
 - **The window manager draws the frame.** A tiled app has no title bar or window buttons of its own.
@@ -75,6 +76,8 @@ Interface surfaces are flat. Pictures and things that float get a shadow, tinted
 | Far | `0 2px 6px` at 18%, `0 28px 56px -20px` at 50% | the same at 35% and 65% | One large picture on `canvas` |
 
 A cover also has a 1 px inner hairline of `text`, at 14% in the light and 8% in the dark, so a white one keeps its edge on a light page.
+
+Controls that appear over a picture carry their own background, or shade only the edge they sit on. They never darken the whole picture.
 
 ## Motion
 
