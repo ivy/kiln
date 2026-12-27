@@ -472,16 +472,23 @@ def log_in(s, passphrase):
 def make_recovery_key():
     """Runs kiln-recovery-key in the guest, with the passphrase from its
     credential, and returns the one key it showed, or ""."""
-    out = console('PASSWORD="$(cat /run/credentials/@system/kiln.test.passphrase)" kiln-recovery-key 2>&1')
+    out = console("kiln-recovery-key --show </run/credentials/@system/kiln.test.passphrase 2>&1")
     keys = set(RECOVERY.findall(out))
     return keys.pop() if len(keys) == 1 else ""
 
 
 def verify(manifest, track):
+    out = console("echo waiting=$(stat -c %a/%U /var/lib/kiln/recovery-key)",
+                  "/usr/libexec/kiln/recovery-key show | /usr/libexec/kiln/recovery-key check && echo waiting-''opens")
+    check("the installer leaves a recovery key waiting, for root only", "waiting=600/root" in out)
+    check("the waiting recovery key unlocks the root", "waiting-opens" in out)
     first = make_recovery_key()
     check("kiln-recovery-key shows a recovery key", bool(first))
     recovery = make_recovery_key()
     check("running it again shows a new one", bool(recovery) and recovery != first)
+    check("no recovery key is left waiting once one was shown",
+          "left=no/yes" in console("echo left=$(test -e /var/lib/kiln/recovery-key && echo yes || echo no)/"
+                                   "$(test -e /var/lib/kiln/recovery-key-saved && echo yes)"))
     out = console("bootc status --format=json | jq -cM '{spec: .spec.image.image, booted: .status.booted.image.imageDigest}'",
                   "cat /proc/cmdline | grep -o 'composefs.digest=[^ ]*' | cut -c1-40",
                   "cat /sys/kernel/security/lockdown",

@@ -1,0 +1,11 @@
+[Unit]
+Description=Notice when 1Password can keep the disk's recovery key
+PartOf=graphical-session.target
+ConditionPathExists=!/var/lib/kiln/recovery-key-saved
+
+[Path]
+PathChanged=%h/.config/1Password/settings/settings.json
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=graphical-session.target

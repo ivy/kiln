@@ -1,79 +1,135 @@
 #!/usr/bin/env bash
-# Make the disk a new recovery key, in place of any it has. At boot, the
-# recovery key unlocks the disk in place of its passphrase, which unlocks this
-# enrollment. Any earlier recovery key stops working once the new one is made.
+# Keep the disk's recovery key somewhere other than this machine. At boot it
+# unlocks the disk in place of a forgotten passphrase.
 #
-#   kiln-recovery-key
+#   kiln-recovery-key          save the key to 1Password, or show it to store
+#                              by hand; makes one first if none is waiting
+#   kiln-recovery-key --save   the same, starting with 1Password
+#   kiln-recovery-key --show   make a new key and print it, without questions;
+#                              the disk's passphrase may come on standard input
 #
-# With 1Password's CLI signed in, the key goes straight into a new item there
-# and isn't shown. Otherwise, or if saving fails, it's shown once, as text and
-# as a QR code to scan with a phone, to keep in the password manager.
-#
-# The key isn't copied to the clipboard, whose history Vicinae keeps, and
-# reaches other programs only on their standard input.
+# The key goes to other programs on their standard input only, and never to
+# the clipboard, whose history Vicinae keeps.
 set -euo pipefail
 
-die() { echo "kiln-recovery-key: $*" >&2; exit 1; }
-as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
+readonly HELPER="${KILN_RECOVERY_HELPER:-/usr/libexec/kiln/recovery-key}"
+readonly STATE="${KILN_RECOVERY_STATE:-/var/lib/kiln}"
+
+as_root() { if ((EUID == 0)); then "$@"; else sudo --prompt="Your login password: " "$@"; fi; }
+key() { as_root "${HELPER}" "$@"; }
+
+say() { printf '  %s\n' "$@"; }
+done_() { printf '  \e[32m✓\e[0m %s\n' "$*"; }
+failed() { printf '  \e[31m✗\e[0m %s\n' "$*"; }
+choose() { gum choose --header "" --cursor "  › " "$@" || echo "Not now"; }
+connected() { [[ "$(timeout 10 op account list --format json 2>/dev/null | jq length 2>/dev/null)" -gt 0 ]]; }
 
 # Prints the ID of a new 1Password item holding the key on standard input.
-save() {
-  jq --raw-input --slurp --arg title "Disk recovery key: ${HOSTNAME} ($(date +%F))" --arg disk "$(lsblk -dno UUID "${device}")" '{
+create_item() {
+  jq --raw-input --slurp --arg title "${TITLE}" '{
     title: $title, category: "PASSWORD",
     fields: [
       {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: rtrimstr("\n")},
       {id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain",
-       value: "Type this at the boot prompt in place of the disk passphrase. LUKS volume \($disk)."}
+       value: "Type this at the boot prompt in place of the disk passphrase."}
     ]}' | op item create --format json - | jq --raw-output --exit-status .id
 }
 
-# Succeeds if the key 1Password returns for item ID opens the disk.
-opens() {
-  op item get "$1" --fields label=password --reveal --format json | jq --join-output .value |
-    as_root cryptsetup open --test-passphrase --key-file=- "${device}"
+save() {
+  local item
+  echo
+  say "Approve the request in 1Password…"
+  if ! op vault list >/dev/null 2>&1; then
+    failed "1Password didn't approve it. The key is still waiting here."
+    return 1
+  fi
+  if ! item="$(key show | create_item 2>/dev/null)"; then
+    failed "1Password didn't save it. The key is still waiting here."
+    return 1
+  fi
+  done_ "Saved to 1Password as \"${TITLE}\""
+  if ! op item get "${item}" --fields label=password --reveal --format json 2>/dev/null | jq --join-output .value | key check; then
+    failed "The saved copy doesn't open this disk, so the key is still waiting here."
+    say "Delete that item in 1Password before you try again."
+    return 1
+  fi
+  done_ "The saved copy opens this disk"
+  key kept
+  done_ "Removed the copy that was waiting on this laptop"
 }
 
-# The LUKS partition under the root file system.
-source="$(findmnt -no SOURCE /sysroot 2>/dev/null || findmnt -no SOURCE /)"
-source="${source%%\[*}"
-device="${KILN_RECOVERY_DEVICE:-$(lsblk -nrso PATH,TYPE "${source}" | awk '$2 == "part" {print $1; exit}')}"
-[[ -n "${device}" && "$(as_root blkid -p -s TYPE -o value "${device}")" == crypto_LUKS ]] ||
-  die "the root file system isn't on an encrypted partition"
-
-# Asked before the key is made: this is when 1Password asks for approval.
-saving=0
-if ((EUID != 0)) && op vault list >/dev/null 2>&1; then
-  saving=1
-else
-  echo "1Password's CLI isn't signed in, so the key will be shown here instead. To save it"
-  echo "straight to 1Password, turn on Settings > Developer > Integrate with 1Password CLI"
-  echo "in its app, then run this again."
+show() {
   echo
-fi
-
-echo "Making a new recovery key for ${device}. Any earlier one stops working."
-echo
-if ((saving)); then
-  # Without colors, systemd-cryptenroll draws no QR code, which it would send
-  # to the terminal even with the key itself captured here.
-  key="$(as_root env SYSTEMD_COLORS=0 systemd-cryptenroll --recovery-key --wipe-slot=recovery "${device}" 2>/dev/null)" && [[ -n "${key}" ]] ||
-    die "no recovery key was made; the disk is as it was"
-  if item="$(save <<<"${key}")" && opens "${item}"; then
-    echo "Saved to 1Password, and the saved key opens the disk."
-  else
-    echo "1Password didn't save the key. Store it in the password manager now. It isn't shown again."
-    echo
-    echo "    ${key}"
-    echo
+  key show | sed 's/^/  /'
+  printf '\n\n'
+  key show | qrencode --type=ANSIUTF8 --margin=2 | sed 's/^/  /'
+  echo
+  say "Scan it with your phone, or copy it, into your password manager."
+  if ! gum confirm --default=no --affirmative "I've stored it" --negative "Not yet" "Once you confirm, it can't be shown again."; then
+    say "It's still waiting here. Run kiln-recovery-key when you're ready."
+    return 1
   fi
-  unset key
-else
-  as_root systemd-cryptenroll --recovery-key --wipe-slot=recovery "${device}" ||
-    die "no recovery key was made; the disk is as it was"
+  key kept
+  done_ "Removed the copy that was waiting on this laptop"
+}
+
+# Opens 1Password and waits for the setting that lets its CLI in.
+connect() {
   echo
-  echo "Store the key in the password manager now. It isn't shown again."
+  say "In 1Password, sign in, then turn on:" "" "  Settings › Developer › Integrate with 1Password CLI" "" "This continues by itself. Press any key to go back."
+  setsid uwsm-app -- 1password >/dev/null 2>&1 &
+  while ! connected; do
+    ! read -rsn 1 -t 2 _ || return 1
+  done
+  echo
+  done_ "1Password is connected"
+}
+
+# A key to keep: the waiting one, or a new one.
+have_key() {
+  if [[ -e "${STATE}/recovery-key" ]] && key show >/dev/null; then
+    return
+  fi
+  if [[ -e "${STATE}/recovery-key-saved" ]]; then
+    say "This disk's recovery key is already saved." "If you make a new one, the old one stops working."
+    gum confirm --default=no --affirmative "Make a new one" --negative "Keep it" "" || exit 0
+  fi
+  say "First, your disk passphrase, to make the key."
+  echo
+  as_root "${HELPER}" prepare || exit 1
+  done_ "Made a new recovery key"
+}
+
+if [[ "${1-}" == --show ]]; then
+  key prepare
+  key show
+  echo
+  key kept
+  exit
 fi
-if ((EUID != 0)); then
-  mkdir -p "${XDG_STATE_HOME:-${HOME}/.local/state}/kiln"
-  touch "${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/recovery-key-made"
-fi
+
+TITLE="Disk recovery key: $(hostname) ($(date +%F))"
+readonly TITLE
+[[ -t 0 && -t 1 ]] || { echo "kiln-recovery-key: needs a terminal, or --show" >&2; exit 2; }
+
+echo
+printf '  \e[1mRecovery key\e[0m\n\n'
+say "It unlocks this disk if you ever forget the passphrase." "Keep it somewhere other than this laptop."
+echo
+have_key
+
+if [[ "${1-}" == --save ]] && connected && save; then exit; fi
+while :; do
+  echo
+  if connected; then
+    answer="$(choose "Save to 1Password" "Show the key" "Not now")"
+  else
+    answer="$(choose "Connect 1Password" "Show the key" "Not now")"
+  fi
+  case "${answer}" in
+    "Save to 1Password") ! save || exit 0 ;;
+    "Connect 1Password") ! connect || ! save || exit 0 ;;
+    "Show the key") ! show || exit 0 ;;
+    *) say "The key is still waiting here. Run kiln-recovery-key when you're ready."; exit 0 ;;
+  esac
+done

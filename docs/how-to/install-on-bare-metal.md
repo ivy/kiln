@@ -10,7 +10,7 @@ Four secrets are made during the install. Each goes straight into the owner's pa
 |---|---|---|
 | Disk passphrase | [step 4](#4-answer-the-installers-questions) | Unlocking the disk at every boot |
 | Owner's password | [step 4](#4-answer-the-installers-questions) | Logging in, `sudo` |
-| Recovery key | [step 7](#7-make-a-recovery-key) | Unlocking the disk if the passphrase is lost |
+| Recovery key | [step 7](#7-save-the-recovery-key) | Unlocking the disk if the passphrase is lost |
 | Firmware setup password | [step 9](#9-set-the-firmware-setup-password) | Changing firmware settings |
 
 ## Before the day
@@ -146,9 +146,16 @@ If it fails:
 - **"nothing answers SSH":** check the address the gateway's DHCP gave the device, or use `--jump`. After a successful bootstrap this message is expected, since SSH from the LAN is closed.
 - **The bootstrap key has expired:** render a new Kickstart and reinstall, or log in at the machine and add a key by hand.
 
-## 7. Make a recovery key
+## 7. Save the recovery key
 
-At the first login, a notification says "Make a recovery key". To have the key saved to 1Password, first sign in to its app and turn on Settings > Developer > Integrate with 1Password CLI. Then click the notification: a terminal asks for the disk passphrase, saves the key as a new item and checks that the saved key opens the disk. Without the integration, it shows the key once, as text and as a QR code to scan into the password manager with the phone. Until a key is made, the notification comes back at each login, and `kiln-recovery-key` makes one by hand. Making another replaces the first ([disk-layout.md](../reference/disk-layout.md#encryption)).
+The recovery key unlocks the disk if its passphrase is forgotten. The installer made one, and it waits on the encrypted disk, readable by root only, until it's saved somewhere else.
+
+1. Sign in to 1Password and turn on Settings > Developer > Integrate with 1Password CLI. A notification then says "Save your recovery key".
+2. Click it, approve the request in 1Password, and enter the login password if asked. The key goes to a new 1Password item, the saved copy is checked against the disk, and the copy on the laptop is deleted.
+
+For another password manager, run `kiln-recovery-key` and choose "Show the key": it shows the key as text and as a QR code to scan with a phone.
+
+Until the key is saved, the notification comes back once a week, and kiln's notice about an update mentions it. Running `kiln-recovery-key` again later replaces the key ([disk-layout.md](../reference/disk-layout.md#encryption)).
 
 ## 8. Enroll kiln's keys if Secure Boot was off
 

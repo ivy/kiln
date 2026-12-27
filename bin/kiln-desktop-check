@@ -184,10 +184,10 @@ def session():
     kv = user("echo K'V' sessions=$(loginctl list-sessions --no-legend | awk -v u=$(id -un) "
               "'$3 == u && $4 == \"seat0\"' | wc -l)")
     t.check("session: one graphical session on seat0", kv.get("sessions") == "1", kv.get("sessions", ""))
-    # The owner hasn't made a recovery key on the test disk, so the reminder
-    # waits for a click.
-    kv = user("echo K'V' reminder=$(systemctl --user is-active kiln-recovery-key-reminder.service)")
-    t.check("session: the owner is asked for a recovery key", kv.get("reminder") == "active", kv.get("reminder", ""))
+    # Unless the disk's recovery key is saved, the first login offers to.
+    kv = user("echo K'V' reminder=$(test -e /var/lib/kiln/recovery-key-saved -o "
+              "-s ~/.local/state/kiln/recovery-key-reminded && echo ok)")
+    t.check("session: the owner is offered to save the recovery key", kv.get("reminder") == "ok", kv.get("reminder", ""))
     return bool(hypr)
 
 

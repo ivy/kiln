@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
-# At each login, until the owner has made the disk a recovery key with
-# kiln-recovery-key, a notification asks for one; clicking it runs
-# kiln-recovery-key in a terminal. kiln's installer leaves the disk with its
-# passphrase alone, since copying a key off the installer's screen by hand is
-# impractical.
+# Offers to keep the disk's recovery key off this machine, until that's done.
+# Runs at login, and when 1Password's settings change: once when 1Password can
+# take the key, and otherwise at most once a week, as a notification that
+# leaves by itself.
+#
+#   recovery-key-reminder            offer, if it's time to
+#   recovery-key-reminder --window   open the window the offer opens
 set -euo pipefail
+
+readonly SEEN="${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/recovery-key-reminded"
+
+window() {
+  # shellcheck source=/dev/null
+  source omarchy-restart-gum
+  exec setsid uwsm-app -- xdg-terminal-exec --app-id=org.omarchy.terminal --title="Recovery key" \
+    -e bash -c 'kiln-recovery-key --save; printf "\n  Press any key to close. "; read -rsn 1'
+}
+[[ "${1-}" != --window ]] || window
+
+connected=no
+[[ "$(timeout 10 op account list --format json 2>/dev/null | jq length 2>/dev/null)" -gt 0 ]] && connected=yes
+
+read -r before when 2>/dev/null <"${SEEN}" || { before=none when=0; }
+now="$(date +%s)"
+if [[ "${before}" == "${connected}" || "${connected}" == no && "${before}" != none ]]; then
+  ((now - when > 7 * 24 * 3600)) || exit 0
+fi
 
 # Noctalia, the notification server, starts with the session.
 for _ in $(seq 300); do
@@ -12,9 +33,14 @@ for _ in $(seq 300); do
     org.freedesktop.Notifications GetServerInformation >/dev/null 2>&1 && break
   sleep 0.1
 done
+mkdir -p "${SEEN%/*}"
+echo "${connected} ${now}" >"${SEEN}"
 
-# Waits for the click, so the unit stays active until the notification closes.
-action="$(notify-send --app-name=omarchy-action --urgency=critical --action=default="Make one" \
-  -- "Make a recovery key" "Click to make a key that unlocks the disk if its passphrase is lost.")" || exit 0
+if [[ "${connected}" == yes ]]; then
+  offer=(--action=default="Save to 1Password" "Save your recovery key" "It unlocks this disk if you forget the passphrase.")
+else
+  offer=(--action=default="Set it up" "Keep your recovery key safe" "It unlocks this disk if you forget the passphrase. 1Password can keep it for you.")
+fi
+action="$(notify-send --app-name=kiln --icon=dialog-password --expire-time=30000 "${offer[@]}")" || exit 0
 [[ "${action}" == default ]] || exit 0
-exec omarchy-launch-floating-terminal-with-presentation kiln-recovery-key
+window

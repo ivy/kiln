@@ -58,7 +58,11 @@ fi
 
 case "${status}" in
   staged)
-    id="$(release_notice "${release} will start at the next restart")"
+    # A restart is when a forgotten passphrase would cost the disk.
+    unsaved=()
+    [[ -e /var/lib/kiln/recovery-key-saved ]] ||
+      unsaved=("Your disk's recovery key isn't saved yet. Run kiln-recovery-key to keep it safe.")
+    id="$(release_notice "${release} will start at the next restart" "${unsaved[@]}")"
     echo "${id}" >"${NOTICE}"
     ;;
   available)

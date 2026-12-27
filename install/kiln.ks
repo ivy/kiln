@@ -199,10 +199,6 @@ printf %s "${passphrase}" | cryptsetup luksFormat --type luks2 --batch-mode \
   --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id --sector-size 4096 \
   --label root --key-file - "$(part 2)"
 printf %s "${passphrase}" | cryptsetup open --allow-discards --persistent --key-file - "$(part 2)" root
-unset passphrase
-# The recovery key comes after the first login, from kiln-recovery-key, which
-# shows it as a QR code too: copying one off this screen by hand is
-# impractical.
 
 echo "Installing ${IMAGE}..."
 mkfs.btrfs -q -L root /dev/mapper/root
@@ -245,6 +241,16 @@ podman run --rm --privileged --pid=host --network=none \
   -v /var/lib/containers:/var/lib/containers -v /var/tmp:/var/tmp -v /dev:/dev -v "${target}:/target" \
   --security-opt label=type:unconfined_t "${IMAGE}" \
   bootc install to-filesystem --root-mount-spec="" --target-imgref "${TRACK}" --skip-finalize /target
+
+# A recovery key, while the passphrase is at hand. It waits on the encrypted
+# disk, for root only, until the owner saves it from the desktop with
+# kiln-recovery-key, which makes one itself if this fails.
+kiln_state="${target}/state/os/default/var/lib/kiln"
+mkdir -p "${kiln_state}"
+printf %s "${passphrase}" | podman run --rm --interactive --privileged --network=none \
+  -v /dev:/dev -v "${kiln_state}:/var/lib/kiln" --security-opt label=type:unconfined_t "${IMAGE}" \
+  /usr/libexec/kiln/recovery-key prepare "$(part 2)" || echo "No recovery key was made; the desktop will offer to."
+unset passphrase
 
 # The firmware's boot entry for systemd-boot, first in the boot order. bootc
 # writes none from its container, which has no EFI variables, and without one

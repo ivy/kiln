@@ -73,7 +73,7 @@ Effort: **S** fits one node; **M** takes two to four; **L** needs its own spike 
 
 ### Launchers and default apps
 
-- **kiln uses today:** `omarchy-launch-*`, `omarchy-default-*` and `omarchy-restart-*` for apps, through Omarchy's bindings; `/usr/share/xdg-terminal-exec/hyprland-xdg-terminals.list`. kiln's own files call `omarchy-cmd-terminal-cwd` (Luciole in the current directory, `hyprland.lua`) and `omarchy-launch-floating-terminal-with-presentation` (`/usr/libexec/kiln/recovery-key-reminder`).
+- **kiln uses today:** `omarchy-launch-*`, `omarchy-default-*` and `omarchy-restart-*` for apps, through Omarchy's bindings; `/usr/share/xdg-terminal-exec/hyprland-xdg-terminals.list`. kiln's own files call `omarchy-cmd-terminal-cwd` (Luciole in the current directory, `hyprland.lua`) and `omarchy-restart-gum` (`/usr/libexec/kiln/recovery-key-reminder`).
 - **Replacement:** `uwsm-app`, `xdg-terminal-exec` and `xdg-open` directly in kiln's bindings, with one small kiln helper for "terminal in the current directory" and "floating terminal". kiln's `mimeapps.list` already decides the browser and file manager.
 - **Stays Omarchy's for now:** launchers for apps kiln#138 keeps bound but hasn't rebound.
 
@@ -259,13 +259,13 @@ From `grep -rIn -i omarchy` over `files/`, `bin/`, `install/`, `packages/`, `ima
 | `omarchy-provision-user` | `files/system/usr/lib/systemd/user/kiln-omarchy-provision.service` |
 | `omarchy-cmd-terminal-cwd` | `files/system/usr/share/kiln/desktop/hyprland.lua` |
 | `omarchy-capture-screenrecording` | `files/system/usr/share/kiln/desktop/hyprland.lua` |
-| `omarchy-launch-floating-terminal-with-presentation` | `files/system/usr/libexec/kiln/recovery-key-reminder` |
+| `omarchy-restart-gum` | `files/system/usr/libexec/kiln/recovery-key-reminder` |
 | `omarchy-apply-lock` | `files/scripts/omarchy-system.sh` (build time) |
 | `omarchy-notification-send` | `bin/kiln-desktop-check` |
 | `omarchy-launch-webapp` | `bin/kiln-desktop-check` |
 | `omarchy-menu` (exists) | `install/policy-checks` |
 
-`notify-exec` is called by the patched `omarchy-notification-send` and sets the `omarchy-glyph` hint; `recovery-key-reminder` sends as app `omarchy-action`.
+`notify-exec` is called by the patched `omarchy-notification-send` and sets the `omarchy-glyph` hint.
 
 **Omarchy commands the Containerfile changes**
 

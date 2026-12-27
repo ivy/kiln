@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The disk's recovery key, from being made to being kept elsewhere. The key
+# waits in a file that only root can read, on the disk it unlocks, until
+# kiln-recovery-key has saved it off the machine. kiln's installer makes the
+# first one, so that the owner is never asked for the passphrase again.
+#
+#   recovery-key prepare [DEVICE]   make a new key, in place of any the disk
+#                                   has, and leave it waiting. An existing key
+#                                   or passphrase comes from standard input,
+#                                   or is asked for on a terminal
+#   recovery-key show               print the waiting key; exits 3 if there is
+#                                   none, or it doesn't open the disk
+#   recovery-key check              does the key on standard input open the disk?
+#   recovery-key kept               the key is kept elsewhere: delete the
+#                                   waiting copy and stop asking
+#
+# Runs as root. Keys only ever pass through pipes and root's files, never
+# arguments.
+set -euo pipefail
+umask 077
+
+readonly STATE="${KILN_RECOVERY_STATE:-/var/lib/kiln}"
+readonly WAITING="${STATE}/recovery-key"
+readonly SAVED="${STATE}/recovery-key-saved"
+
+die() { echo "recovery-key: $*" >&2; exit 1; }
+
+# The LUKS partition under the root file system.
+device() {
+  local source dev
+  source="$(findmnt -no SOURCE /sysroot 2>/dev/null || findmnt -no SOURCE /)"
+  dev="${KILN_RECOVERY_DEVICE:-$(lsblk -nrso PATH,TYPE "${source%%\[*}" | awk '$2 == "part" {print $1; exit}')}"
+  [[ -n "${dev}" && "$(blkid -p -s TYPE -o value "${dev}")" == crypto_LUKS ]] ||
+    die "the root file system isn't on an encrypted partition"
+  printf '%s\n' "${dev}"
+}
+
+opens() { cryptsetup open --test-passphrase --key-file=- "$1" 2>/dev/null; }
+
+prepare() {
+  local dev key unlock=()
+  dev="${1:-$(device)}"
+  if [[ ! -t 0 ]]; then
+    KEYFILE="$(mktemp -p /run recovery-key.XXXXXXXX)"
+    trap 'rm -f "${KEYFILE}"' EXIT
+    cat >"${KEYFILE}"
+    unlock=(--unlock-key-file="${KEYFILE}")
+  fi
+  # Without colors, systemd-cryptenroll draws no QR code, which it would send
+  # to the terminal even with the key itself captured here.
+  key="$(SYSTEMD_COLORS=0 systemd-cryptenroll "${unlock[@]}" --recovery-key --wipe-slot=recovery "${dev}" 2>/dev/null)" &&
+    [[ -n "${key}" ]] || die "no recovery key was made; the disk is as it was"
+  install -d -m 0755 "${STATE}"
+  printf %s "${key}" >"${WAITING}.new"
+  mv "${WAITING}.new" "${WAITING}"
+  rm -f "${SAVED}"
+}
+
+show() {
+  local dev
+  [[ -s "${WAITING}" ]] || exit 3
+  dev="$(device)"
+  opens "${dev}" <"${WAITING}" || exit 3
+  cat "${WAITING}"
+}
+
+kept() {
+  install -d -m 0755 "${STATE}"
+  (umask 022 && : >"${SAVED}")
+  rm -f "${WAITING}"
+}
+
+((EUID == 0)) || die "needs root"
+case "${1-}" in
+  prepare) prepare "${2-}" ;;
+  show) show ;;
+  check) opens "$(device)" ;;
+  kept) kept ;;
+  *) die "usage: recovery-key prepare [DEVICE] | show | check | kept" ;;
+esac

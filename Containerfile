@@ -376,7 +376,7 @@ RUN systemctl enable cups.service avahi-daemon.service \
     && systemctl mask NetworkManager-wait-online.service bootc-fetch-apply-updates.timer \
       bootc-fetch-apply-updates.service flatpak-add-fedora-repos.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
-      kiln-recovery-key-reminder.service \
+      kiln-recovery-key-reminder.service kiln-recovery-key-reminder.path \
       kiln-theme-refresh.service kiln-update-notify.path \
       app-dev.lizardbyte.app.Sunshine.service \
     && for cmd in omarchy-update omarchy-update-available omarchy-update-requires-free-space; do \

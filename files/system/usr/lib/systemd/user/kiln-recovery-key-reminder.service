@@ -1,9 +1,11 @@
 [Unit]
-Description=Ask for a disk recovery key until one is made
+Description=Offer to keep the disk's recovery key off this machine
 Documentation=file:///usr/bin/kiln-recovery-key
 After=graphical-session.target
 PartOf=graphical-session.target
-ConditionPathExists=!%S/kiln/recovery-key-made
+ConditionPathExists=!/var/lib/kiln/recovery-key-saved
+# 1Password rewrites its settings often, and each time starts this.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/kiln/recovery-key-reminder
