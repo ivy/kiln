@@ -25,6 +25,14 @@ o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-wi
 -- the way there; a shorter one springs back.
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.config({ gestures = { workspace_swipe_cancel_ratio = 0.1 } })
+-- Ease into place when the fingers lift; without this the workspace jumps.
+hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeOutQuint", style = "slide" })
+
+-- Windows: 8 px apart and from the edges, a thin border, softened corners.
+hl.config({
+  general = { gaps_in = 4, gaps_out = 8, border_size = 1 },
+  decoration = { rounding = 6 },
+})
 
 -- 1Password's windows are opaque, so one doesn't show the vault behind it. They
 -- stay visible to screen capture: Sunshine streams through the same protocol
