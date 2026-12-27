@@ -24,7 +24,10 @@ failed() { printf '  \e[31m✗\e[0m %s\n' "$*"; }
 choose() { gum choose --header "" --cursor "  › " "$@" || echo "Not now"; }
 connected() { [[ "$(timeout 10 op account list --format json 2>/dev/null | jq length 2>/dev/null)" -gt 0 ]]; }
 
-# Prints the ID of a new 1Password item holding the key on standard input.
+notify() { notify-send --app-name=kiln --icon="$1" "$2" "$3" 2>/dev/null || true; }
+
+# Prints the IDs of a new 1Password item holding the key on standard input, and
+# of its vault.
 create_item() {
   jq --raw-input --slurp --arg title "${TITLE}" '{
     title: $title, category: "PASSWORD",
@@ -32,30 +35,54 @@ create_item() {
       {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: rtrimstr("\n")},
       {id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain",
        value: "Type this at the boot prompt in place of the disk passphrase."}
-    ]}' | op item create --format json - | jq --raw-output --exit-status .id
+    ]}' | op item create --format json - | jq --raw-output --exit-status '"\(.id) \(.vault.id)"'
+}
+
+# Shows an item in the 1Password app. It opens without the item if 1Password
+# doesn't take the link.
+open_item() {
+  local account
+  account="$(op whoami --format json 2>/dev/null | jq --raw-output '.account_uuid // empty')" || true
+  # The window may close, and hang up on what it started, before setsid runs.
+  trap '' HUP
+  setsid uwsm-app -- 1password "onepassword://view-item/i?a=${account}&v=$2&i=$1" >/dev/null 2>&1 &
+}
+
+not_saved() {
+  failed "$1"
+  notify dialog-error "Recovery key not saved" "$1"
 }
 
 save() {
-  local item
+  local created item vault
   echo
   say "Approve the request in 1Password…"
   if ! op vault list >/dev/null 2>&1; then
-    failed "1Password didn't approve it. The key is still waiting here."
+    not_saved "1Password didn't approve it. The key is still waiting here."
     return 1
   fi
-  if ! item="$(key show | create_item 2>/dev/null)"; then
-    failed "1Password didn't save it. The key is still waiting here."
+  if ! created="$(key show | create_item 2>/dev/null)"; then
+    not_saved "1Password didn't save it. The key is still waiting here."
     return 1
   fi
+  read -r item vault <<<"${created}"
   done_ "Saved to 1Password as \"${TITLE}\""
-  if ! op item get "${item}" --fields label=password --reveal --format json 2>/dev/null | jq --join-output .value | key check; then
-    failed "The saved copy doesn't open this disk, so the key is still waiting here."
+  if ! op item get "${item}" --vault "${vault}" --fields label=password --reveal --format json 2>/dev/null | jq --join-output .value | key check; then
+    not_saved "The saved copy doesn't open this disk, so the key is still waiting here."
     say "Delete that item in 1Password before you try again."
+    open_item "${item}" "${vault}"
     return 1
   fi
   done_ "The saved copy opens this disk"
-  key kept
+  if ! key kept; then
+    failed "The copy waiting on this laptop couldn't be removed."
+    notify dialog-warning "Recovery key saved, but not cleaned up" "1Password has it, but a copy is still on this laptop."
+    open_item "${item}" "${vault}"
+    return 1
+  fi
   done_ "Removed the copy that was waiting on this laptop"
+  notify dialog-password "Recovery key saved" "It's in 1Password, and it opens this disk."
+  open_item "${item}" "${vault}"
 }
 
 show() {
