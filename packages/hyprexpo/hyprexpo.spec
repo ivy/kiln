@@ -4,7 +4,8 @@
 # A plugin works only in the Hyprland it was compiled against, so the package
 # requires that exact build: an image whose Hyprland differs fails to build.
 %global tag 0.57.2+1
-%global hyprland %(rpm -q --qf '%%{VERSION}-%%{RELEASE}' hyprland-devel 2>/dev/null || echo 0)
+# 0 until the build requirements are installed; rpm says so on standard output.
+%global hyprland %(v=$(rpm -q --qf '%%{VERSION}-%%{RELEASE}' hyprland-devel) && echo "$v" || echo 0)
 
 Name:           hyprexpo
 Version:        0.57.2.1

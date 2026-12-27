@@ -31,7 +31,10 @@ RUN /packages/rpmbuild cliamp /out
 FROM ${BUILDER} AS pkg-hyprexpo
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/hyprexpo /packages/hyprexpo
+# rpmbuild removes what it installed by name, and can't tell a second signing
+# key from the first, so the COPR's is imported before it looks.
 RUN dnf -y install dnf5-plugins && dnf -y copr enable lionheartp/Hyprland \
+    && rpmkeys --import https://download.copr.fedorainfracloud.org/results/lionheartp/Hyprland/pubkey.gpg \
     && /packages/rpmbuild hyprexpo /out
 
 FROM ${BUILDER} AS pkg-hyprland-preview-share-picker

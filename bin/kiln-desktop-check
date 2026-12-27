@@ -184,6 +184,10 @@ def session():
     kv = user("echo K'V' sessions=$(loginctl list-sessions --no-legend | awk -v u=$(id -un) "
               "'$3 == u && $4 == \"seat0\"' | wc -l)")
     t.check("session: one graphical session on seat0", kv.get("sessions") == "1", kv.get("sessions", ""))
+    kv = user("echo K'V' expo=$(hyprctl plugin list | grep -c '^Plugin hyprexpo ') "
+              "errors=$(hyprctl configerrors | grep -c '[^[:space:]]')")
+    t.check("session: Hyprland loads the workspace overview", kv.get("expo") == "1", kv.get("expo", ""))
+    t.check("session: Hyprland has no config errors", kv.get("errors") == "0", kv.get("errors", ""))
     # Unless the disk's recovery key is saved, the first login offers to.
     kv = user("echo K'V' reminder=$(test -e /var/lib/kiln/recovery-key-saved -o "
               "-s ~/.local/state/kiln/recovery-key-reminded && echo ok)")
