@@ -42,7 +42,7 @@ create_item() {
 # doesn't take the link.
 open_item() {
   local account
-  account="$(op whoami --format json 2>/dev/null | jq --raw-output '.account_uuid // empty')" || true
+  account="$(op account list --format json 2>/dev/null | jq --raw-output 'if length == 1 then .[0].account_uuid else empty end')" || true
   # The window may close, and hang up on what it started, before setsid runs.
   trap '' HUP
   setsid uwsm-app -- 1password "onepassword://view-item/i?a=${account}&v=$2&i=$1" >/dev/null 2>&1 &
@@ -56,7 +56,7 @@ not_saved() {
 save() {
   local created item vault
   echo
-  say "Approve the request in 1Password…"
+  say "Unlock 1Password if it asks, and approve the request…"
   if ! op vault list >/dev/null 2>&1; then
     not_saved "1Password didn't approve it. The key is still waiting here."
     return 1

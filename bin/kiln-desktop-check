@@ -188,6 +188,15 @@ def session():
     kv = user("echo K'V' reminder=$(test -e /var/lib/kiln/recovery-key-saved -o "
               "-s ~/.local/state/kiln/recovery-key-reminded && echo ok)")
     t.check("session: the owner is offered to save the recovery key", kv.get("reminder") == "ok", kv.get("reminder", ""))
+    # From a service, as a click on that offer opens it.
+    user("systemd-run --user --quiet --collect --unit=kiln-check-recovery "
+         "/usr/libexec/kiln/recovery-key-reminder --window")
+    window = wait_for("the recovery key window", lambda: [c for c in clients() if c.endswith("|Recovery key")], 20)
+    time.sleep(2)
+    t.check("session: clicking the offer opens a window that stays",
+            bool(window) and any(c.endswith("|Recovery key") for c in clients()), f"clients {clients()}")
+    user("systemctl --user stop kiln-check-recovery 2>/dev/null; "
+         "hyprctl dispatch 'hl.dsp.window.close({ window = [[title:^(Recovery key)$]] })' >/dev/null")
     return bool(hypr)
 
 

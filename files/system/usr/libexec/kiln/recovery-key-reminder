@@ -2,7 +2,7 @@
 # Offers to keep the disk's recovery key off this machine, until that's done.
 # Runs at login, and when 1Password's settings change: once when 1Password can
 # take the key, and otherwise at most once a week, as a notification that
-# leaves by itself.
+# stays until it's answered or dismissed.
 #
 #   recovery-key-reminder            offer, if it's time to
 #   recovery-key-reminder --window   open the window the offer opens
@@ -13,7 +13,8 @@ readonly SEEN="${XDG_STATE_HOME:-${HOME}/.local/state}/kiln/recovery-key-reminde
 window() {
   # shellcheck source=/dev/null
   source omarchy-restart-gum
-  exec setsid uwsm-app -- xdg-terminal-exec --app-id=org.omarchy.terminal --title="Recovery key" \
+  # Stays the service's main process: systemd kills the window once that exits.
+  exec uwsm-app -- xdg-terminal-exec --app-id=org.omarchy.terminal --title="Recovery key" \
     -e bash -c 'kiln-recovery-key --save; printf "\n  Press any key to close. "; read -rsn 1'
 }
 [[ "${1-}" != --window ]] || window
@@ -41,6 +42,6 @@ if [[ "${connected}" == yes ]]; then
 else
   offer=(--action=default="Set it up" "Keep your recovery key safe" "It unlocks this disk if you forget the passphrase. 1Password can keep it for you.")
 fi
-action="$(notify-send --app-name=kiln --icon=dialog-password --expire-time=30000 "${offer[@]}")" || exit 0
+action="$(notify-send --app-name=kiln --icon=dialog-password --urgency=normal --expire-time=0 "${offer[@]}")" || exit 0
 [[ "${action}" == default ]] || exit 0
 window
