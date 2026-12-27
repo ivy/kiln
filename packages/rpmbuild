@@ -40,6 +40,23 @@ remove_toolchain() {
   rm -rf "${TOPDIR}" "${HOME}/.cargo" /tmp/kiln-rpms-before
 }
 
+# spectool asks for each missing file once and exits 0 when a server refuses it,
+# so the checksums decide whether to ask again.
+download_sources() {
+  local wait
+  cd "${TOPDIR}/SOURCES"
+  for wait in 5 10 20 40 80 160 0; do
+    spectool --get-files "${SPEC}" || true
+    if sha256sum --check --strict "${PKGDIR}/sources"; then
+      cd - >/dev/null
+      return 0
+    fi
+    ((wait)) || return 1
+    echo "rpmbuild: ${NAME}'s sources didn't all arrive; trying again in ${wait} s" >&2
+    sleep "${wait}"
+  done
+}
+
 fetch_sources() {
   rpmdev-setuptree
   cp "${SPEC}" "${TOPDIR}/SPECS/"
@@ -50,11 +67,7 @@ fetch_sources() {
     cp -a "${PKGDIR}/src" "${TOPDIR}/SOURCES/${NAME}"
   fi
   if [[ -f "${PKGDIR}/sources" ]]; then
-    (
-      cd "${TOPDIR}/SOURCES"
-      spectool --get-files "${SPEC}"
-      sha256sum --check --strict "${PKGDIR}/sources"
-    )
+    download_sources
   fi
 }
 
