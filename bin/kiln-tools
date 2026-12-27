@@ -40,10 +40,11 @@ args=(--env "HOME=${CACHE}/tools-home")
 for dir in ${KILN_TOOLS_VOLUMES:-}; do
   args+=(--volume "${dir}:${dir}")
 done
+# Only the VM tools need the firmware, and a kiln device doesn't have it.
+[[ ! -d /usr/share/edk2 ]] || args+=(--volume /usr/share/edk2:/usr/share/edk2:ro)
 exec podman run --rm --interactive "${args[@]}" \
   --security-opt label=disable \
   --volume "${ROOT}:${ROOT}" --volume "${CACHE}:${CACHE}" \
-  --volume /usr/share/edk2:/usr/share/edk2:ro \
   --network host \
   --workdir "${PWD}" \
   "${IMAGE}" "$@"

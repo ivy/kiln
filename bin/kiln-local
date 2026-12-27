@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Build this checkout on the kiln device it's on, and stage the result for the
+# next boot (docs/how-to/build-on-the-laptop.md).
+#
+#   bin/kiln-local [--build-only]   build the working tree and stage it
+#   bin/kiln-local --back           stage the release this device followed before
+#
+# The image is built from the files as they are, committed or not, and never
+# leaves the device. It's signed with throwaway Secure Boot keys made here
+# (bin/kiln-keys test), never kiln's release keys, so firmware that enforces
+# kiln's keys refuses to boot it: kiln-local stops before staging one there.
+#
+# KILN_BASE_MIRROR, or the file ~/.config/kiln/base-mirror, names kiln's copies
+# of its pinned base images, for when upstream has dropped one
+# (bin/kiln-bases). Root's image store holds the image only while bootc reads
+# it.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
+readonly KEYS="${HOME}/.cache/kiln/test-keys"
+readonly CONFIG="${XDG_CONFIG_HOME:-${HOME}/.config}/kiln"
+readonly FOLLOWED="${CONFIG}/followed"
+readonly SECURE_BOOT=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+
+log() { echo "kiln-local: $*" >&2; }
+die() { log "$*"; exit 1; }
+
+# The image this device follows, as "TRANSPORT IMAGE".
+followed() { sudo bootc status --format json | jq -r '.spec.image | "\(.transport) \(.image)"'; }
+
+back() {
+  [[ -s "${FOLLOWED}" ]] || die "no release is recorded in ${FOLLOWED}: use sudo bootc switch IMAGE"
+  local image
+  image="$(cat "${FOLLOWED}")"
+  # bootc refuses a switch to the image that's already booted, under any name;
+  # rollback then is the way back.
+  sudo bootc switch --quiet "${image}"
+  log "staged ${image}: reboot to boot it"
+}
+
+main() {
+  local build_only=false
+  case "${1:-}" in
+    "") ;;
+    --build-only) build_only=true ;;
+    --back) back; return ;;
+    *) die "usage: kiln-local [--build-only | --back]" ;;
+  esac
+  ((EUID != 0)) || die "run it as yourself: it asks for root where it needs it"
+
+  if ! ${build_only}; then
+    command -v bootc >/dev/null || die "this isn't a bootc device: use --build-only"
+    if [[ "$(od -An -tu1 -j4 -N1 "${SECURE_BOOT}" 2>/dev/null | tr -d ' ')" == 1 ]]; then
+      die "Secure Boot is on, and this build's keys aren't enrolled: use bin/kiln-dev, or --build-only"
+    fi
+  fi
+
+  if [[ -z "${KILN_BASE_MIRROR:-}" && -s "${CONFIG}/base-mirror" ]]; then
+    KILN_BASE_MIRROR="$(cat "${CONFIG}/base-mirror")"
+    export KILN_BASE_MIRROR
+  fi
+  [[ -s "${KEYS}/db.key" ]] || "${ROOT}/bin/kiln-keys" test
+
+  # A name no earlier build had: bootc tells images apart by it.
+  local version tag
+  version="local.$(date +%Y%m%d.%H%M%S)"
+  tag="localhost/kiln:${version}"
+  KILN_VERSION="${version}" "${ROOT}/bin/kiln-build" --sign test linux/amd64 "${tag}"
+  # One local build is kept, so its layers are there for the next one.
+  podman images --format '{{.Repository}}:{{.Tag}}' | awk -v tag="${tag}" 'index($0, "localhost/kiln:local.") == 1 && $0 != tag' |
+    xargs -r podman rmi >/dev/null
+  if ${build_only}; then
+    log "built ${tag}"
+    return
+  fi
+
+  local transport image
+  read -r transport image <<<"$(followed)"
+  if [[ "${transport}" == registry ]]; then
+    mkdir -p "${CONFIG}"
+    echo "${image}" >"${FOLLOWED}"
+  fi
+  log "copying ${tag} for bootc"
+  podman save --quiet --format oci-archive "${tag}" | sudo podman load --quiet >/dev/null
+  # shellcheck disable=SC2064 # the tag as it is now
+  trap "sudo podman rmi '${tag}' >/dev/null 2>&1 || true" EXIT
+  sudo bootc switch --quiet --transport containers-storage "${tag}"
+  log "staged ${version}: reboot to boot it. bin/kiln-local --back, or the boot menu's previous entry, goes back"
+}
+
+main "$@"
