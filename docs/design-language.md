@@ -62,6 +62,7 @@ Hierarchy comes from weight and `text-muted` before size. Nothing is heavier tha
 - **Controls and list rows** are 28 px high. The bar is 24 px. A toolbar or player strip is 48 px.
 - **Corners** are 6 px on windows, controls, covers and menus. Pills and circles are for switches and dots.
 - **Windows** sit 8 px from each other and from the screen edge, with a 1 px border that takes `accent` on the focused window.
+- **Progress and level lines** are 4 px thick with a round end.
 - **Dividers** are 1 px of `surface-raised`. A change of surface does the job where it can.
 
 ## Depth
