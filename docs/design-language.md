@@ -6,6 +6,8 @@ kiln's look is called **Beyond the Horizon**: expansive, quiet, precise and atmo
 
 - **Content brings the colour.** Covers, photos and documents are the vivid things on screen. The interface around them is flat, with no gradients, blurs or washes taken from the content.
 - **Dark mode rests your eyes.** Nothing glows until you look at it. Pictures you are browsing sit back at 80% opacity, and the one under the pointer or the keyboard focus comes up to full. What you have chosen, such as the open album or the playing track, stays at full. Light mode shows every picture at full.
+- **Hover never looks like selected.** One fill means "you are here". A row that has nothing extra to show on hover doesn't change.
+- **The arrow stays an arrow.** Controls don't turn the cursor into a hand; their shape and hover state say they can be clicked. Text fields, drag handles and disabled controls have their own cursors.
 - **One accent, used sparingly.** Mauve marks what is active, focused or in progress, and the one main action in a view. Everything else is neutral.
 - **One desktop, not a set of apps.** Text, rows, corners and gaps are the same size in the bar, the shell and every app kiln styles.
 - **The window manager draws the frame.** A tiled app has no title bar or window buttons of its own.
