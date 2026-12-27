@@ -138,6 +138,8 @@ inotify-tools
 inxi
 jq
 less
+# omarchy-menu-keybindings (Super+K) reads Hyprland's Lua binds with it.
+lua
 man-db
 mise
 neovim
