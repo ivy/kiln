@@ -28,6 +28,28 @@ hl.config({ gestures = { workspace_swipe_cancel_ratio = 0.1 } })
 -- Ease into place when the fingers lift; without this the workspace jumps.
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeOutQuint", style = "slide" })
 
+-- Three fingers up shows every workspace (packages/hyprexpo), three down goes
+-- back to the one it opened from. Hyprland loads the plugin after its first
+-- pass over this file, then runs the file again with the plugin's functions.
+hl.plugin.load("/usr/lib64/hyprland/hyprexpo.so")
+for _, plugin in ipairs(hl.get_loaded_plugins()) do
+  if plugin.name == "hyprexpo" then
+    hl.config({ plugin = { hyprexpo = {
+      columns = 3, gaps_in = 8, gaps_out = 8,
+      -- A swipe counts from half of this: 30, as for the workspace swipe.
+      gesture_distance = 60,
+      -- The plugin scales the text with the screen but not the box it draws it
+      -- in, so on a 2x screen a larger size is cut off.
+      label_font_family = "Inter", label_font_size = 8, label_font_bold = 1, label_padding = 8,
+      label_color_default = "rgb(cdd6f4)", label_color_hover = "rgb(ffffff)",
+      label_color_current = "rgb(cba6f7)", label_color_focus = "rgb(cba6f7)",
+      label_bg_color = "rgba(1e1e2ee6)",
+    } } })
+    hl.plugin.hyprexpo.gesture({ fingers = 3, direction = "up", action = "expo" })
+    hl.plugin.hyprexpo.gesture({ fingers = 3, direction = "down", action = "cancel" })
+  end
+end
+
 -- Windows: 8 px apart and from the edges, a thin border, softened corners.
 hl.config({
   general = { gaps_in = 4, gaps_out = 8, border_size = 1 },

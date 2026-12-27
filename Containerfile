@@ -27,6 +27,13 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/cliamp /packages/cliamp
 RUN /packages/rpmbuild cliamp /out
 
+# Built against the COPR's Hyprland, the one the image installs.
+FROM ${BUILDER} AS pkg-hyprexpo
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/hyprexpo /packages/hyprexpo
+RUN dnf -y install dnf5-plugins && dnf -y copr enable lionheartp/Hyprland \
+    && /packages/rpmbuild hyprexpo /out
+
 FROM ${BUILDER} AS pkg-hyprland-preview-share-picker
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/hyprland-preview-share-picker /packages/hyprland-preview-share-picker
@@ -125,6 +132,7 @@ RUN dnf -y --quiet install git-core \
 FROM scratch AS rpms
 COPY --from=pkg-aether /out/RPMS/ /aether/
 COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
+COPY --from=pkg-hyprexpo /out/RPMS/ /hyprexpo/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
 COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
 COPY --from=pkg-luciole /out/RPMS/ /luciole/
