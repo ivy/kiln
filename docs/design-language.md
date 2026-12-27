@@ -115,6 +115,8 @@ Windows are tiled, so half and quarter size are everyday sizes, not edge cases. 
 - Pictures and padding shrink before content does: a 96 px cover, 12 px edges, and titles at 18 px. Type below that keeps its size.
 - Details such as genres, links and notes go after the main list. In a wide window they sit in a column beside it.
 - One left edge per page. Everything in a column starts on it, including the first icon of a row.
+- A control keeps its place at every size. In a player the track is on the left, playback in the centre, volume and extras on the right.
+- As space runs out, extras go first, then the track's details. Playback goes last.
 - A window under 240 px high shows one thing. For a music player that is the player.
 
 ## Skinning an app
