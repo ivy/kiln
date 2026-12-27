@@ -21,6 +21,11 @@ rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", 'uwsm-app -- luciole "$(
 -- Luciole's file chooser is a dialog, like the portal's GTK one.
 o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-window" })
 
+-- Swipe between workspaces with three fingers. A swipe counts once it's 10% of
+-- the way there; a shorter one springs back.
+hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+hl.config({ gestures = { workspace_swipe_cancel_ratio = 0.1 } })
+
 -- 1Password's windows are opaque, so one doesn't show the vault behind it. They
 -- stay visible to screen capture: Sunshine streams through the same protocol
 -- as screenshots, and the owner uses 1Password over it.

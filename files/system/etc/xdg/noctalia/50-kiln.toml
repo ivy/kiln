@@ -62,7 +62,9 @@ enabled = true
 # the control center. kiln's mark opens the launcher.
 [bar.default]
 position = "top"
-thickness = 32
+thickness = 24
+# Text and glyphs: 12 px, from Noctalia's 14.
+scale = 0.86
 start  = ["kiln", "workspaces", "global-menu"]
 center = ["clock"]
 end    = ["tray", "notifications", "network", "volume", "battery", "control-center"]
