@@ -1,0 +1,27 @@
+diff --git a/bin/omarchy-theme-set-gnome b/bin/omarchy-theme-set-gnome
+index ca298ff..221ef1e 100755
+--- a/bin/omarchy-theme-set-gnome
++++ b/bin/omarchy-theme-set-gnome
+@@ -18,10 +18,8 @@ COLORS_FILE="$THEME_DIR/colors.toml"
+ mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
+ 
+ if [[ $mode == "light" ]]; then
+-  gsettings set org.gnome.desktop.interface color-scheme "prefer-light"
+   gsettings set org.gnome.desktop.interface gtk-theme "Adwaita"
+ else
+-  gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
+   gsettings set org.gnome.desktop.interface gtk-theme "Adwaita-dark"
+ fi
+ 
+@@ -32,3 +30,11 @@ if [[ -f $GNOME_ICONS_THEME ]]; then
+ else
+   gsettings set org.gnome.desktop.interface icon-theme "Yaru-blue"
+ fi
++
++# kiln: color-scheme goes last. Electron apps that follow the system (1Password)
++# turn light again when gtk-theme changes right after it.
++if [[ $mode == "light" ]]; then
++  gsettings set org.gnome.desktop.interface color-scheme "prefer-light"
++else
++  gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
++fi
