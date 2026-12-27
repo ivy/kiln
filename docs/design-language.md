@@ -106,6 +106,17 @@ Movement takes 0.3 s and eases out (`cubic-bezier(0.22, 1, 0.36, 1)`); hover and
 - Notifications arrive at an edge without moving work around. Telemetry appears when it matters and leaves; there is no permanent dashboard.
 - Named workspaces, predictable focus, a scratch workspace, and a way to discover shortcuts without leaving the keyboard.
 
+## Small windows
+
+Windows are tiled, so half and quarter size are everyday sizes, not edge cases. Content comes first at every size: a quarter-size album page shows tracks without scrolling.
+
+- Don't name what the page already shows. No "Album" above an album, and no page title that repeats the sidebar.
+- Below 768 px wide the sidebar becomes a menu button in the bottom strip. Pinned side panels close, and floating titles and column headings go away.
+- Pictures and padding shrink before content does: a 96 px cover, 12 px edges, and titles at 18 px. Type below that keeps its size.
+- Details such as genres, links and notes go after the main list. In a wide window they sit in a column beside it.
+- One left edge per page. Everything in a column starts on it, including the first icon of a row.
+- A window under 240 px high shows one thing. For a music player that is the player.
+
 ## Skinning an app
 
 1. Use the app's own theme support, so an update doesn't undo it. Avoid patching the app.
