@@ -151,6 +151,11 @@ def layers():
     return re.findall(r"KV layer=(\S+)", out)
 
 
+def launcher():
+    """Whether Vicinae is open. Its layer is vicinae-zone since 0.31, vicinae before."""
+    return bool({"vicinae", "vicinae-zone"} & set(layers()))
+
+
 def wait_for(what, test, timeout=60):
     end = time.time() + timeout
     while time.time() < end:
@@ -185,7 +190,7 @@ def session():
               "'$3 == u && $4 == \"seat0\"' | wc -l)")
     t.check("session: one graphical session on seat0", kv.get("sessions") == "1", kv.get("sessions", ""))
     kv = user("echo K'V' expo=$(hyprctl plugin list | grep -c '^Plugin hyprexpo ') "
-              "errors=$(hyprctl configerrors | grep -c '[^[:space:]]')")
+              "K'V' errors=$(hyprctl configerrors | grep -c '[^[:space:]]')")
     t.check("session: Hyprland loads the workspace overview", kv.get("expo") == "1", kv.get("expo", ""))
     t.check("session: Hyprland has no config errors", kv.get("errors") == "0", kv.get("errors", ""))
     # Unless the disk's recovery key is saved, the first login offers to.
@@ -227,10 +232,10 @@ def terminal():
 
 def menus():
     shown = {
-        "Vicinae": lambda: "vicinae" in layers(),
+        "Vicinae": launcher,
         # Omarchy's cheat sheet, through its menu picker, which is Vicinae's
         # dmenu on kiln.
-        "the keybindings": lambda: "vicinae" in layers(),
+        "the keybindings": launcher,
         # The control center is attached to the bar, and Noctalia's status
         # names only free-standing panels.
         "the control center": lambda: "noctalia-attached-panel" in layers(),
@@ -250,14 +255,14 @@ def menus():
 def vicinae():
     """Vicinae closes when another window takes focus, and its Appearance
     commands switch the desktop between light and dark."""
-    open_vicinae = lambda: (keys("meta_l+spc"), wait_for("Vicinae", lambda: "vicinae" in layers(), 20))[1]
+    open_vicinae = lambda: (keys("meta_l+spc"), wait_for("Vicinae", launcher, 20))[1]
     keys("meta_l+ret")
     wait_for("Ghostty", lambda: [c for c in clients() if c.startswith(TERMINAL)], 30)
     opened = open_vicinae()
     # A click on the terminal, in the screen's lower left, clear of Vicinae's
     # centred window.
     t.vm("click", "0.1", "0.85")
-    gone = wait_for("Vicinae to close", lambda: "vicinae" not in layers(), 20)
+    gone = wait_for("Vicinae to close", lambda: not launcher(), 20)
     shot("vicinae-clicked-away")
     t.check("vicinae: clicking another window closes it", bool(opened) and bool(gone), f"layers {layers()}")
     keys("meta_l+w")
@@ -316,7 +321,7 @@ LAUNCHED = {
     "com.github.tchx84.Flatseal": "com.github.tchx84.Flatseal",
     "com.moonlight_stream.Moonlight": "com.moonlight_stream.Moonlight",
     "sidra": "sidra",
-    "chatgpt": "chatgpt",
+    "chatgpt": "Chatgpt",
     "io.github.seadve.Kooha": "io.github.seadve.Kooha",
     "io.github.diegopvlk.Cine": "io.github.diegopvlk.Cine",
     "be.alexandervanhee.gradia": "be.alexandervanhee.gradia",
