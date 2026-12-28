@@ -1,0 +1,444 @@
+#!/usr/bin/python3 -I
+"""Reopens the desktop's windows after a restart, where they were.
+
+  session-restore save      record the open windows now
+  session-restore show      print what would be reopened
+  session-restore restore   reopen the recorded windows
+  session-restore run       restore, then keep the record current
+
+An app is started as its launcher entry starts it; its documents and tabs are
+its own to bring back. A terminal gets its directory back, and its mosh or ssh
+connection: no other command is run again.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "kiln")
+RECORD = os.path.join(STATE, "session.json")
+# How many restores in a row have started and not finished.
+TRIES = os.path.join(STATE, "session.tries")
+MAX_TRIES = 2
+HOLD = "special:restoring"
+TERMINAL = "com.mitchellh.ghostty"
+SHELLS = {"zsh", "bash", "fish"}
+WAIT = 60
+# Rounding to whole pixels, in scaled units.
+SLACK = 3
+
+
+def hypr(*args):
+    return subprocess.run(["hyprctl", *args], text=True, capture_output=True, timeout=10).stdout
+
+
+def query(what):
+    return json.loads(hypr("-j", what))
+
+
+def dispatch(lua):
+    out = hypr("dispatch", lua).strip()
+    if out != "ok":
+        print(f"hyprctl dispatch {lua}: {out}", file=sys.stderr)
+
+
+def read(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read().decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def children(pid):
+    # A child belongs to the thread that started it.
+    out = []
+    try:
+        tasks = os.listdir(f"/proc/{pid}/task")
+    except OSError:
+        return out
+    for task in tasks:
+        out += [int(c) for c in read(f"/proc/{pid}/task/{task}/children").split()]
+    return sorted(out)
+
+
+def argv(pid):
+    return [a for a in read(f"/proc/{pid}/cmdline").split("\0") if a]
+
+
+def connection(shell):
+    """The mosh or ssh connection a shell is running, as a command to run."""
+    for pid in children(shell):
+        args = argv(pid)
+        if not args:
+            continue
+        name = os.path.basename(args[0])
+        if name.startswith("mosh-client"):
+            # mosh puts its own arguments after "-#", for ps to show.
+            found = re.search(r"-# (.*?) \|", " ".join(args))
+            return "mosh " + found.group(1).strip() if found else None
+        if name == "ssh":
+            return shlex.join(["ssh", *args[1:]])
+        deeper = connection(pid)
+        if deeper:
+            return deeper
+    return None
+
+
+def terminal_sessions(pid):
+    """Each shell in a terminal: its directory and its connection."""
+    out = []
+    for child in children(pid):
+        args = argv(child)
+        name = os.path.basename(args[0]).lstrip("-") if args else ""
+        if name not in SHELLS:
+            out += terminal_sessions(child)
+            continue
+        try:
+            cwd = os.readlink(f"/proc/{child}/cwd")
+        except OSError:
+            cwd = os.path.expanduser("~")
+        out.append({"cwd": cwd, "command": connection(child)})
+    return out
+
+
+def desktop_entry(client):
+    """The launcher entry a window's app comes from."""
+    flatpak = re.search(r"app-flatpak-(.+)-\d+\.scope", read(f"/proc/{client['pid']}/cgroup"))
+    names = [flatpak.group(1)] if flatpak else []
+    names += [client["initialClass"], client["class"]]
+    dirs = [os.path.expanduser("~/.local/share"), os.path.expanduser("~/.local/share/flatpak/exports/share"),
+            "/var/lib/flatpak/exports/share", "/usr/local/share", "/usr/share"]
+    for name in names:
+        for wanted in (name, name.lower()):
+            for d in dirs:
+                if wanted and os.path.exists(os.path.join(d, "applications", wanted + ".desktop")):
+                    return wanted
+    return None
+
+
+def option(name):
+    value = json.loads(hypr("-j", "getoption", name))
+    # A gap is one number or four, by side; kiln's are equal on every side.
+    return value["int"] if "int" in value else int(str(value.get("css") or value.get("custom") or 0).split()[0])
+
+
+def split_tree(tiles, box):
+    """How BOX is split into TILES, as the layout splits it: a window's index,
+    or [direction, ratio, first half, second half]. TILES maps an index to its
+    (left, top, right, bottom); an index mapped to None, a full screen window's,
+    takes the space the others leave. None if BOX doesn't divide that way."""
+    known = {i: t for i, t in tiles.items() if t}
+    unknown = [i for i, t in tiles.items() if not t]
+    if len(tiles) == 1:
+        return next(iter(tiles))
+    if not tiles or len(unknown) > 1:
+        return None
+    for axis, direction in ((0, "r"), (1, "d")):
+        low, high = box[axis], box[axis + 2]
+        for cut in sorted({t[k] for t in known.values() for k in (axis, axis + 2)}):
+            if not low + SLACK < cut < high - SLACK:
+                continue
+            first = {i: t for i, t in known.items() if t[axis + 2] <= cut + SLACK}
+            second = {i: t for i, t in known.items() if t[axis] >= cut - SLACK}
+            if len(first) + len(second) != len(known):
+                continue
+            left, right = list(box), list(box)
+            left[axis + 2] = right[axis] = cut
+            if unknown:
+                (first if area(left) - sum(map(area, first.values())) >
+                 area(right) - sum(map(area, second.values())) else second)[unknown[0]] = None
+            halves = split_tree(first, left), split_tree(second, right)
+            if None not in halves:
+                return [direction, round(2 * (cut - low) / (high - low), 4), *halves]
+    return None
+
+
+def area(box):
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def layouts(windows, monitors):
+    """The split tree of each workspace with tiled windows, by its name."""
+    inner, outer, border = option("general:gaps_in"), option("general:gaps_out"), option("general:border_size")
+    out = {}
+    for name in {w["workspace"] for w in windows}:
+        tiled = {i: w for i, w in enumerate(windows) if w["workspace"] == name and not w["floating"]}
+        m = monitors.get(next((w["monitor"] for w in tiled.values()), None))
+        if len(tiled) < 2 or not m:
+            continue
+        # hyprctl gives a monitor in pixels and turned, windows in scaled units.
+        width, height = (m["height"], m["width"]) if m["transform"] % 2 else (m["width"], m["height"])
+        left, top, right, bottom = m["reserved"]
+        box = (m["x"] + left + outer, m["y"] + top + outer,
+               m["x"] + width / m["scale"] - right - outer, m["y"] + height / m["scale"] - bottom - outer)
+        # The layout splits the space inside the outer gap, then insets each
+        # window by its border, and by the inner gap where it meets another.
+        grow = inner + border
+        tiles = {i: None if w["fullscreen"] else
+                 (max(box[0], w["at"][0] - grow), max(box[1], w["at"][1] - grow),
+                  min(box[2], w["at"][0] + w["size"][0] + grow), min(box[3], w["at"][1] + w["size"][1] + grow))
+                 for i, w in tiled.items()}
+        tree = split_tree(tiles, box)
+        if tree:
+            out[name] = tree
+    return out
+
+
+def snapshot():
+    clients = sorted((c for c in query("clients") if c["mapped"] and c["workspace"]["name"] != HOLD),
+                     key=lambda c: (c["workspace"]["id"], c["at"]))
+    sessions, windows = {}, []
+    for c in clients:
+        window = {"class": c["class"], "title": c["title"], "workspace": c["workspace"]["name"],
+                  "at": c["at"], "size": c["size"], "floating": c["floating"], "fullscreen": c["fullscreen"], "monitor": c["monitor"],
+                  "opened": int(c["stableId"], 16),
+                  "focused": c["focusHistoryID"] == 0}
+        if c["class"] == TERMINAL:
+            left = sessions.setdefault(c["pid"], terminal_sessions(c["pid"]))
+            window["terminal"] = left.pop(0) if left else {"cwd": os.path.expanduser("~"), "command": None}
+        else:
+            window["entry"] = desktop_entry(c)
+            if not window["entry"]:
+                continue
+        windows.append(window)
+    monitors = {m["id"]: m for m in query("monitors")}
+    active = [m["activeWorkspace"]["name"] for m in monitors.values() if m["focused"]]
+    return {"windows": windows, "layouts": layouts(windows, monitors), "active": active[0] if active else None}
+
+
+def write(record, path=RECORD):
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    with open(path + ".new", "w", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+        json.dump(record, f, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".new", path)
+
+
+def command(window):
+    if "terminal" not in window:
+        return shlex.join(["uwsm-app", "--", window["entry"] + ".desktop"])
+    args = ["uwsm-app", "--", "ghostty", "--gtk-single-instance=false",
+            "--working-directory=" + window["terminal"]["cwd"]]
+    if window["terminal"]["command"]:
+        # The network may still be coming up after a start, so a connection that
+        # fails is tried again for a while. The shell stays when it ends.
+        shell = os.environ.get("SHELL", "/usr/bin/zsh")
+        args += ["-e", shell, "-ic", "for try in {1..20}; do " + window["terminal"]["command"] + " && break; sleep 3; done; exec " + shlex.quote(shell) + " -l"]
+    return shlex.join(args)
+
+
+def lua(text):
+    return json.dumps(text, ensure_ascii=False)
+
+
+def batch(commands):
+    """Runs dispatchers in one go, so what's between them is never drawn."""
+    if commands:
+        out = hypr("--batch", " ; ".join("dispatch " + c for c in commands)).split()
+        if set(out) != {"ok"}:
+            print(f"hyprctl --batch: {' '.join(out)}", file=sys.stderr)
+
+
+def moved(address, workspace):
+    return (f"hl.dsp.window.move({{ workspace = {lua(workspace)}, follow = false, "
+            f"window = {lua('address:' + address)} }})")
+
+
+def placed(window, address):
+    target = lua("address:" + address)
+    out = [moved(address, window["workspace"])]
+    if window["floating"]:
+        out += [f"hl.dsp.window.float({{ action = \"on\", window = {target} }})",
+                f"hl.dsp.window.resize({{ x = {window['size'][0]}, y = {window['size'][1]}, window = {target} }})",
+                f"hl.dsp.window.move({{ x = {window['at'][0]}, y = {window['at'][1]}, window = {target} }})"]
+    return out
+
+
+def leaves(tree):
+    return [tree] if isinstance(tree, int) else leaves(tree[2]) + leaves(tree[3])
+
+
+def pruned(tree, there):
+    """TREE without the windows that aren't THERE: a neighbour gets the space."""
+    if isinstance(tree, int):
+        return tree if tree in there else None
+    first, second = pruned(tree[2], there), pruned(tree[3], there)
+    if first is None or second is None:
+        return second if first is None else first
+    return [tree[0], tree[1], first, second]
+
+
+def splits(tree, address, workspace):
+    """Splits TREE's first window, in place already, to put the others in."""
+    if isinstance(tree, int):
+        return []
+    direction, ratio, first, second = tree
+    return [f"hl.dsp.focus({{ window = {lua('address:' + address[leaves(first)[0]])} }})",
+            f"hl.dsp.layout(\"preselect {direction}\")",
+            moved(address[leaves(second)[0]], workspace),
+            # Only the focused window's split can be given a ratio.
+            f"hl.dsp.focus({{ window = {lua('address:' + address[leaves(first)[0]])} }})",
+            f"hl.dsp.layout(\"splitratio {ratio} exact\")",
+            *splits(first, address, workspace), *splits(second, address, workspace)]
+
+
+def match(windows, clients):
+    """Pairs recorded windows with open ones: a terminal by the command that
+    started it, others by title, and what's left in the order they opened in:
+    a browser reopens its windows in that order, and names a window nobody has
+    looked at yet only after itself."""
+    def started(w, c):
+        return "terminal" in w and argv(c["pid"])[1:] == shlex.split(command(w))[3:]
+
+    def titled(w, c):
+        return "terminal" not in w and c["title"] == w["title"]
+
+    windows = sorted(windows, key=lambda w: w.get("opened", 0))
+    pairs, free = [], sorted(clients, key=lambda c: int(c["stableId"], 16))
+    for same in (started, titled, lambda w, c: True):
+        for w in windows:
+            if any(w is p[0] for p in pairs):
+                continue
+            for c in free:
+                if c["class"] == w["class"] and same(w, c):
+                    pairs.append((w, c))
+                    free.remove(c)
+                    break
+    return pairs
+
+
+def restore(record):
+    before = query("clients")
+    open_already = {c["class"] for c in before}
+    known = {c["address"] for c in before}
+    windows = [w for w in record["windows"] if w["class"] not in open_already]
+    if not windows:
+        return
+    started = set()
+    for w in windows:
+        # One start per app; a terminal window is started for each session.
+        key = id(w) if "terminal" in w else w["entry"]
+        if key in started:
+            continue
+        started.add(key)
+        dispatch(f"hl.dsp.exec_cmd({lua(command(w))}, {{ workspace = {lua(HOLD + ' silent')} }})")
+    wanted = {w["class"] for w in windows}
+    end, settled = time.time() + WAIT, 0
+    while time.time() < end and settled < 3:
+        time.sleep(1)
+        new = [c for c in query("clients") if c["address"] not in known and c["class"] in wanted]
+        for c in new:
+            if c["workspace"]["name"] != HOLD:
+                dispatch(moved(c["address"], HOLD))
+        settled = settled + 1 if len(new) >= len(windows) else 0
+    new = [c for c in query("clients") if c["address"] not in known and c["class"] in wanted]
+    pairs = match(windows, new)
+    index = {id(w): i for i, w in enumerate(record["windows"])}
+    address = {index[id(w)]: c["address"] for w, c in pairs}
+    focused = next((c for c in query("clients") if c["focusHistoryID"] == 0), None)
+    commands, in_tree = [], set()
+    for workspace, tree in record.get("layouts", {}).items():
+        tree = pruned(tree, address)
+        if tree is not None:
+            in_tree |= set(leaves(tree))
+            commands += [moved(address[leaves(tree)[0]], workspace), *splits(tree, address, workspace)]
+    for i in sorted(address.keys() - in_tree):
+        commands += placed(record["windows"][i], address[i])
+    # Windows the record doesn't have, such as a sign-in window.
+    for c in new:
+        if c["address"] not in address.values():
+            commands.append(moved(c["address"], record["active"] or "1"))
+    batch(commands)
+    now = {c["address"]: c for c in query("clients")}
+    commands = []
+    for w, c in pairs:
+        if w["fullscreen"] and not now.get(c["address"], w)["fullscreen"]:
+            mode = "maximized" if w["fullscreen"] == 1 else "fullscreen"
+            commands.append(f"hl.dsp.window.fullscreen({{ mode = \"{mode}\", window = {lua('address:' + c['address'])} }})")
+    # Whoever has started working in another window by now stays there.
+    if focused and focused["address"] not in {c["address"] for c in new}:
+        commands.append(f"hl.dsp.focus({{ window = {lua('address:' + focused['address'])} }})")
+    else:
+        if record["active"]:
+            commands.append(f"hl.dsp.focus({{ workspace = {lua(record['active'])} }})")
+        commands += [f"hl.dsp.focus({{ window = {lua('address:' + c['address'])} }})" for w, c in pairs if w["focused"]]
+    batch(commands)
+    missing = len(windows) - len(pairs)
+    print(f"reopened {len(pairs)} of {len(windows)} windows" + (f", {missing} didn't open" if missing else ""))
+
+
+def restore_once(record):
+    """Restores unless the last ones never finished: a window that takes the
+    session down as it opens would otherwise do so at every login."""
+    try:
+        tries = int(read(TRIES) or 0)
+    except ValueError:
+        tries = 0
+    if tries >= MAX_TRIES:
+        print(f"not reopening windows: the last {tries} tries didn't finish", file=sys.stderr)
+    else:
+        write(tries + 1, TRIES)
+        restore(record)
+    if os.path.exists(TRIES):
+        os.remove(TRIES)
+
+
+def stopping():
+    state = subprocess.run(["systemctl", "is-system-running"], text=True, capture_output=True).stdout.strip()
+    session = subprocess.run(["systemctl", "--user", "is-active", "graphical-session.target"],
+                             text=True, capture_output=True).stdout.strip()
+    return state == "stopping" or session != "active"
+
+
+def load():
+    try:
+        with open(RECORD) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def shape(record):
+    """A record without its titles, which change as an app works."""
+    return [{k: v for k, v in w.items() if k != "title"} for w in record["windows"]], record["layouts"], record["active"]
+
+
+def keep():
+    """Records the windows once they've stayed the same for two looks, so that
+    a desktop closing down isn't recorded as an empty one."""
+    last, saved = None, load()
+    while True:
+        time.sleep(10)
+        try:
+            now = snapshot()
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            continue
+        if shape(now) == last and now != saved and not stopping():
+            write(now)
+            saved = now
+        last = shape(now)
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action == "save":
+        write(snapshot())
+    elif action == "show":
+        for w in snapshot()["windows"]:
+            print(f"{w['workspace']}: {command(w)}")
+    elif action in ("restore", "run"):
+        record = load()
+        if record:
+            restore_once(record)
+        if action == "run":
+            keep()
+    else:
+        sys.exit(__doc__)
+
+
+main()

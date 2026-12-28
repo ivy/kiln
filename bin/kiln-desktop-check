@@ -42,13 +42,16 @@ theme,relogin. Then, with kiln's bindings:
   notices   clicking an Omarchy notification runs the command it carries
   browser   SUPER+SHIFT+RETURN opens Zen, which loads a local page, and
             Omarchy's web apps open in Chromium
+  windows   five terminals over two workspaces, split unevenly, reopen where
+            they were
   lock      the System menu's Lock engages the lock screen, which shows
             the light wallpaper by day, and the owner's password unlocks it
   theme     SUPER+SHIFT+CTRL+SPACE switches between light and dark: the
             Kiln or Kiln Light theme, its background and Ghostty's colours;
             again switches back
   relogin   logging out shows SDDM's login screen, and the owner's password
-            starts a session without Hyprland crashing
+            starts a session without Hyprland crashing, with the window that
+            was open back on its workspace
 
 The checks run as the owner over the serial console, because the installed
 device takes SSH only over its tailnet. The password is typed from
@@ -539,6 +542,60 @@ def lock():
     as_owner("noctalia msg theme-mode-set auto >/dev/null")
 
 
+WINDOWS = r"""
+SR=${1:-/usr/libexec/kiln/session-restore}
+export XDG_STATE_HOME=/tmp/kiln-windows
+rm -rf $XDG_STATE_HOME; mkdir -p $XDG_STATE_HOME/{a,b,c,d,e}
+do_() { hyprctl dispatch "$1" >/dev/null; }
+count() { hyprctl -j clients | jq '[.[] | select(.mapped)] | length'; }
+until_count() { for i in {1..40}; do [ "$(count)" = "$1" ] && break; sleep .25; done; sleep .5; }
+open() {
+  local want=$(($(count) + 1))
+  do_ "hl.dsp.exec_cmd(\"uwsm-app -- ghostty --gtk-single-instance=false --working-directory=$XDG_STATE_HOME/$1\")"
+  until_count $want
+}
+close_all() {
+  for a in $(hyprctl -j clients | jq -r '.[].address'); do do_ "hl.dsp.window.close({ window = \"address:$a\" })"; done
+  until_count 0
+}
+record() {
+  sleep 1; $SR save
+  jq -c '(.layouts | keys), .active, (.windows[] | [.workspace, .at, .size, .fullscreen, .focused, .terminal.cwd])' $XDG_STATE_HOME/kiln/session.json
+}
+close_all
+do_ 'hl.dsp.focus({ workspace = "5" })'
+open a; open b; do_ 'hl.dsp.layout("splitratio 1.3 exact")'; open c; do_ 'hl.dsp.layout("splitratio 0.7 exact")'
+do_ 'hl.dsp.focus({ workspace = "6" })'
+open d; open e; do_ 'hl.dsp.layout("splitratio 0.6 exact")'; do_ 'hl.dsp.window.fullscreen({ mode = "fullscreen" })'
+record > $XDG_STATE_HOME/before
+close_all
+$SR restore
+record > $XDG_STATE_HOME/after
+diff $XDG_STATE_HOME/before $XDG_STATE_HOME/after
+# A session that ended twice while windows were opening starts without them.
+close_all
+echo 2 > $XDG_STATE_HOME/kiln/session.tries
+timeout 6 $SR run
+echo K''V windows=$(wc -l < $XDG_STATE_HOME/before) K''V same=$(cmp -s $XDG_STATE_HOME/before $XDG_STATE_HOME/after && echo yes) K''V gaveup=$(count)
+do_ 'hl.dsp.focus({ workspace = "1" })'
+rm -rf $XDG_STATE_HOME
+"""
+
+
+def windows():
+    path = os.path.join(OUT, "windows.sh")
+    with open(path, "w") as f:
+        f.write(WINDOWS)
+    subprocess.run([os.path.join(ROOT, "bin/kiln-console"), "--put", path, "/tmp/kiln-windows.sh"], check=True,
+                   stdout=subprocess.DEVNULL)
+    out = as_owner("bash /tmp/kiln-windows.sh 2>&1")
+    kv = dict(re.findall(r"KV (\w+)=(\S*)", out))
+    # Five windows, the splits and the workspace in front.
+    t.check("windows: five reopen in place, at their sizes, with the focus and full screen they had",
+            kv.get("windows") == "7" and kv.get("same") == "yes", out[-1500:])
+    t.check("windows: none reopen after two sessions that ended doing so", kv.get("gaveup") == "0", kv.get("gaveup", ""))
+
+
 def relogin():
     # SDDM logs the owner in at boot; after a log-out its greeter, itself a
     # Hyprland, asks for the password. The owner's Hyprland has to start once
@@ -547,6 +604,12 @@ def relogin():
         return user(f"echo K'V' n=$(loginctl list-sessions --no-legend | awk '$4 == \"seat0\" && $6 == \"{cls}\"' | wc -l)")
     crashes = lambda: user("echo K'V' n=$(ls ~/.cache/hyprland/hyprlandCrashReport*.txt 2>/dev/null | wc -l)").get("n")
     before = crashes()
+    # Recorded once it has stayed the same for two looks, ten seconds apart.
+    user("hyprctl dispatch 'hl.dsp.exec_cmd(\"uwsm-app -- ghostty --working-directory=/tmp\", { workspace = \"4 silent\" })'")
+    recorded = wait_for("the record of windows", lambda: user(
+        "echo K'V' n=$(jq '[.windows[] | select(.workspace == \"4\")] | length' ~/.local/state/kiln/session.json)"
+    ).get("n") == "1", 60)
+    t.check("relogin: the open windows are recorded", bool(recorded))
     as_owner("loginctl terminate-session $(loginctl list-sessions --no-legend | "
              "awk -v u=$(id -un) '$3 == u && $4 == \"seat0\" && $6 == \"user\" {print $1}')")
     greeter = wait_for("the login screen", lambda: seat("greeter").get("n") == "1", 60)
@@ -561,6 +624,9 @@ def relogin():
     time.sleep(3)
     shot("relogin")
     t.check("relogin: the owner's password starts a session at the first try", bool(session and bar))
+    back = wait_for("the window", lambda: user(
+        "echo K'V' n=$(hyprctl -j clients | jq '[.[] | select(.workspace.name == \"4\")] | length')").get("n") == "1", 60)
+    t.check("relogin: the window that was open reopens on its workspace", bool(back), f"windows {clients()}")
     t.check("relogin: Hyprland doesn't crash on the way", crashes() == before, f"crash reports {before} -> {crashes()}")
 
 
@@ -599,7 +665,7 @@ def theme():
 # The steps after session, in the order they run, by the names --only takes.
 STEPS = {"terminal": terminal, "menus": menus, "vicinae": vicinae,
          "menu": global_menu, "sunshine": sunshine, "apps": apps,
-         "notices": notifications, "browser": browser, "lock": lock,
+         "notices": notifications, "browser": browser, "windows": windows, "lock": lock,
          "theme": theme}
 
 

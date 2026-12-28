@@ -425,6 +425,7 @@ RUN systemctl enable cups.service avahi-daemon.service \
     && systemctl --global enable kiln-omarchy-provision.service kiln-stale-caches.service \
       kiln-recovery-key-reminder.service kiln-recovery-key-reminder.path \
       kiln-theme-refresh.service kiln-update-notify.path \
+      kiln-session-restore.service \
       app-dev.lizardbyte.app.Sunshine.service \
     && for cmd in omarchy-update omarchy-update-available omarchy-update-requires-free-space; do \
          [ -x "/usr/bin/${cmd}" ] && ln -sfn kiln-update "/usr/bin/${cmd}" || exit 1; \

@@ -1,0 +1,10 @@
+[Unit]
+Description=Reopen the desktop's windows after a restart
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/libexec/kiln/session-restore run
+
+[Install]
+WantedBy=graphical-session.target
