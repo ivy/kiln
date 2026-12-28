@@ -38,6 +38,16 @@ has_tpm2_token() {
   [[ "$(cryptsetup luksDump "$1" 2>/dev/null)" == *systemd-tpm2* ]]
 }
 
+# Whether anyone has a session at the screen, the login screen's own aside.
+someone_logged_in() {
+  local id
+  for id in $(loginctl list-sessions --no-legend | awk '{ print $1 }'); do
+    [[ "$(loginctl show-session "${id}" -p Class --value)" == user &&
+      -n "$(loginctl show-session "${id}" -p Seat --value)" ]] && return 0
+  done
+  return 1
+}
+
 arm() {
   local reboot=false dev
   case "${1-}" in
@@ -91,6 +101,12 @@ disarm() {
 release() {
   [[ -e "${STATE}/sddm.conf" ]] || die "this boot was not unattended"
   rm -f "${STATE}/sddm.conf"
+  # Restarting the display manager ends the session it started, with everything
+  # open in it.
+  if someone_logged_in; then
+    echo "unattended-boot: someone has logged in already; leaving their session alone"
+    return
+  fi
   systemctl restart display-manager.service
 }
 

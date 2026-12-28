@@ -52,6 +52,8 @@ The owner logs in with their password as usual. Or, as root, let the display man
 sudo /usr/libexec/kiln/unattended-boot release
 ```
 
+If someone has typed the password and logged in by then, this leaves their session as it is.
+
 ## Stop using it
 
 Wipe the unattended key's keyslot (`cryptsetup luksKillSlot`) and delete the stored copy. The owner's passphrase and recovery key are untouched.
