@@ -288,11 +288,13 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && dnf -y install "/tmp/${rpm}" \
     && getcap /usr/bin/sunshine | grep -q cap_sys_admin
 
-# ChatGPT, OpenAI's desktop app with Codex (proprietary, a preview), from
-# OpenAI's signed RPM repository, pinned to a release. Its signing key is pinned
-# in keys/vendor. Like 1Password, the image carrying it goes only to kiln's
-# private registry. The package adds its own repository, removed again since the
-# image is the unit of update.
+# ChatGPT, OpenAI's desktop app with Codex (proprietary, a preview), pinned to a
+# release of OpenAI's RPM repository. The package is fetched by its address: the
+# repository's index lists only the newest release, but the files of earlier ones
+# stay. Its signature is checked against the key pinned in keys/vendor. Like
+# 1Password, the image carrying it goes only to kiln's private registry. The
+# package adds its own repository, removed again since the image is the unit of
+# update.
 # renovate: datasource=rpm depName=chatgpt registryUrl=https://persistent.oaistatic.com/codex-app-prod/linux/rpm/x86_64
 ARG CHATGPT_VERSION=26.1218.51550-1
 COPY keys/vendor/openai-chatgpt.asc /var/tmp/openai-chatgpt.asc
@@ -301,12 +303,10 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     [ "$(GNUPGHOME="$(mktemp -d)" gpg --show-keys --with-colons /var/tmp/openai-chatgpt.asc | awk -F: '/^fpr/ { print $10; exit }')" \
       = 3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4 ] \
     && rpmkeys --import /var/tmp/openai-chatgpt.asc \
-    && printf '%s\n' '[kiln-chatgpt]' 'name=ChatGPT' \
-         'baseurl=https://persistent.oaistatic.com/codex-app-prod/linux/rpm/$basearch' \
-         'enabled=1' 'gpgcheck=1' 'repo_gpgcheck=1' 'gpgkey=file:///var/tmp/openai-chatgpt.asc' \
-         'includepkgs=chatgpt' >/etc/yum.repos.d/kiln-chatgpt.repo \
-    && dnf -y install "chatgpt-${CHATGPT_VERSION}" \
-    && rm -f /etc/yum.repos.d/kiln-chatgpt.repo /etc/yum.repos.d/chatgpt.repo /var/tmp/openai-chatgpt.asc \
+    && rpm="chatgpt-${CHATGPT_VERSION}.$(uname -m).rpm" \
+    && curl -fsSL -o "/tmp/${rpm}" "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/$(uname -m)/${rpm}" \
+    && dnf -y --setopt=localpkg_gpgcheck=1 install "/tmp/${rpm}" \
+    && rm -f /etc/yum.repos.d/chatgpt.repo /var/tmp/openai-chatgpt.asc \
     && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' chatgpt)" = "${CHATGPT_VERSION}" ]
 
 # Discord (proprietary), from Discord's own RPM, which is unsigned and in no
