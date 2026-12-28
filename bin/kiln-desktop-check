@@ -309,7 +309,7 @@ DEFAULT_APPS = {
     "x-scheme-handler/https": "zen.desktop",
 }
 # Apps that open a window when launched with no file, by desktop file and the
-# window class they open: the image's RPMs, Sidra and ChatGPT included, then Flathub's.
+# window class they open: the image's RPMs, Sidra, ChatGPT and Discord included, then Flathub's.
 LAUNCHED = {
     "dev.noctalia.luciole": "dev.noctalia.luciole",
     "org.gnome.Loupe": "org.gnome.Loupe",
@@ -322,6 +322,7 @@ LAUNCHED = {
     "com.moonlight_stream.Moonlight": "com.moonlight_stream.Moonlight",
     "sidra": "sidra",
     "chatgpt": "Chatgpt",
+    "discord": "discord",
     "io.github.seadve.Kooha": "io.github.seadve.Kooha",
     "io.github.diegopvlk.Cine": "io.github.diegopvlk.Cine",
     "be.alexandervanhee.gradia": "be.alexandervanhee.gradia",
@@ -388,6 +389,10 @@ def apps():
         t.check(f"apps: {mime} opens in {desktop.removesuffix('.desktop')}", kv.get(str(i)) == desktop, kv.get(str(i), ""))
     t.check("apps: Moonlight is the image's RPM, not a Flatpak",
             kv.get("moonlight") == "moonlight-qt" and "com.moonlight_stream.Moonlight" not in flathub_apps()[1], str(kv))
+
+    webapp = user("echo K'V' discord=$(ls /etc/skel/.local/share/applications/Discord.desktop "
+                  "/usr/share/omarchy/applications/Discord.desktop 2>/dev/null | wc -l)")
+    t.check("apps: Omarchy's Discord web app gives way to Discord's own", webapp.get("discord") == "0", str(webapp))
 
     for desktop, cls in LAUNCHED.items():
         as_owner(f"hyprctl dispatch 'hl.dsp.exec_cmd(\"gtk-launch {desktop}\")' >/dev/null")

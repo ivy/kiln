@@ -309,6 +309,21 @@ RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=t
     && rm -f /etc/yum.repos.d/kiln-chatgpt.repo /etc/yum.repos.d/chatgpt.repo /var/tmp/openai-chatgpt.asc \
     && [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' chatgpt)" = "${CHATGPT_VERSION}" ]
 
+# Discord (proprietary), from Discord's own RPM, which is unsigned and in no
+# repository: checked against the digest pinned here. It holds a launcher that
+# installs Discord into the owner's home and keeps it updated there. Like
+# 1Password, the image carrying it goes only to kiln's private registry. Discord
+# publishes no arm64 build, so an arm64 image goes without.
+ARG DISCORD_X86_64=1.0.177@sha256:0d0108c1aaf2fc343b72a446d45f938b37faa83b05fcaedf80a4cd3ec4c2cadc
+RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
+    --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
+    [ "$(uname -m)" != x86_64 ] || { \
+      version="${DISCORD_X86_64%@*}" && sum="${DISCORD_X86_64#*@sha256:}" \
+      && curl -fsSL -o /tmp/discord.rpm "https://stable.dl2.discordapp.net/distro/app/stable/linux/x64/${version}/Discord.rpm" \
+      && echo "${sum}  /tmp/discord.rpm" | sha256sum --check --strict \
+      && dnf -y install /tmp/discord.rpm \
+      && [ "$(rpm -q --qf '%{VERSION}' discord)" = "${version}" ]; }
+
 # kiln's own files and everything after them. A change under files/ rebuilds
 # from here: the package installs above stay cached, and so do tools and
 # noctalia-icons, which need only packages and build on it.

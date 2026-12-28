@@ -153,6 +153,10 @@ EOF
   install -d /etc/skel/.local/share/applications
   cp applications/*.desktop /etc/skel/.local/share/applications/
   rm -f /etc/skel/.local/share/applications/Docker.desktop
+  # Discord's own app takes the place of Omarchy's web app of the same name.
+  if rpm -q --quiet discord; then
+    rm /usr/share/omarchy/applications/Discord.desktop /etc/skel/.local/share/applications/Discord.desktop
+  fi
   if compgen -G 'applications/hidden/*.desktop' >/dev/null; then
     cp applications/hidden/*.desktop /etc/skel/.local/share/applications/
   fi

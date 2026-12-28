@@ -24,6 +24,8 @@
 //   re-translating, not one by one. The same holds for the omarchy-pkgs
 //   commit in bin/kiln-omarchy-tests and the specs, and for pins inside the
 //   specs (hyprland-protocols).
+// - Discord's RPM (Containerfile): Discord publishes no repository or digest to
+//   follow, and the launcher in it keeps the app itself current.
 // - packages/quickshell: no stage of the Containerfile builds it.
 //
 // Nothing merges itself. kiln has no CI: an update is built and checked in
