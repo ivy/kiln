@@ -3,6 +3,9 @@
     "DisableAppUpdate": true,
     "DontCheckDefaultBrowser": true,
     "PasswordManagerEnabled": false,
+    "Preferences": {
+      "browser.fullscreen.autohide": { "Value": false, "Status": "default" }
+    },
     "ExtensionSettings": {
       "{d634138d-c276-4fc8-924b-40a0ea21d284}": {
         "installation_mode": "normal_installed",

@@ -13,7 +13,7 @@
 Name:           zen-browser
 # renovate: datasource=github-releases depName=zen-browser/desktop
 Version:        1.25.1b
-Release:        2.kiln%{?dist}
+Release:        3.kiln%{?dist}
 Summary:        Zen Browser, a Firefox-based web browser
 License:        MPL-2.0
 URL:            https://github.com/zen-browser/desktop
@@ -68,6 +68,9 @@ grep -qx 'Version=%{version}' %{buildroot}%{_libdir}/%{name}/application.ini
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Mon Dec 28 2026 Ivy Evans <ivy@ivyevans.net> - 1.25.1b-3.kiln
+- Let compact mode's sidebar open in full screen
+
 * Sat Dec 26 2026 Ivy Evans <ivy@ivyevans.net> - 1.25.1b-2.kiln
 - Turn the password manager off and install the owner's extensions by policy
 
