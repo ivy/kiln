@@ -18,6 +18,9 @@ rebind("SUPER + CTRL + L", "Lock system", "loginctl lock-session")
 rebind("SUPER + RETURN", "Terminal", o.launch("ghostty"))
 rebind("SUPER + SHIFT + F", "File manager", o.launch("luciole"))
 rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", 'uwsm-app -- luciole "$(omarchy-cmd-terminal-cwd)"')
+-- Obsidian is a Flatpak: no obsidian command, and its app ID as the window class.
+rebind("SUPER + SHIFT + O", "Obsidian",
+  { launch = "md.obsidian.Obsidian.desktop", focus = "^md\\.obsidian\\.Obsidian$" })
 -- Luciole's file chooser is a dialog, like the portal's GTK one.
 o.window({ class = "^dev\\.noctalia\\.luciole-chooser$" }, { tag = "+floating-window" })
 

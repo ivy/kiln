@@ -231,7 +231,7 @@ This is every binding in effect on kiln. Source is the Omarchy v4.0.4 file (`til
 | Super+Shift+M / Super+Shift+Alt+M | Spotify / cliamp | apps | — |
 | Super+Shift+D | Nothing: kiln unbinds Omarchy's Docker TUI, as it has no Docker | kiln | — |
 | Super+Shift+G | Signal | apps | — |
-| Super+Shift+O | Obsidian | apps | — |
+| Super+Shift+O | Obsidian | kiln | — |
 | Super+Shift+W | Omawrite | apps | — |
 | Super+Shift+/ | 1Password | apps | — |
 | Super+Shift+A / Super+Shift+Alt+A | ChatGPT / Grok (web apps) | apps | — |
