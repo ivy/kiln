@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""Delete old rehearsals from the local test registry.
+
+  bin/kiln-prune-rehearsals [--dry-run] [KEEP]
+
+Keeps the KEEP newest dated rehearsals (default 5: install/test-lifecycle
+takes four) and what stable, candidate and quick name, each with its images,
+signatures and attestations. Every other tag and manifest in
+127.0.0.1:5050/kiln-rehearsal goes, then the registry's own garbage collector
+deletes the blobs nothing names any more.
+
+bin/kiln-release --rehearse and the VM checks' --build run it after they push.
+Nothing else may be pushing: the collector would delete a push's blobs before
+its manifest names them.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+CONTAINER = "kiln-registry"
+CONFIG = "/etc/docker/registry/config.yml"
+STORE = os.path.expanduser("~/.cache/kiln/registry/docker/registry/v2")
+MANIFESTS = os.path.join(STORE, "repositories/kiln-rehearsal/_manifests")
+REVISIONS = os.path.join(MANIFESTS, "revisions/sha256")
+TAGS = os.path.join(MANIFESTS, "tags")
+DATED = re.compile(r"\d+\.\d{8}\.\d+")
+MOVING = ("stable", "candidate", "quick")
+
+
+def kept(tags, keep):
+    """The digests to keep: the kept tags' manifests and all they lead to."""
+    dated = sorted(filter(DATED.fullmatch, tags), key=lambda t: [int(n) for n in t.split(".")])
+    todo = [tags[t] for t in dated[-keep:] + [t for t in MOVING if t in tags]]
+    seen = set()
+    while todo:
+        digest = todo.pop()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        name = digest.split(":")[1]
+        with open(os.path.join(STORE, "blobs/sha256", name[:2], name, "data")) as f:
+            todo += [m["digest"] for m in json.load(f).get("manifests", [])]
+        # A signature is tagged sha256-DIGEST.sig, and the index of an image's
+        # attestations sha256-DIGEST.
+        todo += [tags[t] for t in (f"sha256-{name}.sig", f"sha256-{name}") if t in tags]
+    return seen
+
+
+def main():
+    args = sys.argv[1:]
+    dry = "--dry-run" in args
+    args = [a for a in args if a != "--dry-run"]
+    if len(args) > 1 or not all(re.fullmatch(r"[1-9]\d*", a) for a in args):
+        sys.exit(__doc__)
+    if not os.path.isdir(TAGS):
+        return
+    tags = {}
+    for tag in os.listdir(TAGS):
+        with open(os.path.join(TAGS, tag, "current/link")) as f:
+            tags[tag] = f.read().strip()
+    keep = kept(tags, int(args[0]) if args else 5)
+    old_tags = sorted(t for t, digest in tags.items() if digest not in keep)
+    old = [d for d in os.listdir(REVISIONS) if f"sha256:{d}" not in keep]
+    rehearsals = [t for t in old_tags if DATED.fullmatch(t)]
+    print(f"kiln-prune-rehearsals: {'would delete' if dry else 'deleting'} {len(rehearsals)} rehearsals "
+          f"({len(old_tags)} tags, {len(old)} manifests)", file=sys.stderr)
+    if dry:
+        print("\n".join(old_tags))
+        return
+    if not old:
+        return
+    for tag in old_tags:
+        shutil.rmtree(os.path.join(TAGS, tag))
+    for digest in old:
+        shutil.rmtree(os.path.join(REVISIONS, digest))
+    # Not --delete-untagged: registry 2.8 counts an index's images as untagged.
+    subprocess.run(["podman", "exec", CONTAINER, "registry", "garbage-collect", CONFIG],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # The running registry remembers the deleted blobs, and would tell the next
+    # push that it has them.
+    subprocess.run(["podman", "restart", CONTAINER], check=True, stdout=subprocess.DEVNULL)
+    for _ in range(50):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:5050/v2/", timeout=2).close()
+            return
+        except OSError:
+            time.sleep(0.2)
+    sys.exit("kiln-prune-rehearsals: the registry didn't come back after its restart")
+
+
+main()

@@ -30,7 +30,8 @@
 # 127.0.0.1:5050/kiln-rehearsal) over plain HTTP, as the calling user with
 # ~/.cache/kiln/test-keys. Given IMAGE, a local image built with
 # bin/kiln-build --sign test, it releases that instead of building; its boot
-# menu entry keeps the version it was built with (KILN_VERSION).
+# menu entry keeps the version it was built with (KILN_VERSION). It then
+# deletes old rehearsals from the test registry (bin/kiln-prune-rehearsals).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -210,9 +211,10 @@ main() {
     fedora="$(podman run --rm --entrypoint rpm "${image}" -E %fedora)"
   fi
   date="$(date -u +%Y%m%d)"
-  while grep -qxF "${fedora}.${date}.${serial}" <<<"${existing}"; do
-    serial=$((serial + 1))
-  done
+  # One past the day's highest, not the first free: old rehearsals are deleted.
+  local last
+  last="$(grep -E "^${fedora}\.${date}\.[0-9]+\$" <<<"${existing}" | sort -V | tail -n 1 || true)"
+  [[ -z "${last}" ]] || serial=$((${last##*.} + 1))
   dated="${fedora}.${date}.${serial}"
   if [[ -z "${image}" ]]; then
     image="localhost/kiln:release-${sha:0:12}"
@@ -269,6 +271,9 @@ main() {
   tag "${index}" "${gittag}"
   tag "${index}" candidate
   log "released ${repo}@${index} as ${dated}, ${gittag} and candidate"
+  if [[ "${repo}" == 127.0.0.1:5050/kiln-rehearsal ]]; then
+    "${ROOT}/bin/kiln-prune-rehearsals" || log "couldn't delete old rehearsals"
+  fi
 }
 
 # Removes the work directory and the image this release built. Released, the

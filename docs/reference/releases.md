@@ -42,6 +42,7 @@ Promoting the release `stable` names already changes nothing.
 - **`kiln` keeps everything**: every release, with its tags, signatures and attestations, and every `stable-` record. A release that shouldn't be installed is withdrawn by never promoting it.
 - **`kiln-base` keeps every copy**, because rebuilding a kept release needs the bases its provenance names, and upstream no longer serves them.
 - **`kiln-dev` keeps its 10 newest releases and the one `candidate` names.** An older release goes whole: its index and images, their tags, signatures and attestations.
+- **The local test registry keeps its 5 newest rehearsals** and what `stable`, `candidate` and `quick` name. `bin/kiln-prune-rehearsals` deletes the rest after every rehearsal and every `--build` of the VM checks; `--dry-run` lists what would go.
 - **Devices** keep their booted and rollback deployments, which bootc manages.
 
 `bin/kiln-prune REPO [KEEP]` lists what this policy would delete from a repository, manifest by manifest with the tags that name each. It deletes nothing; deletion is by hand, against its list.

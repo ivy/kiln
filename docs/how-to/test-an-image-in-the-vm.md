@@ -69,7 +69,7 @@ Everything printed is also saved in `~/.cache/kiln/acceptance/`. A run that stop
 
 ## Upgrade it, roll it back and cross a Fedora major
 
-[test-lifecycle](../../install/test-lifecycle) takes the VM `bin/kiln-acceptance` left and runs it through a device's life, checking each step over the serial console. It needs four rehearsals in the local registry, each different from the one before: three consecutive releases, and one built from the previous Fedora major (`BASE` and `BUILDER` pointed at its `fedora-bootc` and `fedora` pins).
+[test-lifecycle](../../install/test-lifecycle) takes the VM `bin/kiln-acceptance` left and runs it through a device's life, checking each step over the serial console. It needs four rehearsals in the local registry, which keeps the five newest ([retention](../reference/releases.md#retention)), each different from the one before: three consecutive releases, and one built from the previous Fedora major (`BASE` and `BUILDER` pointed at its `fedora-bootc` and `fedora` pins).
 
 ```bash
 install/test-lifecycle 127.0.0.1:5050/kiln-rehearsal@sha256:… … … [OLDER]

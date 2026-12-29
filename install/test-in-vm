@@ -213,6 +213,8 @@ def build(caller):
     digest = open(digestfile).read().strip()
     if not digest.startswith("sha256:"):
         sys.exit(f"{caller}: the push gave no digest")
+    if subprocess.run([os.path.join(ROOT, "bin/kiln-prune-rehearsals")]).returncode:
+        log("couldn't delete old rehearsals")
     return f"127.0.0.1:5050/kiln-rehearsal@{digest}"
 
 
