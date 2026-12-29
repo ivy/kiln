@@ -65,7 +65,7 @@ These are unbound after kiln's overrides:
 
 - **Vicinae may take Alt+Space.** At v0.31.0, Vicinae's `global_shortcuts.toggle` defaults to `alt+space` (`src/server/src/config/config.hpp`). It registers it through the `xx-hotkey` or `vicinae-hotkey` Wayland protocol when the compositor offers one. kiln's Vicinae config sets neither the shortcut nor its absence. Whether Alt+Space opens Vicinae on kiln wasn't tested. Vicinae's sample `config.jsonc` says the Linux default is `super+control+space`, which would collide with kiln's wallpaper key, but the code says `alt+space`.
 - **Super+X inside Vicinae is untested.** Super+X sends Ctrl+X to the focused surface, and Vicinae's default `action.remove` is Ctrl+X. In clipboard history, a Cmd+X reflex could remove the selected entry.
-- **Bindings for apps kiln doesn't ship.** Super+Shift+G (Signal) and Super+Shift+M (Spotify) launch apps that aren't in `image/packages.txt`. What their launchers do when the app is missing wasn't checked. The web-app bindings (ChatGPT, Grok, HEY, Google, WhatsApp, X, YouTube) open in the browser.
+- **Bindings for apps kiln doesn't ship.** Super+Shift+G runs Omarchy's Signal launcher, which tries to install a missing Signal with pacman, so it does nothing useful on kiln. The web-app bindings (ChatGPT, Grok, HEY, Google, WhatsApp, X, YouTube) open in the browser.
 - **Two screenshot paths.** Print runs Omarchy's `omarchy-capture-screenshot` (grim, slurp and the Tensaku editor), while kiln's Super+Ctrl+C runs `noctalia msg screenshot-region`.
 - **Where Cmd sits.** On a Mac keyboard, Cmd is the key next to the space bar. On a PC laptop that key is Alt, with Super one further out. xkeyboard-config has `altwin:swap_lalt_lwin`, which swaps the left Alt and Super keys and can be set through Hyprland's `kb_options`, which Omarchy's `input.lua` already sets to `compose:caps,shift:both_capslock_cancel`.
 
@@ -228,7 +228,8 @@ This is every binding in effect on kiln. Source is the Omarchy v4.0.4 file (`til
 | Super+Shift+N | Editor | apps | — |
 | Super+Alt+Return | Terminal with tmux | apps | — |
 | Super+Ctrl+Return | Herdr | apps | — |
-| Super+Shift+M / Super+Shift+Alt+M | Spotify / cliamp | apps | — |
+| Super+Shift+M | Music (Feishin) | kiln | — |
+| Super+Shift+Alt+M | Music in the terminal (cliamp) | apps | — |
 | Super+Shift+D | Nothing: kiln unbinds Omarchy's Docker TUI, as it has no Docker | kiln | — |
 | Super+Shift+G | Signal | apps | — |
 | Super+Shift+O | Obsidian | kiln | — |
