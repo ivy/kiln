@@ -52,6 +52,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/luciole /packages/luciole
 RUN /packages/rpmbuild luciole /out
 
+FROM ${BUILDER} AS pkg-noctalia
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/noctalia /packages/noctalia
+RUN /packages/rpmbuild noctalia /out
+
 FROM ${BUILDER} AS pkg-omacalc
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/omacalc /packages/omacalc
@@ -144,6 +149,7 @@ COPY --from=pkg-hyprexpo /out/RPMS/ /hyprexpo/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
 COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
 COPY --from=pkg-luciole /out/RPMS/ /luciole/
+COPY --from=pkg-noctalia /out/RPMS/ /noctalia/
 COPY --from=pkg-omacalc /out/RPMS/ /omacalc/
 COPY --from=pkg-omacut /out/RPMS/ /omacut/
 COPY --from=pkg-omawrite /out/RPMS/ /omawrite/
@@ -199,14 +205,14 @@ RUN --mount=type=tmpfs,target=/run \
        fi
 
 # Every package the stages built, in one transaction. Debug packages and
-# SRPMs stay behind. The build fails when Fedora's wpa_supplicant is newer
-# than kiln's, so kiln's gets rebased (docs/upstream-issues.md).
+# SRPMs stay behind. The build fails when Fedora's noctalia or wpa_supplicant is
+# newer than kiln's, so kiln's gets rebased (docs/upstream-issues.md).
 COPY --from=rpms / /var/tmp/kiln-rpms/
 COPY --from=noctalia-plugins /out/ /usr/share/kiln/noctalia-plugins/
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \
-    && rpm -q wpa_supplicant | grep -F .kiln \
+    && for name in noctalia wpa_supplicant; do rpm -q "${name}" | grep -F .kiln || exit 1; done \
     && rm -rf /var/tmp/kiln-rpms
 
 # bootc 1.17.5 replaces a staged UKI's boot entries when it stages another

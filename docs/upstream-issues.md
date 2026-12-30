@@ -106,6 +106,16 @@ Workaround: `/usr/lib/tmpfiles.d/kiln-flatpak.conf` makes the directory at boot.
 
 Upstream fix: watch the parent of a missing `applications` directory, or check the source signature whenever the dock redraws.
 
+## Noctalia (≤ 5.8.0): the Wi-Fi menu can't join a saved network whose strongest access point has other security
+
+The menu keeps one entry per network name, its strongest access point, and asks NetworkManager to join that one (`activateAccessPoint` in `src/dbus/network/network_manager_service.cpp`). On a network whose 2.4 GHz radio offers only WPA1 and WPA2 while the saved profile requires WPA3, that fails whenever 2.4 GHz is strongest: "The device 'wlp0s20f3' has no connections available for activation." The network's other radios would have worked, and `nmcli connection up` joins through one of them.
+
+Workaround: kiln builds Fedora's `noctalia` with `noctalia-saved-wifi-any-access-point.patch` (`packages/noctalia`), which names the saved profile and leaves the access point to NetworkManager.
+
+The image build fails when Fedora's package is newer than kiln's. Then copy Fedora's spec again, keep `Patch100` and a `Release` with `.kiln1`, and update `sources`.
+
+Upstream: not reported. Its `main` had the same code on 2026-12-29.
+
 ## bootc 1.17: on the composefs backend, a device can't change the name it follows for the image it's running
 
 `bootc switch` to another reference for the booted image fails with `Switching: Composefs Switching: Target image has the same fs-verity digest as the existing Some(Booted) deployment.`, and `bootc edit` fails with `Edit is not yet supported for composefs backend`. On the ostree backend, either one only rewrites the origin. Seen on the XPS on 2026-12-07: after `bin/kiln-dev` switched it to `kiln-dev:git-SHA`, the same build's `kiln-dev:candidate` couldn't be switched to, so the device stays on the immutable tag and `bootc upgrade` finds nothing until it is switched again.
