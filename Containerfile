@@ -102,6 +102,11 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/usage /packages/usage
 RUN /packages/rpmbuild usage /out
 
+FROM ${BUILDER} AS pkg-wpa_supplicant
+COPY packages/rpmbuild /packages/rpmbuild
+COPY packages/wpa_supplicant /packages/wpa_supplicant
+RUN /packages/rpmbuild wpa_supplicant /out
+
 FROM ${BUILDER} AS pkg-zen-browser
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/zen-browser /packages/zen-browser
@@ -149,6 +154,7 @@ COPY --from=pkg-ttf-jetbrains-mono-nerd-basic /out/RPMS/ /ttf-jetbrains-mono-ner
 COPY --from=pkg-ttfx /out/RPMS/ /ttfx/
 COPY --from=pkg-tzupdate /out/RPMS/ /tzupdate/
 COPY --from=pkg-usage /out/RPMS/ /usage/
+COPY --from=pkg-wpa_supplicant /out/RPMS/ /wpa_supplicant/
 COPY --from=pkg-zen-browser /out/RPMS/ /zen-browser/
 
 FROM ${BASE} AS packages
@@ -193,12 +199,14 @@ RUN --mount=type=tmpfs,target=/run \
        fi
 
 # Every package the stages built, in one transaction. Debug packages and
-# SRPMs stay behind.
+# SRPMs stay behind. The build fails when Fedora's wpa_supplicant is newer
+# than kiln's, so kiln's gets rebased (docs/upstream-issues.md).
 COPY --from=rpms / /var/tmp/kiln-rpms/
 COPY --from=noctalia-plugins /out/ /usr/share/kiln/noctalia-plugins/
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
     dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \
+    && rpm -q wpa_supplicant | grep -F .kiln \
     && rm -rf /var/tmp/kiln-rpms
 
 # bootc 1.17.5 replaces a staged UKI's boot entries when it stages another

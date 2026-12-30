@@ -1,0 +1,45 @@
+--- a/wpa_supplicant/sme.c	2026-12-01 15:00:56.000000000 -0800
++++ b/wpa_supplicant/sme.c	2026-12-29 15:41:24.447511412 -0800
+@@ -1218,6 +1218,8 @@
+ #endif /* CONFIG_MBO */
+ 	int omit_rsnxe = 0;
+ 	unsigned int keys_to_clear = 0;
++	u8 old_ap[ETH_ALEN] = {};
++	const u8 *new_ap;
+ 
+ 	if (bss == NULL) {
+ 		wpa_msg(wpa_s, MSG_ERROR, "SME: No scan result available for "
+@@ -1228,6 +1230,11 @@
+ 
+ 	os_memset(&params, 0, sizeof(params));
+ 
++	/* wpas_sme_set_mlo_links() replaces the AP MLD address */
++	if (wpa_s->wpa_state >= WPA_ASSOCIATED)
++		os_memcpy(old_ap, wpa_s->valid_links ? wpa_s->ap_mld_addr :
++			  wpa_s->bssid, ETH_ALEN);
++
+ 	wpas_sme_set_mlo_links(wpa_s, bss, ssid);
+ 
+ 	if (wpa_s->valid_links) {
+@@ -1892,6 +1899,21 @@
+ 		" (SSID='%s' freq=%d MHz)", MAC2STR(params.bssid),
+ 		wpa_ssid_txt(params.ssid, params.ssid_len), params.freq);
+ 
++	/*
++	 * The driver leaves the old AP without a frame when authentication with
++	 * the new one starts. Some networks then keep forwarding to the old AP,
++	 * so tell it while its keys are still in place. FT has its own handover.
++	 */
++	new_ap = wpa_s->valid_links ? wpa_s->ap_mld_addr : bss->bssid;
++	if (!is_zero_ether_addr(old_ap) && !ether_addr_equal(old_ap, new_ap) &&
++	    params.auth_alg != WPA_AUTH_ALG_FT) {
++		wpa_dbg(wpa_s, MSG_DEBUG, "SME: Leaving " MACSTR
++			" before roaming to " MACSTR,
++			MAC2STR(old_ap), MAC2STR(new_ap));
++		wpa_drv_deauthenticate(wpa_s, old_ap,
++				       WLAN_REASON_DEAUTH_LEAVING);
++	}
++
+ 	eapol_sm_notify_portValid(wpa_s->eapol, false);
+ 	wpa_clear_keys(wpa_s, bss->bssid);
+ 	wpa_supplicant_set_state(wpa_s, WPA_AUTHENTICATING);

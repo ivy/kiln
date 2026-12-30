@@ -151,3 +151,13 @@ No workaround: this panel can't show HDR yet (kiln#155), so `/usr/share/kiln/des
 Upstream fix: [libdisplay-info MR !210](https://gitlab.freedesktop.org/emersion/libdisplay-info/-/merge_requests/210), "Parse DisplayID 2.0 Display Interface Features for HDR". It was open and unmerged at `aa9bbab` (2026-05-29), and conflicts with `main`. On this panel's EDID it reports PQ and BT.2020 (both false on `main`) but leaves every luminance at 0, because it doesn't read block 0x21.
 
 When !210 reaches Fedora's package, `hyprctl monitors all` on the XPS should show `bt2020: yes`. HDR stays off on this panel until kiln#155 finds why it shows black.
+
+## wpa_supplicant (≤ 2.12.1) and mac80211: roaming doesn't tell the old access point
+
+When a device moves to another access point of the same network without 802.11r, `wpa_supplicant` asks the kernel to authenticate with the new one, and mac80211 drops the old one without sending a frame. The network is meant to notice the move by itself. On a home mesh whose units don't, traffic to the device kept going to the unit it had left: it got no address or reply until about ten minutes after it had joined that unit, and reconnecting to the new unit didn't help.
+
+Workaround: kiln builds Fedora's `wpa_supplicant` with `wpa_supplicant-leave-old-ap-before-roaming.patch` (`packages/wpa_supplicant`), which sends the old access point a deauthentication frame (reason 3) while its keys are still in place. Moves with 802.11r and reconnections to the same access point don't send one. On that mesh, all 8 moves worked with the patch and all 4 failed without it. A move that fails after the frame is sent leaves the device disconnected until it reconnects.
+
+The image build fails when Fedora's package is newer than kiln's. Then copy Fedora's spec and patches again, keep `Patch100`, `Release` with `.kiln1` and the GUI turned off, and update `sources`.
+
+Upstream: not reported. The network is at fault, so upstream might take this only as an option that is off by default.
