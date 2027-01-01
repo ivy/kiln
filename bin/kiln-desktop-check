@@ -569,6 +569,9 @@ do_ 'hl.dsp.focus({ workspace = "6" })'
 open d; open e; do_ 'hl.dsp.layout("splitratio 0.6 exact")'; do_ 'hl.dsp.window.fullscreen({ mode = "fullscreen" })'
 record > $XDG_STATE_HOME/before
 close_all
+# As at login: uwsm-app's daemon isn't there yet when the apps are started.
+systemctl --user stop wayland-wm-app-daemon.service
+rm -f $XDG_RUNTIME_DIR/uwsm-app-daemon-{in,out}
 $SR restore
 record > $XDG_STATE_HOME/after
 diff $XDG_STATE_HOME/before $XDG_STATE_HOME/after

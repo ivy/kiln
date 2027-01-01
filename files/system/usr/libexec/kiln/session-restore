@@ -20,6 +20,8 @@ import time
 
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "kiln")
 RECORD = os.path.join(STATE, "session.json")
+# The last record that didn't come back whole.
+PARTIAL = os.path.join(STATE, "session.partial.json")
 # How many restores in a row have started and not finished.
 TRIES = os.path.join(STATE, "session.tries")
 MAX_TRIES = 2
@@ -312,6 +314,20 @@ def match(windows, clients):
     return pairs
 
 
+def ready():
+    """Waits for uwsm-app's daemon. Without it each uwsm-app restarts it, so
+    several at once stop each other's, and some never start their app."""
+    end = time.time() + WAIT
+    while time.time() < end:
+        try:
+            if "pong" in subprocess.run(["uwsm-app", "ping"], text=True, capture_output=True, timeout=15).stdout:
+                return
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(0.5)
+    print("uwsm-app's daemon doesn't answer", file=sys.stderr)
+
+
 def restore(record):
     before = query("clients")
     open_already = {c["class"] for c in before}
@@ -319,6 +335,7 @@ def restore(record):
     windows = [w for w in record["windows"] if w["class"] not in open_already]
     if not windows:
         return
+    ready()
     started = set()
     for w in windows:
         # One start per app; a terminal window is started for each session.
@@ -368,8 +385,12 @@ def restore(record):
             commands.append(f"hl.dsp.focus({{ workspace = {lua(record['active'])} }})")
         commands += [f"hl.dsp.focus({{ window = {lua('address:' + c['address'])} }})" for w, c in pairs if w["focused"]]
     batch(commands)
-    missing = len(windows) - len(pairs)
-    print(f"reopened {len(pairs)} of {len(windows)} windows" + (f", {missing} didn't open" if missing else ""))
+    missing = [w for w in windows if not any(w is p[0] for p in pairs)]
+    print(f"reopened {len(pairs)} of {len(windows)} windows", flush=True)
+    if missing:
+        # keep() records the desktop as it is now over the one that was lost.
+        write(record, PARTIAL)
+        print("didn't open: " + ", ".join(f"{w['class']} on {w['workspace']}" for w in missing) + f"; kept {PARTIAL}", flush=True)
 
 
 def restore_once(record):
