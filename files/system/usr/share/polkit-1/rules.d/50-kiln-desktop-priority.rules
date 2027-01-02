@@ -1,0 +1,11 @@
+// Anyone may start kiln-desktop-priority.service. It takes no input and only
+// raises the priority of the image's own Hyprland.
+polkit.addRule(function (action, subject) {
+  if (
+    action.id == "org.freedesktop.systemd1.manage-units" &&
+    action.lookup("unit") == "kiln-desktop-priority.service" &&
+    action.lookup("verb") == "start"
+  ) {
+    return polkit.Result.YES;
+  }
+});

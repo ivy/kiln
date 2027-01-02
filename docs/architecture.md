@@ -112,6 +112,16 @@ Unlocking the disk and logging in are separate acts, and only the second says wh
 - **Throwaway packages:** `dnf install --transient` lays a writable overlay over `/usr` that disappears at reboot. The sealed image underneath stays verified.
 - **Persistent OS experiments** are dev images: a branch built and signed by the build host, switched to with `bootc switch`, and abandoned with `bootc rollback` or a switch back to `stable`. Dev images can never be promoted.
 
+## Keeping the desktop responsive
+
+Builds and other heavy work share the machine with the desktop, and three things keep them from freezing it:
+
+- **CPU:** Hyprland's main thread has the lowest real-time priority, so it runs as soon as it has something to do. A session asks for it as it starts, through `kiln-desktop-priority.service`. What Hyprland starts doesn't inherit it. Podman's containers get half the CPU share of applications.
+- **Free memory:** the kernel starts freeing memory in the background while 5% more than its minimum is left. Otherwise a build that grows quickly makes other programs free memory before they can go on, Hyprland among them, and it can stop for seconds.
+- **The desktop's own memory:** 2 GiB is reserved for `session.slice`. Each level above it reserves the same, because a reservation counts for nothing without that.
+
+There is no soft limit (`MemoryHigh`) on the owner's account or on builds. It slows down everything under it without ending the program at fault. In a test, a build held to half of the memory still stalled Hyprland, which was waiting for graphics memory that other programs had locked. systemd-oomd ends what keeps the machine short of memory.
+
 ## Firmware
 
 Firmware updates come from Linux, through fwupd and LVFS, or through the firmware's own flash-update option reading from the ESP. The firmware setup password is set after kiln's keys are enrolled, and the owner keeps it in a password manager. Without it, anyone at the keyboard could turn off Secure Boot or clear kiln's keys.

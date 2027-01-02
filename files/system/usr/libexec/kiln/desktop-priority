@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# Give the main thread of each person's Hyprland real-time priority, so that
+# busy programs can't hold up the cursor and the windows. It's the lowest
+# real-time priority, below the audio server's, and what Hyprland starts
+# doesn't inherit it.
+set -euo pipefail
+
+raised=0
+for pid in $(pgrep -x Hyprland); do
+  # The login screen runs a Hyprland of its own, as a system user.
+  uid="$(stat -c %u "/proc/${pid}" 2>/dev/null)" || continue
+  ((uid >= 1000)) || continue
+  [[ "$(readlink "/proc/${pid}/exe")" == /usr/bin/Hyprland ]] || continue
+  /usr/bin/chrt --reset-on-fork --rr --pid 1 "${pid}"
+  raised=$((raised + 1))
+done
+echo "desktop-priority: raised ${raised}"

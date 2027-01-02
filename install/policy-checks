@@ -28,6 +28,9 @@ check "display manager"         "$(systemctl is-active sddm.service)" active
 check "autologin session"       "$(loginctl list-sessions --no-legend | awk -v u="$(id -un)" '$3 == u && $4 == "seat0"' | wc -l | tr -d ' ')" 1
 check "desktop running"         "$(pgrep -c -x Hyprland)" 1
 check "Noctalia running"        "$(pgrep -c -x noctalia)" 1
+check "desktop's priority"      "$(chrt -p "$(pgrep -x Hyprland)" | awk -F': ' '{print $2}' | tr '\n' ' ')" "SCHED_RR|SCHED_RESET_ON_FORK 1 "
+check "desktop's memory"        "$(cd "/sys/fs/cgroup/user.slice" && cat memory.low "user-$(id -u).slice/memory.low" "user-$(id -u).slice/user@$(id -u).service/"{,session.slice/}memory.low | sort -u)" 2147483648
+check "free memory reserve"     "$(sysctl -n vm.watermark_scale_factor)" 500
 check "Omarchy user setup"      "$(test -e ~/.local/state/omarchy/done/finalize-user && echo "done")" "done"
 check "NetworkManager"          "$(systemctl is-active NetworkManager.service)" active
 check "kiln's update check"     "$(systemctl is-enabled kiln-update.timer)" enabled

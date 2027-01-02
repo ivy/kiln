@@ -1,0 +1,10 @@
+# Started by each Hyprland session as it comes up, which
+# 50-kiln-desktop-priority.rules lets it do.
+[Unit]
+Description=Give the desktop real-time priority
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kiln/desktop-priority
+CapabilityBoundingSet=CAP_SYS_NICE CAP_SYS_PTRACE
+NoNewPrivileges=yes
