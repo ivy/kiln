@@ -3,11 +3,13 @@
 Name:           aquamarine
 Version:        0.16.0
 # Newer than the COPR's build of the same version, which the image also sees.
-Release:        1%{?dist}.kiln1
+Release:        1%{?dist}.kiln2
 Summary:        A very light linux rendering backend library
 License:        BSD-3-Clause
 URL:            https://github.com/hyprwm/aquamarine
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
+# docs/spikes/cursor-thread.md. Hyprland needs the matching patch.
+Patch0:         cursor-while-stuck.patch
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
@@ -42,6 +44,9 @@ Requires:       %{name}%{?_isa} = %{version}-%{release}
 %cmake -DCMAKE_BUILD_TYPE=Release
 %cmake_build
 
+%check
+%{_vpath_builddir}/cursorRescue
+
 %install
 %cmake_install
 
@@ -57,5 +62,8 @@ Requires:       %{name}%{?_isa} = %{version}-%{release}
 %{_libdir}/pkgconfig/%{name}.pc
 
 %changelog
+* Sat Jan 02 2027 Ivy Evans <ivy@ivyevans.net> - 0.16.0-1.kiln2
+- Move the cursor from a thread of its own while the compositor is stuck
+
 * Sat Jan 02 2027 Ivy Evans <ivy@ivyevans.net> - 0.16.0-1.kiln1
 - Build upstream's release from the COPR's recipe

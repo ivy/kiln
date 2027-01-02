@@ -1,0 +1,308 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ivy Evans <ivy@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 08:48:47 -0800
+Subject: [PATCH] pointer: keep the hardware cursor moving while the main
+ thread is stuck
+
+aquamarine can move it from a thread of its own, if it knows where the
+pointer, the monitors and the cursor's hotspot are. cursor:move_while_stuck
+turns that off.
+---
+ src/config/values/ConfigValues.cpp            |  1 +
+ src/managers/input/InputManager.cpp           | 21 +++++++
+ src/managers/input/InputManager.hpp           |  1 +
+ .../input/PointerConstraintController.cpp     |  8 +++
+ .../input/PointerConstraintController.hpp     |  1 +
+ src/pointer/PointerManager.cpp                | 59 ++++++++++++++++++-
+ src/pointer/PointerManager.hpp                |  8 +++
+ 7 files changed, 98 insertions(+), 1 deletion(-)
+
+diff --git a/src/config/values/ConfigValues.cpp b/src/config/values/ConfigValues.cpp
+index deabc8ad3..a6e1102f3 100644
+--- a/src/config/values/ConfigValues.cpp
++++ b/src/config/values/ConfigValues.cpp
+@@ -696,6 +696,7 @@ std::vector<SP<IValue>> Values::getConfigValues() {
+ 
+         MS<Bool>("cursor:invisible", "don't render cursors", false),
+         MS<Int>("cursor:no_hardware_cursors", "disables hardware cursors.", 2, {.min = 0, .max = 2, .map = OptionMap{{"Disabled", 0}, {"Enabled", 1}, {"Auto", 2}}}),
++        MS<Bool>("cursor:move_while_stuck", "keeps hardware cursors moving from a separate thread while the compositor is stuck. Not used for rotated monitors.", true),
+         MS<Int>("cursor:no_break_fs_vrr", "disables scheduling new frames on cursor movement for fullscreen apps with VRR enabled.", 2,
+                 {.min = 0, .max = 2, .map = OptionMap{{"disable", 0}, {"enable", 1}, {"auto", 2}}}),
+         MS<Int>("cursor:min_refresh_rate", "minimum refresh rate for cursor movement when no_break_fs_vrr is active.", 24, {.min = 10, .max = 500}),
+diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
+index b39f439be..f7dcf245f 100644
+--- a/src/managers/input/InputManager.cpp
++++ b/src/managers/input/InputManager.cpp
+@@ -1320,6 +1320,12 @@ void CInputManager::newMouse(SP<Aquamarine::IPointer> mouse) {
+     LOG(Log::DEBUG, "New mouse created, pointer AQ: {:x}", rc<uintptr_t>(mouse.get()));
+ }
+ 
++// libinput isn't thread-safe, and aquamarine may be reading from it on another thread.
++static std::unique_lock<std::recursive_mutex> lockInput() {
++    const auto& BACKEND = g_pCompositor->m_aqBackend;
++    return BACKEND && BACKEND->hasSession() ? BACKEND->session->lockInput() : std::unique_lock<std::recursive_mutex>();
++}
++
+ void CInputManager::setupMouse(SP<IPointer> mauz) {
+     m_hids.emplace_back(mauz);
+ 
+@@ -1351,6 +1357,8 @@ void CInputManager::setupMouse(SP<IPointer> mauz) {
+ }
+ 
+ void CInputManager::setPointerConfigs() {
++    const auto LOCK = lockInput();
++
+     for (auto const& m : m_pointers) {
+         auto       devname = m->m_hlName;
+ 
+@@ -1913,6 +1921,13 @@ bool CInputManager::isConstrained() {
+     return m_pointerConstraints.nativeActive();
+ }
+ 
++bool CInputManager::cursorFollowsDeltas() {
++    static auto PNOACCEL = CConfigValue<Config::INTEGER>("input:force_no_accel");
++
++    return *PNOACCEL != 1 && !m_pointerConstraints.active() && !PROTO::inputCapture->isCaptured() &&
++        std::ranges::none_of(m_pointers, [](const auto& p) { return p->m_isTouchpad && (p->m_flipX || p->m_flipY); });
++}
++
+ bool CInputManager::isLocked() {
+     return m_pointerConstraints.locked();
+ }
+@@ -2026,6 +2041,8 @@ void CInputManager::newTouchDevice(SP<Aquamarine::ITouch> pDevice) {
+ }
+ 
+ void CInputManager::setTouchDeviceConfigs(SP<ITouch> dev) {
++    const auto LOCK = lockInput();
++
+     auto setConfig = [](SP<ITouch> PTOUCHDEV) -> void {
+         if (PTOUCHDEV->aq() && PTOUCHDEV->aq()->getLibinputHandle()) {
+             const auto LIBINPUTDEV = PTOUCHDEV->aq()->getLibinputHandle();
+@@ -2075,6 +2092,8 @@ void CInputManager::setTouchDeviceConfigs(SP<ITouch> dev) {
+ }
+ 
+ void CInputManager::setTabletConfigs() {
++    const auto LOCK = lockInput();
++
+     for (auto const& t : m_tablets) {
+         t->m_enabled = Config::mgr()->getDeviceInt(t->m_hlName, "enabled", "input:tablet:enabled") != 0;
+ 
+@@ -2125,6 +2144,8 @@ void CInputManager::setTabletConfigs() {
+ }
+ 
+ void CInputManager::setTabletToolConfigs() {
++    const auto LOCK = lockInput();
++
+     for (auto const& t : m_tabletTools) {
+         if (t->aq()->getLibinputTool()) {
+             const auto NAME         = t->m_hlName;
+diff --git a/src/managers/input/InputManager.hpp b/src/managers/input/InputManager.hpp
+index 225e2867a..5d8983df5 100644
+--- a/src/managers/input/InputManager.hpp
++++ b/src/managers/input/InputManager.hpp
+@@ -133,6 +133,7 @@ class CInputManager {
+ 
+     void               unconstrainMouse();
+     bool               isConstrained();
++    bool               cursorFollowsDeltas(); // whether motion moves the cursor by exactly its accelerated delta
+     bool               isLocked();
+     bool               hasHeldButtons();
+ 
+diff --git a/src/managers/input/PointerConstraintController.cpp b/src/managers/input/PointerConstraintController.cpp
+index f81235f54..a0e6dbecf 100644
+--- a/src/managers/input/PointerConstraintController.cpp
++++ b/src/managers/input/PointerConstraintController.cpp
+@@ -8,6 +8,7 @@
+ #include "../../event/EventBus.hpp"
+ #include "../../helpers/time/Time.hpp"
+ #include "../../pointer/PointerController.hpp"
++#include "../../pointer/PointerManager.hpp"
+ #include "../../protocols/PointerConstraints.hpp"
+ #include "../../protocols/RelativePointer.hpp"
+ #include "../../protocols/core/Compositor.hpp"
+@@ -66,6 +67,7 @@ void CPointerConstraintController::release() {
+     if (const auto NATIVE = m_native.lock())
+         NATIVE->deactivate();
+     m_ruleState.deactivate();
++    Pointer::mgr()->updateCursorRescuePointer();
+ }
+ 
+ void CPointerConstraintController::refresh(bool rearm) {
+@@ -97,6 +99,8 @@ void CPointerConstraintController::refresh(bool rearm) {
+     m_ruleSurface = RULE ? SURFACE : nullptr;
+     if (RULE && !m_released)
+         m_ruleState.activate();
++
++    Pointer::mgr()->updateCursorRescuePointer();
+ }
+ 
+ Hyprutils::Utils::CScopeGuard CPointerConstraintController::suspend() {
+@@ -150,6 +154,10 @@ bool CPointerConstraintController::nativeActive() const {
+     return NATIVE && NATIVE->isActive() && activeSurface();
+ }
+ 
++bool CPointerConstraintController::active() const {
++    return nativeActive() || m_ruleState.active();
++}
++
+ bool CPointerConstraintController::locked() const {
+     const auto NATIVE = m_native.lock();
+     return nativeActive() && NATIVE->isLocked();
+diff --git a/src/managers/input/PointerConstraintController.hpp b/src/managers/input/PointerConstraintController.hpp
+index f6371e2a9..012e5fdfe 100644
+--- a/src/managers/input/PointerConstraintController.hpp
++++ b/src/managers/input/PointerConstraintController.hpp
+@@ -25,6 +25,7 @@ class CPointerConstraintController {
+     bool                                        apply(uint32_t time, const Hyprutils::Math::Vector2D& position);
+     void                                        enforce();
+     bool                                        nativeActive() const;
++    bool                                        active() const; // native, or confined by a rule
+     bool                                        locked() const;
+     bool                                        blocksAbsoluteMotion() const;
+     bool                                        preservesPointerFocus(SP<CWLSurfaceResource> target) const;
+diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
+index 54eb8cb2f..b1d7cb273 100644
+--- a/src/pointer/PointerManager.cpp
++++ b/src/pointer/PointerManager.cpp
+@@ -96,6 +96,8 @@ CPointerManager::CPointerManager() {
+         });
+     });
+ 
++    m_hooks.configReloaded = Event::bus()->m_events.config.reloaded.listen([this] { updateCursorRescue(); });
++
+     m_hooks.monitorLayoutChanged = Event::bus()->m_events.monitor.layoutChanged.listen([this] { onMonitorLayoutChange(); });
+ 
+     m_hooks.monitorPreRender = Event::bus()->m_events.monitor.preCommit.listen([this](PHLMONITOR monitor) {
+@@ -440,6 +442,56 @@ void CPointerManager::updateCursorBackend() {
+ 
+         state->hardwareFailed = false;
+     }
++
++    updateCursorRescue();
++}
++
++void CPointerManager::updateCursorRescue() {
++    static auto PENABLED = CConfigValue<Config::INTEGER>("cursor:move_while_stuck");
++    static auto PPADDING = CConfigValue<Config::INTEGER>("cursor:hotspot_padding");
++
++    if (!g_pCompositor || g_pCompositor->m_isShuttingDown || !g_pCompositor->m_aqBackend || !g_pCompositor->m_aqBackend->hasSession())
++        return;
++
++    const auto& SESSION = g_pCompositor->m_aqBackend->session;
++    m_cursorRescueEnabled = *PENABLED;
++
++    if (!m_cursorRescueEnabled) {
++        SESSION->setCursorRescueEnabled(false);
++        return;
++    }
++
++    std::vector<Aquamarine::SCursorRescueScreen> screens;
++    for (auto const& m : State::monitorState()->monitors()) {
++        if (m->isMirror() || !m->m_enabled || !m->m_output)
++            continue;
++
++        const auto STATE    = stateFor(m);
++        const bool HARDWARE = STATE->cursorFrontBuffer && !STATE->hardwareFailed && STATE->softwareLocks == 0;
++
++        auto&      screen = screens.emplace_back(Aquamarine::SCursorRescueScreen{.position = m->m_position, .size = m->m_size, .scale = m->m_scale});
++        if (HARDWARE && m->m_transform == WL_OUTPUT_TRANSFORM_NORMAL)
++            screen.output = m->m_output;
++    }
++
++    SESSION->setCursorRescueScreens(screens, std::clamp(sc<int>(*PPADDING), 0, 100));
++    updateCursorRescuePointer();
++    SESSION->setCursorRescueEnabled(true);
++}
++
++void CPointerManager::updateCursorRescuePointer() {
++    static auto PENABLED = CConfigValue<Config::INTEGER>("cursor:move_while_stuck");
++
++    if (!g_pCompositor || !g_pCompositor->m_aqBackend || !g_pCompositor->m_aqBackend->hasSession())
++        return;
++
++    // Setting an option at runtime doesn't reload the config.
++    if (m_cursorRescueEnabled != (*PENABLED != 0)) {
++        updateCursorRescue();
++        return;
++    }
++
++    g_pCompositor->m_aqBackend->session->setCursorRescuePointer(m_pointerPos, g_pInputManager && g_pInputManager->cursorFollowsDeltas());
+ }
+ 
+ void CPointerManager::onCursorMoved() {
+@@ -531,6 +583,7 @@ bool CPointerManager::setHWCursorBuffer(SP<SMonitorPointerState> state, SP<Aquam
+         return false;
+ 
+     state->cursorFrontBuffer = buf;
++    updateCursorRescue();
+ 
+     if (!state->monitor->shouldSkipScheduleFrameOnMouseEvent())
+         state->monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CURSOR_SHAPE);
+@@ -907,6 +960,7 @@ void CPointerManager::warpTo(const Vector2D& logical) {
+     damageIfSoftware();
+ 
+     m_pointerPos = closestValid(logical);
++    updateCursorRescuePointer();
+ 
+     if (!g_pInputManager->isLocked()) {
+         recheckEnteredOutputs();
+@@ -923,8 +977,10 @@ void CPointerManager::move(const Vector2D& deltaLogical) {
+     if (!g_pInputManager->isLocked())
+         PROTO::inputCapture->motion(newPos, deltaLogical);
+ 
+-    if (PROTO::inputCapture->isCaptured())
++    if (PROTO::inputCapture->isCaptured()) {
++        updateCursorRescuePointer();
+         return;
++    }
+ 
+     warpTo(newPos);
+ }
+@@ -1020,6 +1076,7 @@ void CPointerManager::warpAbsolute(Vector2D abs, SP<IHID> dev, WP<Aquamarine::IO
+         const auto MAPPED = Math::mapNormalizedToBox(abs, mappedArea, coordinateTransform);
+         m_pointerPos      = mappedToSourceOutput ? mappedArea.closestPoint(MAPPED) : MAPPED;
+     }
++    updateCursorRescuePointer();
+ 
+     onCursorMoved();
+     recheckEnteredOutputs();
+diff --git a/src/pointer/PointerManager.hpp b/src/pointer/PointerManager.hpp
+index 72e24d708..77dcbf898 100644
+--- a/src/pointer/PointerManager.hpp
++++ b/src/pointer/PointerManager.hpp
+@@ -84,6 +84,9 @@ namespace Pointer {
+ 
+         void     recheckEnteredOutputs();
+ 
++        // Call when something starts or stops holding the pointer
++        void     updateCursorRescuePointer();
++
+         // returns the thing in global coords
+         CBox getCursorBoxGlobal();
+ 
+@@ -125,6 +128,8 @@ namespace Pointer {
+         void updateCursorBackend();
+         void onCursorMoved();
+         void applyPendingTransformerMutations();
++        // Tell aquamarine what it needs to move the cursor while this thread is stuck
++        void updateCursorRescue();
+         bool hasCursor();
+         void damageIfSoftware();
+ 
+@@ -196,6 +201,8 @@ namespace Pointer {
+ 
+         Vector2D                      m_pointerPos = {0, 0};
+ 
++        bool                          m_cursorRescueEnabled = false;
++
+         struct SMonitorPointerState {
+             SMonitorPointerState(const PHLMONITOR& m) : monitor(m) {}
+             ~SMonitorPointerState() = default;
+@@ -231,6 +238,7 @@ namespace Pointer {
+         size_t                               m_transformDepth = 0;
+ 
+         struct {
++            CHyprSignalListener configReloaded;
+             CHyprSignalListener monitorAdded;
+             CHyprSignalListener monitorLayoutChanged;
+             CHyprSignalListener monitorPreRender;

@@ -3,7 +3,7 @@
 Name:           hyprland
 Version:        0.57.2
 # Newer than the COPR's build of the same version, which the image also sees.
-Release:        5%{?dist}.kiln1
+Release:        5%{?dist}.kiln2
 Summary:        Dynamic tiling Wayland compositor that doesn't sacrifice on its looks
 # hyprland: BSD-3-Clause
 # subprojects/udis86: BSD-2-Clause
@@ -11,6 +11,8 @@ Summary:        Dynamic tiling Wayland compositor that doesn't sacrifice on its 
 License:        BSD-3-Clause AND BSD-2-Clause AND HPND-sell-variant AND LGPL-2.1-or-later
 URL:            https://github.com/hyprwm/Hyprland
 Source0:        %{url}/releases/download/v%{version}/source-v%{version}.tar.gz
+# docs/spikes/cursor-thread.md. Needs the matching patch in aquamarine.
+Patch0:         cursor-while-stuck.patch
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
@@ -77,7 +79,7 @@ BuildRequires:  pkgconfig(xwayland)
 Provides:       bundled(udis86) = 1.7.2
 
 Requires:       xorg-x11-server-Xwayland%{?_isa}
-Requires:       aquamarine%{?_isa} >= 0.15.0
+Requires:       aquamarine%{?_isa} >= 0.16.0-1%{?dist}.kiln2
 Requires:       hyprcursor%{?_isa} >= 0.1.13
 Requires:       hyprgraphics%{?_isa} >= 0.5.1
 Requires:       hyprutils%{?_isa} >= 0.14.3
@@ -213,5 +215,8 @@ mv %{buildroot}%{_libdir}/systemd/user/* %{buildroot}%{_userunitdir}/
 %{_includedir}/hyprland/
 
 %changelog
+* Sat Jan 02 2027 Ivy Evans <ivy@ivyevans.net> - 0.57.2-5.kiln2
+- Move the cursor from a thread of its own while the compositor is stuck
+
 * Sat Jan 02 2027 Ivy Evans <ivy@ivyevans.net> - 0.57.2-5.kiln1
 - Build upstream's release from the COPR's recipe

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure how long the desktop freezes while the machine runs out of memory.
 
-  bin/kiln-stalls HOST [--runs N] [--load memory|none] [--json FILE]
+  bin/kiln-stalls HOST [--runs N] [--load memory|stuck|none] [--json FILE]
   bin/kiln-stalls HOST --self-test
 
 Each run on HOST, a kiln device someone is logged in to, moves the pointer
@@ -15,7 +15,9 @@ is available, the way a parallel build can, and records:
 
 Before each run it moves everything out of compressed swap, so runs start alike,
 and waits for the machine to settle. It prints each run, then the median and the
-worst. --load none measures an idle desktop.
+worst. --load none measures an idle desktop. --load stuck takes no memory, and has
+Hyprland's main thread wait for a second three times, which the cursor should
+not show.
 
 The desktop stutters during a run, and the pointer moves. Ask whoever is using
 it first. HOST is reached over ssh and needs sudo without a password; KILN_SSH
@@ -249,6 +251,16 @@ def settle():
         time.sleep(1)
 
 
+def stick(pid, start):
+    """Have Hyprland's main thread wait for a second, three times."""
+    uid = os.stat(f"/proc/{pid}").st_uid
+    command = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+               "hyprctl", "--instance", "0", "eval", 'os.execute("sleep 1")']
+    for after in (2, 6, 10):
+        time.sleep(max(start + after - time.monotonic(), 0))
+        subprocess.run(command, stdout=subprocess.DEVNULL, timeout=10)
+
+
 def hyprland():
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
@@ -276,7 +288,9 @@ def measure(load):
                 time.sleep(max(start - time.monotonic(), 0))
                 main.start()
                 pointer.start()
-                time.sleep(RUN_SECONDS)
+                if load == "stuck":
+                    stick(pid, start)
+                time.sleep(max(start + RUN_SECONDS - time.monotonic(), 0))
                 end = time.monotonic()
                 pointer.stop = main.stop = True
                 pointer.join()
@@ -365,7 +379,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("host")
     parser.add_argument("--runs", type=int, default=10)
-    parser.add_argument("--load", choices=("memory", "none"), default="memory")
+    parser.add_argument("--load", choices=("memory", "stuck", "none"), default="memory")
     parser.add_argument("--json", metavar="FILE", help="also append each run to FILE")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()

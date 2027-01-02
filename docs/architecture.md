@@ -114,15 +114,16 @@ Unlocking the disk and logging in are separate acts, and only the second says wh
 
 ## Keeping the desktop responsive
 
-Builds and other heavy work share the machine with the desktop, and three things keep them from freezing it:
+Builds and other heavy work share the machine with the desktop, and four things keep them from freezing it:
 
 - **CPU:** Hyprland's main thread has the lowest real-time priority, so it runs as soon as it has something to do. A session asks for it as it starts, through `kiln-desktop-priority.service`. What Hyprland starts doesn't inherit it. Podman's containers get half the CPU share of applications.
+- **Cursor:** a thread in aquamarine takes over the cursor when Hyprland's main thread hasn't read input for 8 ms, and passes the input on when it's back ([cursor-thread.md](spikes/cursor-thread.md)).
 - **Free memory:** the kernel keeps 512 MiB free, and starts freeing memory in the background while 5% more than that is left. A build that grows faster than that makes other programs free memory before they can go on. Hyprland doesn't have to: real-time threads may use half of the 512 MiB.
 - **The desktop's own memory:** 2 GiB is reserved for `session.slice`. Each level above it reserves the same, because a reservation counts for nothing without that.
 
 There is no soft limit (`MemoryHigh`) on the owner's account or on builds. It slows down everything under it without ending the program at fault. In a test, a build held to half of the memory still stalled Hyprland, which was waiting for graphics memory that other programs had locked. systemd-oomd ends what keeps the machine short of memory.
 
-The desktop can still stop for a few tenths of a second when memory runs out, mostly while Hyprland waits for a graphics buffer that another program has locked. [desktop-stalls.md](spikes/desktop-stalls.md) has the causes and the measurements, and `bin/kiln-stalls` repeats them on a device.
+Windows can still stop for a few tenths of a second when memory runs out, mostly while Hyprland waits for a graphics buffer that another program has locked. [desktop-stalls.md](spikes/desktop-stalls.md) has the causes and the measurements, and `bin/kiln-stalls` repeats them on a device.
 
 ## Firmware
 

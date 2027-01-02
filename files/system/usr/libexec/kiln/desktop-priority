@@ -2,7 +2,8 @@
 # Give the main thread of each person's Hyprland real-time priority, so that
 # busy programs can't hold up the cursor and the windows. It's the lowest
 # real-time priority, below the audio server's, and what Hyprland starts
-# doesn't inherit it.
+# doesn't inherit it. Hyprland's cursor thread (docs/spikes/cursor-thread.md)
+# comes one above, because it stands in for the main thread.
 set -euo pipefail
 
 raised=0
@@ -13,5 +14,11 @@ for pid in $(pgrep -x Hyprland); do
   [[ "$(readlink "/proc/${pid}/exe")" == /usr/bin/Hyprland ]] || continue
   /usr/bin/chrt --reset-on-fork --rr --pid 1 "${pid}"
   raised=$((raised + 1))
+  # It starts with the first screen, which may still be coming up.
+  for _ in {1..20}; do
+    cursor="$(grep -l -x aq-cursor "/proc/${pid}/task/"*/comm 2>/dev/null)" && break
+    sleep 0.1
+  done
+  [[ -z ${cursor} ]] || /usr/bin/chrt --reset-on-fork --rr --pid 2 "$(basename "$(dirname "${cursor}")")"
 done
 echo "desktop-priority: raised ${raised}"

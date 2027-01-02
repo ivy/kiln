@@ -1,0 +1,1370 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ivy Evans <ivy@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 08:24:58 -0800
+Subject: [PATCH] session: keep the cursor moving while the main thread is
+ stuck
+
+A thread watches libinput's fd. When input has waited there for 8 ms, it
+queues the events for the main thread, and moves the hardware cursor by the
+motion in them with the legacy ioctl, which isn't refused while a frame is
+pending. It does nothing while the main thread keeps up, and is off until
+the compositor turns it on.
+---
+ CMakeLists.txt                              |   9 +
+ include/aquamarine/backend/CursorRescue.hpp |  16 +
+ include/aquamarine/backend/DRM.hpp          |   3 +
+ include/aquamarine/backend/Session.hpp      |  33 ++
+ src/backend/CursorRescue.cpp                | 246 ++++++++++++
+ src/backend/CursorRescue.hpp                | 124 ++++++
+ src/backend/Session.cpp                     | 232 ++++++++++-
+ src/backend/drm/DRM.cpp                     |   9 +
+ tests/CursorRescue.cpp                      | 417 ++++++++++++++++++++
+ 9 files changed, 1070 insertions(+), 19 deletions(-)
+ create mode 100644 include/aquamarine/backend/CursorRescue.hpp
+ create mode 100644 src/backend/CursorRescue.cpp
+ create mode 100644 src/backend/CursorRescue.hpp
+ create mode 100644 tests/CursorRescue.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8558e2e..2bcd6fe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -167,6 +167,15 @@ add_test(
+   COMMAND commitThread "commitThread")
+ add_dependencies(tests commitThread)
+ 
++add_executable(cursorRescue "tests/CursorRescue.cpp" "src/backend/CursorRescue.cpp")
++target_include_directories(cursorRescue PRIVATE "./src/backend")
++target_link_libraries(cursorRescue PRIVATE PkgConfig::deps Threads::Threads)
++add_test(
++  NAME "cursorRescue"
++  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests
++  COMMAND cursorRescue "cursorRescue")
++add_dependencies(tests cursorRescue)
++
+ # Installation
+ install(TARGETS aquamarine)
+ install(DIRECTORY "include/aquamarine" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+diff --git a/include/aquamarine/backend/CursorRescue.hpp b/include/aquamarine/backend/CursorRescue.hpp
+new file mode 100644
+index 0000000..2a2d57d
+--- /dev/null
++++ b/include/aquamarine/backend/CursorRescue.hpp
+@@ -0,0 +1,16 @@
++#pragma once
++
++#include <hyprutils/math/Vector2D.hpp>
++#include <hyprutils/memory/WeakPtr.hpp>
++
++namespace Aquamarine {
++    class IOutput;
++
++    // A screen the pointer can be on, in the compositor's logical coordinates.
++    struct SCursorRescueScreen {
++        Hyprutils::Math::Vector2D               position, size;
++        double                                  scale = 1.0;
++        // The output whose hardware cursor may be moved. Empty if it draws its cursor in software or is rotated.
++        Hyprutils::Memory::CWeakPointer<IOutput> output;
++    };
++};
+diff --git a/include/aquamarine/backend/DRM.hpp b/include/aquamarine/backend/DRM.hpp
+index 25e27da..36d1005 100644
+--- a/include/aquamarine/backend/DRM.hpp
++++ b/include/aquamarine/backend/DRM.hpp
+@@ -260,6 +260,9 @@ namespace Aquamarine {
+         Hyprutils::Math::Vector2D                                         cursorPos; // without hotspot
+         Hyprutils::Math::Vector2D                                         cursorHotspot;
+ 
++        // The DRM fd of the plane that shows the cursor, or -1 if none does. Fills in where the cursor is on it.
++        int  visibleCursorPlane(uint32_t& crtcID, Hyprutils::Math::Vector2D& hotspot) const;
++
+         bool enabledState = true; // actual enabled state. Should be synced with state->state().enabled after a new frame
+ 
+       private:
+diff --git a/include/aquamarine/backend/Session.hpp b/include/aquamarine/backend/Session.hpp
+index 431c971..0f5fe8c 100644
+--- a/include/aquamarine/backend/Session.hpp
++++ b/include/aquamarine/backend/Session.hpp
+@@ -4,6 +4,9 @@
+ #include <hyprutils/signal/Signal.hpp>
+ #include <hyprutils/memory/SharedPtr.hpp>
+ #include "../input/Input.hpp"
++#include "CursorRescue.hpp"
++#include <memory>
++#include <mutex>
+ #include <vector>
+ 
+ struct udev;
+@@ -14,6 +17,7 @@ struct libinput;
+ struct libinput_event;
+ struct libinput_device;
+ struct libinput_tablet_tool;
++struct libinput_interface;
+ 
+ namespace Aquamarine {
+     class CBackend;
+@@ -201,6 +205,7 @@ namespace Aquamarine {
+ 
+     class CSession {
+       public:
++        CSession();
+         ~CSession();
+ 
+         static Hyprutils::Memory::CSharedPointer<CSession>              attempt(Hyprutils::Memory::CSharedPointer<CBackend> backend_);
+@@ -246,5 +251,33 @@ namespace Aquamarine {
+ 
+         friend class CSessionDevice;
+         friend class CLibinputDevice;
++
++      public:
++        /*
++            Cursor rescue: a thread that keeps the hardware cursor moving while the thread that calls into aquamarine is
++            stuck. Input it reads meanwhile is delivered by the next dispatchLibinputEvents(), in order.
++        */
++
++        // Starts or stops the thread. Off by default.
++        void setCursorRescueEnabled(bool enabled);
++        // Every screen the pointer can be on, and how far to keep it from the edges. Call again when a cursor's image, hotspot or visibility changes.
++        void setCursorRescueScreens(const std::vector<SCursorRescueScreen>& screens, double padding);
++        // Where the pointer is, and whether motion would move the hardware cursor by exactly its accelerated delta.
++        void setCursorRescuePointer(const Hyprutils::Math::Vector2D& position, bool mayMove);
++        // Hold this while changing a libinput device's settings.
++        std::unique_lock<std::recursive_mutex> lockInput();
++        // The seat is being disabled, and new devices can't be opened on it.
++        void forgetNewDevices();
++
++      private:
++        // At the end, so that the offsets of the members above stay as they were.
++        struct SRescue;
++        std::unique_ptr<SRescue> rescue;
++
++        void                     createRescue();
++        libinput_event*          nextLibinputEvent();
++        static int               libinputOpen(const char* path, int flags, void* data);
++        static void              libinputClose(int fd, void* data);
++        static const libinput_interface& libinputListener();
+     };
+ };
+diff --git a/src/backend/CursorRescue.cpp b/src/backend/CursorRescue.cpp
+new file mode 100644
+index 0000000..b76838a
+--- /dev/null
++++ b/src/backend/CursorRescue.cpp
+@@ -0,0 +1,246 @@
++#include "CursorRescue.hpp"
++
++#include <algorithm>
++#include <cmath>
++#include <csignal>
++#include <limits>
++#include <poll.h>
++#include <pthread.h>
++#include <sched.h>
++#include <sys/eventfd.h>
++#include <utility>
++
++using namespace Aquamarine;
++using namespace Hyprutils::Math;
++
++static thread_local bool isRescueThread = false;
++
++Aquamarine::CCursorRescue::CCursorRescue(int inputFD, SHooks&& hooks, std::chrono::milliseconds grace) :
++    m_inputFD(inputFD), m_hooks(std::move(hooks)), m_grace(grace), m_wakeFD(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)), m_stopFD(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
++    // The thread runs when memory may be short, so get some now.
++    m_motions.reserve(8192);
++}
++
++Aquamarine::CCursorRescue::~CCursorRescue() {
++    stop();
++}
++
++void Aquamarine::CCursorRescue::start() {
++    if (m_thread.joinable() || !m_wakeFD.isValid() || !m_stopFD.isValid())
++        return;
++
++    eventfd_t stale = 0;
++    eventfd_read(m_stopFD.get(), &stale);
++    m_stopping = false;
++
++    // Signals are the compositor's business.
++    sigset_t all, old;
++    sigfillset(&all);
++    pthread_sigmask(SIG_SETMASK, &all, &old);
++    m_thread = std::thread([this] { run(); });
++    pthread_sigmask(SIG_SETMASK, &old, nullptr);
++
++    pthread_setname_np(m_thread.native_handle(), "aq-cursor");
++}
++
++void Aquamarine::CCursorRescue::stop() {
++    if (!m_thread.joinable())
++        return;
++
++    m_stopping = true;
++    eventfd_write(m_stopFD.get(), 1);
++    m_thread.join();
++}
++
++bool Aquamarine::CCursorRescue::running() const {
++    return m_thread.joinable();
++}
++
++void Aquamarine::CCursorRescue::alive() {
++    m_generation++;
++}
++
++void Aquamarine::CCursorRescue::beginStolenMotion() {
++    std::lock_guard lock(m_stateMutex);
++    m_inMotion = m_motionsDone < m_motions.size();
++}
++
++void Aquamarine::CCursorRescue::beginMotion(const Vector2D& delta) {
++    std::lock_guard lock(m_stateMutex);
++    m_motions.emplace_back(delta);
++    m_inMotion = true;
++}
++
++void Aquamarine::CCursorRescue::endEvent() {
++    m_generation++;
++
++    std::lock_guard lock(m_stateMutex);
++    if (std::exchange(m_inMotion, false))
++        m_motionsDone++; // the compositor chose not to move the pointer
++}
++
++void Aquamarine::CCursorRescue::allTaken() {
++    std::lock_guard lock(m_stateMutex);
++    m_motions.clear();
++    m_motionsDone = 0;
++    m_untracked   = false;
++}
++
++void Aquamarine::CCursorRescue::setScreens(std::vector<SScreen>&& screens, double padding) {
++    std::lock_guard lock(m_stateMutex);
++    m_screens = std::move(screens);
++    m_padding = std::clamp(padding, 0.0, 100.0);
++}
++
++void Aquamarine::CCursorRescue::setPointer(const Vector2D& position, bool mayMove) {
++    std::lock_guard lock(m_stateMutex);
++    m_pointer = position;
++    m_mayMove = mayMove;
++    if (std::exchange(m_inMotion, false))
++        m_motionsDone++;
++}
++
++int Aquamarine::CCursorRescue::wakeFD() const {
++    return m_wakeFD.get();
++}
++
++void Aquamarine::CCursorRescue::clearWake() {
++    eventfd_t value = 0;
++    eventfd_read(m_wakeFD.get(), &value);
++}
++
++std::recursive_mutex& Aquamarine::CCursorRescue::inputMutex() {
++    return m_inputMutex;
++}
++
++bool Aquamarine::CCursorRescue::onRescueThread() {
++    return isRescueThread;
++}
++
++// Takes the same steps as Hyprland's CPointerManager::closestValid, so that both end up in the same place.
++Vector2D Aquamarine::CCursorRescue::closestValid(const std::vector<SScreen>& screens, double padding, const Vector2D& pos) {
++    if (screens.empty())
++        return pos;
++
++    CBox       hotBox  = {{pos.x - padding, pos.y - padding}, {2 * padding, 2 * padding}};
++
++    const auto NEAREST = [&screens](const Vector2D& p) {
++        Vector2D leader;
++        double   distanceSq = std::numeric_limits<double>::max();
++        for (const auto& s : screens) {
++            const auto CLOSEST = s.box.closestPoint(p);
++            const auto DISTSQ  = CLOSEST.distanceSq(p);
++            if (DISTSQ < distanceSq) {
++                leader     = CLOSEST;
++                distanceSq = DISTSQ;
++            }
++        }
++        return leader;
++    };
++
++    if (std::ranges::any_of(screens, [&hotBox](const auto& s) { return hotBox.inside(s.box); }))
++        return pos;
++
++    const auto LEADER = NEAREST(pos);
++    hotBox.x          = LEADER.x - padding;
++    hotBox.y          = LEADER.y - padding;
++
++    for (const auto& CORNER : {Vector2D{padding, padding}, Vector2D{-padding, -padding}, Vector2D{padding, -padding}, Vector2D{-padding, padding}}) {
++        const auto AT = hotBox.middle() + CORNER;
++        if (std::ranges::none_of(screens, [&AT](const auto& s) { return s.box.containsPoint(AT); }))
++            hotBox.translate(NEAREST(AT) - AT);
++    }
++
++    return hotBox.middle();
++}
++
++bool Aquamarine::CCursorRescue::wait(int fd, int timeoutMs) const {
++    pollfd    fds[2] = {{.fd = m_stopFD.get(), .events = POLLIN, .revents = 0}, {.fd = fd, .events = POLLIN, .revents = 0}};
++    const int READY  = poll(fds, 2, timeoutMs);
++    return READY > 0 && !(fds[0].revents) && (fds[1].revents & POLLIN);
++}
++
++bool Aquamarine::CCursorRescue::steal(uint64_t generation) {
++    SStolen stolen;
++    {
++        std::unique_lock lock(m_inputMutex, std::try_to_lock);
++        // The main thread is in the input library, or came back while we were getting here.
++        if (!lock.owns_lock() || m_generation != generation)
++            return false;
++
++        m_hooks.steal(stolen);
++
++        // Before the input mutex goes, so the main thread can't take an event we haven't counted.
++        std::lock_guard state(m_stateMutex);
++        m_motions.insert(m_motions.end(), stolen.motions.begin(), stolen.motions.end());
++        m_untracked = m_untracked || stolen.untracked;
++    }
++
++    // Reading the input made its fd unreadable, so the main thread needs another reason to wake.
++    eventfd_write(m_wakeFD.get(), 1);
++    return !stolen.motions.empty();
++}
++
++std::optional<CCursorRescue::STarget> Aquamarine::CCursorRescue::aim() {
++    std::lock_guard state(m_stateMutex);
++    if (!m_mayMove || m_untracked)
++        return std::nullopt;
++
++    Vector2D pos = m_pointer;
++    for (size_t i = m_motionsDone; i < m_motions.size(); ++i)
++        pos = closestValid(m_screens, m_padding, pos + m_motions[i]);
++
++    for (const auto& s : m_screens) {
++        if (!s.plane || !s.box.containsPoint(pos))
++            continue;
++        const auto AT = (pos - s.box.pos()) * s.scale - s.plane->hotspot;
++        return STarget{.plane = *s.plane, .x = static_cast<int>(AT.x), .y = static_cast<int>(AT.y)};
++    }
++    return std::nullopt;
++}
++
++void Aquamarine::CCursorRescue::move(uint64_t generation) {
++    auto target = aim();
++    if (!target || m_generation != generation)
++        return;
++
++    m_hooks.move(target->plane, target->x, target->y);
++
++    // If the main thread came back meanwhile, this may have undone a later move of its own.
++    while (!m_stopping && m_generation != generation) {
++        generation      = m_generation;
++        const auto NEXT = aim();
++        if (!NEXT || (NEXT->x == target->x && NEXT->y == target->y && NEXT->plane.crtcID == target->plane.crtcID))
++            return;
++        target = NEXT;
++        m_hooks.move(target->plane, target->x, target->y);
++    }
++}
++
++void Aquamarine::CCursorRescue::run() {
++    isRescueThread = true;
++
++    // It has to run when the machine is busy. Without the right to ask for this, it's an ordinary thread.
++    sched_param param = {.sched_priority = sched_get_priority_min(SCHED_RR)};
++    pthread_setschedparam(pthread_self(), SCHED_RR, &param);
++
++    while (!m_stopping) {
++        // From before the input came, so that it changes whenever the main thread takes it.
++        const auto GENERATION = m_generation.load();
++        if (!wait(m_inputFD, -1))
++            continue;
++
++        // Sleeps for the grace period, or until stopped.
++        wait(-1, m_grace.count());
++
++        // While the main thread stays away there's no need to give it time again.
++        while (!m_stopping && m_generation == GENERATION) {
++            if (!wait(m_inputFD, 100))
++                break;
++            if (steal(GENERATION))
++                move(GENERATION);
++            else
++                wait(-1, 1); // the input mutex may be taken: don't spin on it
++        }
++    }
++}
+diff --git a/src/backend/CursorRescue.hpp b/src/backend/CursorRescue.hpp
+new file mode 100644
+index 0000000..4a3ece9
+--- /dev/null
++++ b/src/backend/CursorRescue.hpp
+@@ -0,0 +1,124 @@
++#pragma once
++
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <functional>
++#include <mutex>
++#include <optional>
++#include <thread>
++#include <vector>
++
++#include <hyprutils/math/Box.hpp>
++#include <hyprutils/math/Vector2D.hpp>
++#include <hyprutils/os/FileDescriptor.hpp>
++
++namespace Aquamarine {
++    /*
++        Keeps the hardware cursor moving while the main thread is stuck.
++
++        A thread watches the input fd. If input waits there for longer than the grace period, it takes the events
++        off the main thread's hands, queues them in order, and moves the cursor by the motion in them. The main thread
++        handles the queued events when it's back, and ends up where the cursor already is.
++        While the main thread keeps up, this does nothing.
++    */
++    class CCursorRescue {
++      public:
++        struct SPlane {
++            int                       drmFD  = -1;
++            uint32_t                  crtcID = 0;
++            Hyprutils::Math::Vector2D hotspot;
++        };
++
++        struct SScreen {
++            Hyprutils::Math::CBox box;
++            double                scale = 1.0;
++            std::optional<SPlane> plane = std::nullopt;
++        };
++
++        struct SStolen {
++            std::vector<Hyprutils::Math::Vector2D> motions;
++            // set if an event moves the pointer in a way a delta can't express
++            bool untracked = false;
++        };
++
++        struct SHooks {
++            // Called on the rescue thread with the input mutex held. Takes all waiting events.
++            std::function<void(SStolen&)> steal;
++            // Called on the rescue thread, without locks.
++            std::function<void(const SPlane&, int x, int y)> move;
++        };
++
++        CCursorRescue(int inputFD, SHooks&& hooks, std::chrono::milliseconds grace = std::chrono::milliseconds(8));
++        ~CCursorRescue();
++
++        CCursorRescue(const CCursorRescue&)            = delete;
++        CCursorRescue& operator=(const CCursorRescue&) = delete;
++
++        // Everything below is for the main thread.
++
++        // Starts the thread. Without this, nothing is ever stolen.
++        void start();
++        void stop();
++        bool running() const;
++
++        // The main thread is about to read input, or has read all of it.
++        void alive();
++        // The main thread is about to handle a motion event: a stolen one, or one it read itself.
++        void beginStolenMotion();
++        void beginMotion(const Hyprutils::Math::Vector2D& delta);
++        // The main thread has handled an event.
++        void endEvent();
++        // The main thread has handled everything that was stolen.
++        void allTaken();
++
++        void setScreens(std::vector<SScreen>&& screens, double padding);
++        // Called while a motion is being handled, this counts as the result of that motion.
++        void setPointer(const Hyprutils::Math::Vector2D& position, bool mayMove);
++
++        // Readable when stolen events wait for the main thread.
++        int  wakeFD() const;
++        void clearWake();
++
++        // Held while touching the input library. Never while handling an event.
++        std::recursive_mutex& inputMutex();
++
++        // Whether the caller is a rescue thread.
++        static bool onRescueThread();
++
++        // The closest point to pos the pointer may be at, as Hyprland works it out. Padding keeps it away from the layout's edges.
++        static Hyprutils::Math::Vector2D closestValid(const std::vector<SScreen>& screens, double padding, const Hyprutils::Math::Vector2D& pos);
++
++      private:
++        struct STarget {
++            SPlane plane;
++            int    x = 0, y = 0;
++        };
++
++        void                                   run();
++        bool                                   wait(int fd, int timeoutMs) const; // true if fd is readable
++        bool                                   steal(uint64_t generation); // true if the pointer moved
++        std::optional<STarget>                 aim();
++        void                                   move(uint64_t generation);
++
++        int                                    m_inputFD = -1;
++        SHooks                                 m_hooks;
++        std::chrono::milliseconds              m_grace;
++        Hyprutils::OS::CFileDescriptor         m_wakeFD, m_stopFD;
++        std::thread                            m_thread;
++
++        std::recursive_mutex                   m_inputMutex;
++        std::atomic<uint64_t>                  m_generation = 0;
++        std::atomic<bool>                      m_stopping   = false;
++
++        std::mutex                             m_stateMutex; // everything below
++        std::vector<SScreen>                   m_screens;
++        double                                 m_padding = 0;
++        Hyprutils::Math::Vector2D              m_pointer;
++        bool                                   m_mayMove   = false;
++        bool                                   m_untracked = false;
++        std::vector<Hyprutils::Math::Vector2D> m_motions;          // not all in m_pointer yet
++        size_t                                 m_motionsDone = 0;  // how many of them are
++        bool                                   m_inMotion    = false; // the main thread is handling the next one
++    };
++}
+diff --git a/src/backend/Session.cpp b/src/backend/Session.cpp
+index 27abc30..101e11c 100644
+--- a/src/backend/Session.cpp
++++ b/src/backend/Session.cpp
+@@ -2,6 +2,9 @@
+ #include <cerrno>
+ #include <fcntl.h>
+ #include "Shared.hpp"
++#include "CursorRescue.hpp"
++#include <aquamarine/backend/DRM.hpp>
++#include <deque>
+ 
+ extern "C" {
+ #include <libseat.h>
+@@ -61,7 +64,8 @@ static void libseatLog(libseat_log_level level, const char* fmt, va_list args) {
+ }
+ 
+ static void libinputLog(libinput*, libinput_log_priority level, const char* fmt, va_list args) {
+-    if (!backendInUse)
++    // the logger belongs to the main thread
++    if (!backendInUse || CCursorRescue::onRescueThread())
+         return;
+ 
+     static char string[1024];
+@@ -74,13 +78,116 @@ static void libinputLog(libinput*, libinput_log_priority level, const char* fmt,
+     backendInUse->log(logLevelFromLibinput(level), std::format("[libinput] {}", string));
+ }
+ 
++// ------------ Cursor rescue
++
++struct Aquamarine::CSession::SRescue {
++    // Guarded by the input mutex
++    std::deque<libinput_event*>    stolen;
++    std::vector<int>               closeLater;
++    bool                           reopenDevices = false;
++
++    // Last, so that it's stopped first
++    std::unique_ptr<CCursorRescue> thread;
++};
++
++Aquamarine::CSession::CSession() = default;
++
++// Empty while the session is being destroyed: the thread is gone by then.
++static std::unique_lock<std::recursive_mutex> lockInputOf(const Hyprutils::Memory::CWeakPointer<CSession>& session) {
++    return session ? session->lockInput() : std::unique_lock<std::recursive_mutex>();
++}
++
++static bool isPointerMotion(libinput_event* e) {
++    return libinput_event_get_type(e) == LIBINPUT_EVENT_POINTER_MOTION;
++}
++
++void Aquamarine::CSession::createRescue() {
++    rescue = std::make_unique<SRescue>();
++
++    auto steal = [this](CCursorRescue::SStolen& result) {
++        if (libinput_dispatch(libinputHandle))
++            return;
++
++        while (auto e = libinput_get_event(libinputHandle)) {
++            rescue->stolen.emplace_back(e);
++            switch (libinput_event_get_type(e)) {
++                case LIBINPUT_EVENT_POINTER_MOTION: {
++                    auto pe = libinput_event_get_pointer_event(e);
++                    result.motions.emplace_back(libinput_event_pointer_get_dx(pe), libinput_event_pointer_get_dy(pe));
++                    break;
++                }
++                case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE:
++                case LIBINPUT_EVENT_TOUCH_DOWN:
++                case LIBINPUT_EVENT_TOUCH_MOTION:
++                case LIBINPUT_EVENT_TABLET_TOOL_AXIS:
++                case LIBINPUT_EVENT_TABLET_TOOL_PROXIMITY:
++                case LIBINPUT_EVENT_TABLET_TOOL_TIP: result.untracked = true; break;
++                default: break;
++            }
++        }
++    };
++
++    // The legacy call, because an atomic commit is refused while a frame is pending.
++    auto move = [](const CCursorRescue::SPlane& plane, int x, int y) { drmModeMoveCursor(plane.drmFD, plane.crtcID, x, y); };
++
++    rescue->thread = std::make_unique<CCursorRescue>(libinput_get_fd(libinputHandle), CCursorRescue::SHooks{.steal = std::move(steal), .move = std::move(move)});
++}
++
++void Aquamarine::CSession::setCursorRescueEnabled(bool enabled) {
++    if (!rescue)
++        return;
++
++    if (enabled)
++        rescue->thread->start();
++    else
++        rescue->thread->stop();
++}
++
++void Aquamarine::CSession::setCursorRescueScreens(const std::vector<SCursorRescueScreen>& screens, double padding) {
++    if (!rescue)
++        return;
++
++    std::vector<CCursorRescue::SScreen> result;
++    result.reserve(screens.size());
++    for (const auto& s : screens) {
++        CCursorRescue::SScreen screen{.box = {s.position, s.size}, .scale = s.scale};
++        if (const auto OUTPUT = s.output.lock()) {
++            if (const auto* DRM = dynamic_cast<CDRMOutput*>(OUTPUT.get())) {
++                uint32_t crtcID = 0;
++                Hyprutils::Math::Vector2D hotspot;
++                if (const int FD = DRM->visibleCursorPlane(crtcID, hotspot); FD >= 0)
++                    screen.plane = CCursorRescue::SPlane{.drmFD = FD, .crtcID = crtcID, .hotspot = hotspot};
++            }
++        }
++        result.emplace_back(std::move(screen));
++    }
++    rescue->thread->setScreens(std::move(result), padding);
++}
++
++void Aquamarine::CSession::setCursorRescuePointer(const Hyprutils::Math::Vector2D& position, bool mayMove) {
++    if (rescue)
++        rescue->thread->setPointer(position, mayMove && active);
++}
++
++void Aquamarine::CSession::forgetNewDevices() {
++    if (rescue)
++        rescue->reopenDevices = false;
++}
++
++std::unique_lock<std::recursive_mutex> Aquamarine::CSession::lockInput() {
++    return rescue ? std::unique_lock(rescue->thread->inputMutex()) : std::unique_lock<std::recursive_mutex>();
++}
++
+ // ------------ Libseat
+ 
+ static void libseatEnableSeat(struct libseat* seat, void* data) {
+     auto PSESSION    = (Aquamarine::CSession*)data;
+     PSESSION->active = true;
+     if (PSESSION->libinputHandle) {
+-        libinput_resume(PSESSION->libinputHandle);
++        {
++            const auto LOCK = PSESSION->lockInput();
++            libinput_resume(PSESSION->libinputHandle);
++        }
+         PSESSION->dispatchLibinputEvents();
+     }
+     PSESSION->events.changeActive.emit();
+@@ -89,8 +196,11 @@ static void libseatEnableSeat(struct libseat* seat, void* data) {
+ static void libseatDisableSeat(struct libseat* seat, void* data) {
+     auto PSESSION    = (Aquamarine::CSession*)data;
+     PSESSION->active = false;
+-    if (PSESSION->libinputHandle)
++    if (PSESSION->libinputHandle) {
++        const auto LOCK = PSESSION->lockInput();
++        PSESSION->forgetNewDevices();
+         libinput_suspend(PSESSION->libinputHandle);
++    }
+     PSESSION->events.changeActive.emit();
+     libseat_disable_seat(PSESSION->libseatHandle);
+ }
+@@ -102,9 +212,15 @@ static const libseat_seat_listener libseatListener = {
+ 
+ //  ------------ Libinput
+ 
+-static int libinputOpen(const char* path, int flags, void* data) {
++int Aquamarine::CSession::libinputOpen(const char* path, int flags, void* data) {
+     auto SESSION = (CSession*)data;
+ 
++    // A device was plugged in while the main thread was stuck. Opening it is the main thread's job.
++    if (CCursorRescue::onRescueThread()) {
++        SESSION->rescue->reopenDevices = true;
++        return -EAGAIN;
++    }
++
+     auto dev = makeShared<CSessionDevice>(SESSION->self.lock(), path);
+     if (!dev->dev)
+         return -1;
+@@ -113,9 +229,14 @@ static int libinputOpen(const char* path, int flags, void* data) {
+     return dev->fd;
+ }
+ 
+-static void libinputClose(int fd, void* data) {
++void Aquamarine::CSession::libinputClose(int fd, void* data) {
+     auto SESSION = (CSession*)data;
+ 
++    if (CCursorRescue::onRescueThread()) {
++        SESSION->rescue->closeLater.emplace_back(fd);
++        return;
++    }
++
+     std::erase_if(SESSION->sessionDevices, [fd](const auto& dev) {
+         auto toRemove = dev->fd == fd;
+         if (toRemove)
+@@ -124,10 +245,13 @@ static void libinputClose(int fd, void* data) {
+     });
+ }
+ 
+-static const libinput_interface libinputListener = {
+-    .open_restricted  = ::libinputOpen,
+-    .close_restricted = ::libinputClose,
+-};
++const libinput_interface& Aquamarine::CSession::libinputListener() {
++    static const libinput_interface LISTENER = {
++        .open_restricted  = CSession::libinputOpen,
++        .close_restricted = CSession::libinputClose,
++    };
++    return LISTENER;
++}
+ 
+ // ------------
+ 
+@@ -342,7 +466,7 @@ SP<CSession> Aquamarine::CSession::attempt(Hyprutils::Memory::CSharedPointer<CBa
+ 
+     // ----------- Libinput
+ 
+-    session->libinputHandle = libinput_udev_create_context(&libinputListener, session.get(), session->udevHandle);
++    session->libinputHandle = libinput_udev_create_context(&libinputListener(), session.get(), session->udevHandle);
+     if (!session->libinputHandle) {
+         session->backend->log(AQ_LOG_ERROR, "libinput: failed to create a new context");
+         return nullptr;
+@@ -371,10 +495,19 @@ SP<CSession> Aquamarine::CSession::attempt(Hyprutils::Memory::CSharedPointer<CBa
+         return nullptr;
+     }
+ 
++    session->createRescue();
++
+     return session;
+ }
+ 
+ Aquamarine::CSession::~CSession() {
++    if (rescue) {
++        rescue->thread->stop();
++        for (auto* e : rescue->stolen)
++            libinput_event_destroy(e);
++        rescue.reset();
++    }
++
+     sessionDevices.clear();
+     libinputDevices.clear();
+ 
+@@ -484,21 +617,69 @@ void Aquamarine::CSession::dispatchUdevEvents() {
+     udev_device_unref(device);
+ }
+ 
++libinput_event* Aquamarine::CSession::nextLibinputEvent() {
++    const auto LOCK = lockInput();
++    if (!rescue)
++        return libinput_get_event(libinputHandle);
++
++    // What was stolen is older than anything libinput still has: all of it was taken each time.
++    if (!rescue->stolen.empty()) {
++        auto* event = rescue->stolen.front();
++        rescue->stolen.pop_front();
++        if (isPointerMotion(event))
++            rescue->thread->beginStolenMotion();
++        return event;
++    }
++
++    rescue->thread->allTaken();
++    auto* event = libinput_get_event(libinputHandle);
++    if (event && isPointerMotion(event)) {
++        auto* pe = libinput_event_get_pointer_event(event);
++        rescue->thread->beginMotion({libinput_event_pointer_get_dx(pe), libinput_event_pointer_get_dy(pe)});
++    }
++    return event;
++}
++
+ void Aquamarine::CSession::dispatchLibinputEvents() {
+     if (!libinputHandle)
+         return;
+ 
+-    if (int ret = libinput_dispatch(libinputHandle); ret) {
+-        backend->log(AQ_LOG_ERROR, std::format("Couldn't dispatch libinput events: {}", strerror(-ret)));
+-        return;
++    if (rescue) {
++        rescue->thread->alive();
++        rescue->thread->clearWake();
+     }
+ 
+-    libinput_event* event = libinput_get_event(libinputHandle);
+-    while (event) {
++    {
++        const auto LOCK = lockInput();
++
++        if (rescue) {
++            for (const int FD : std::exchange(rescue->closeLater, {}))
++                libinputClose(FD, this);
++
++            // Only works on an active seat. When it's enabled again, every device is opened anyway.
++            if (std::exchange(rescue->reopenDevices, false) && active) {
++                libinput_suspend(libinputHandle);
++                libinput_resume(libinputHandle);
++            }
++        }
++
++        if (int ret = libinput_dispatch(libinputHandle); ret) {
++            backend->log(AQ_LOG_ERROR, std::format("Couldn't dispatch libinput events: {}", strerror(-ret)));
++            return;
++        }
++    }
++
++    while (auto* event = nextLibinputEvent()) {
+         handleLibinputEvent(event);
++
++        const auto LOCK = lockInput();
+         libinput_event_destroy(event);
+-        event = libinput_get_event(libinputHandle);
++        if (rescue)
++            rescue->thread->endEvent();
+     }
++
++    if (rescue)
++        rescue->thread->alive();
+ }
+ 
+ void Aquamarine::CSession::dispatchLibseatEvents() {
+@@ -519,12 +700,15 @@ void Aquamarine::CSession::dispatchPendingEventsAsync() {
+ 
+ std::vector<Hyprutils::Memory::CSharedPointer<SPollFD>> Aquamarine::CSession::pollFDs() {
+     // clang-format off
+-    return {
++    std::vector<Hyprutils::Memory::CSharedPointer<SPollFD>> fds = {
+         makeShared<SPollFD>(libseat_get_fd(libseatHandle), [this](){    dispatchLibseatEvents();  }),
+         makeShared<SPollFD>(udev_monitor_get_fd(udevMonitor), [this](){ dispatchUdevEvents();     }),
+         makeShared<SPollFD>(libinput_get_fd(libinputHandle), [this](){  dispatchLibinputEvents(); })
+     };
+     // clang-format on
++    if (rescue)
++        fds.emplace_back(makeShared<SPollFD>(rescue->thread->wakeFD(), [this]() { dispatchLibinputEvents(); }));
++    return fds;
+ }
+ 
+ bool Aquamarine::CSession::switchVT(uint32_t vt) {
+@@ -955,8 +1139,11 @@ void Aquamarine::CLibinputDevice::init() {
+ 
+     name = NAME;
+ 
+-    libinput_device_ref(device);
+-    libinput_device_set_user_data(device, this);
++    {
++        const auto LOCK = session->lockInput();
++        libinput_device_ref(device);
++        libinput_device_set_user_data(device, this);
++    }
+ 
+     if (libinput_device_has_capability(device, LIBINPUT_DEVICE_CAP_KEYBOARD)) {
+         keyboard = makeShared<CLibinputKeyboard>(self.lock());
+@@ -996,6 +1183,7 @@ void Aquamarine::CLibinputDevice::init() {
+ }
+ 
+ Aquamarine::CLibinputDevice::~CLibinputDevice() {
++    const auto LOCK = lockInputOf(session);
+     libinput_device_set_user_data(device, nullptr);
+     libinput_device_unref(device);
+ }
+@@ -1028,6 +1216,7 @@ static ITabletTool::eTabletToolType aqTypeFromLibinput(libinput_tablet_tool_type
+ }
+ 
+ Aquamarine::CLibinputKeyboard::CLibinputKeyboard(SP<CLibinputDevice> dev) : device(dev) {
++    const auto LOCK = lockInputOf(device->session);
+     libinput_device_led_update(device->device, (libinput_led)0);
+ }
+ 
+@@ -1044,6 +1233,7 @@ const std::string& Aquamarine::CLibinputKeyboard::getName() {
+ }
+ 
+ void Aquamarine::CLibinputKeyboard::updateLEDs(uint32_t leds) {
++    const auto LOCK = lockInputOf(device->session);
+     libinput_device_led_update(device->device, (libinput_led)leds);
+ }
+ 
+@@ -1128,6 +1318,7 @@ Aquamarine::CLibinputTabletTool::CLibinputTabletTool(Hyprutils::Memory::CSharedP
+     serial = libinput_tablet_tool_get_serial(libinputTool);
+     id     = libinput_tablet_tool_get_tool_id(libinputTool);
+ 
++    const auto LOCK = lockInputOf(device ? device->session : Hyprutils::Memory::CWeakPointer<CSession>{});
+     libinput_tablet_tool_ref(tool);
+ 
+     capabilities = 0;
+@@ -1148,6 +1339,7 @@ Aquamarine::CLibinputTabletTool::CLibinputTabletTool(Hyprutils::Memory::CSharedP
+ }
+ 
+ Aquamarine::CLibinputTabletTool::~CLibinputTabletTool() {
++    const auto LOCK = lockInputOf(device ? device->session : Hyprutils::Memory::CWeakPointer<CSession>{});
+     libinput_tablet_tool_unref(libinputTool);
+ }
+ 
+@@ -1184,6 +1376,7 @@ Aquamarine::CLibinputTabletPad::CLibinputTabletPad(Hyprutils::Memory::CSharedPoi
+ }
+ 
+ Aquamarine::CLibinputTabletPad::~CLibinputTabletPad() {
++    const auto LOCK = lockInputOf(device ? device->session : Hyprutils::Memory::CWeakPointer<CSession>{});
+     int groups = libinput_device_tablet_pad_get_num_mode_groups(device->device);
+     for (int i = 0; i < groups; ++i) {
+         auto g = libinput_device_tablet_pad_get_mode_group(device->device, i);
+@@ -1204,6 +1397,7 @@ const std::string& Aquamarine::CLibinputTabletPad::getName() {
+ }
+ 
+ SP<ITabletPad::STabletPadGroup> Aquamarine::CLibinputTabletPad::createGroupFromID(int id) {
++    const auto LOCK = lockInputOf(device ? device->session : Hyprutils::Memory::CWeakPointer<CSession>{});
+     auto libinputGroup = libinput_device_tablet_pad_get_mode_group(device->device, id);
+     libinput_tablet_pad_mode_group_ref(libinputGroup);
+ 
+diff --git a/src/backend/drm/DRM.cpp b/src/backend/drm/DRM.cpp
+index 688ed97..87ed7fb 100644
+--- a/src/backend/drm/DRM.cpp
++++ b/src/backend/drm/DRM.cpp
+@@ -3009,6 +3009,15 @@ void Aquamarine::CDRMOutput::moveCursor(const Vector2D& coord, bool skipSchedule
+     backend->impl->moveCursor(connector, skipSchedule);
+ }
+ 
++int Aquamarine::CDRMOutput::visibleCursorPlane(uint32_t& crtcID, Vector2D& hotspot) const {
++    if (!enabledState || !cursorVisible || !hasCursorPlane() || !backend || !backend->gpu)
++        return -1;
++
++    crtcID  = connector->crtc->id;
++    hotspot = cursorHotspot;
++    return backend->gpu->fd;
++}
++
+ void Aquamarine::CDRMOutput::scheduleFrame(const scheduleFrameReason reason) {
+     TRACE(backend->backend->log(AQ_LOG_TRACE,
+                                 std::format("CDRMOutput::scheduleFrame: reason {}, needsFrame {}, isPageFlipPending {}, frameEventScheduled {}", (uint32_t)reason, needsFrame,
+diff --git a/tests/CursorRescue.cpp b/tests/CursorRescue.cpp
+new file mode 100644
+index 0000000..2b48160
+--- /dev/null
++++ b/tests/CursorRescue.cpp
+@@ -0,0 +1,417 @@
++#include "CursorRescue.hpp"
++#include "shared.hpp"
++
++#include <chrono>
++#include <deque>
++#include <poll.h>
++#include <random>
++#include <sys/eventfd.h>
++
++using namespace Aquamarine;
++using namespace Hyprutils::Math;
++using namespace std::chrono_literals;
++using Clock = std::chrono::steady_clock;
++
++static std::ostream& operator<<(std::ostream& os, const Vector2D& v) {
++    return os << v.x << "," << v.y;
++}
++
++struct SEvent {
++    int      id = 0;
++    Vector2D delta;
++    bool     absolute = false;
++};
++
++// An input library with an fd, a compositor's main thread, and a cursor plane.
++class CRig {
++  public:
++    CRig() :
++        input(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
++        rescue(input.get(),
++               CCursorRescue::SHooks{
++                   .steal =
++                       [this](CCursorRescue::SStolen& s) {
++                           steals++;
++                           readAll();
++                           for (const auto& e : library) {
++                               if (e.absolute)
++                                   s.untracked = true;
++                               else
++                                   s.motions.emplace_back(e.delta);
++                               stolen.emplace_back(e);
++                           }
++                           library.clear();
++                       },
++                   .move =
++                       [this](const CCursorRescue::SPlane&, int x, int y) {
++                           moving = true;
++                           while (holdMove)
++                               std::this_thread::sleep_for(1ms);
++                           std::lock_guard lock(planeMutex);
++                           plane = {(double)x, (double)y};
++                           planeMoves.emplace_back(Clock::now());
++                       },
++               }) {
++        ;
++    }
++
++    ~CRig() {
++        rescue.stop();
++    }
++
++    void screens(std::vector<CCursorRescue::SScreen> s, double padding = 0) {
++        layout        = s;
++        layoutPadding = padding;
++        rescue.setScreens(std::move(s), padding);
++    }
++
++    void send(const Vector2D& delta, bool absolute = false) {
++        {
++            std::lock_guard lock(kernelMutex);
++            kernel.emplace_back(SEvent{.id = nextID++, .delta = delta, .absolute = absolute});
++        }
++        eventfd_write(input.get(), 1);
++    }
++
++    // What dispatchLibinputEvents() does
++    void dispatch(const std::function<void(const SEvent&)>& during = {}) {
++        rescue.alive();
++        rescue.clearWake();
++        {
++            std::lock_guard lock(rescue.inputMutex());
++            readAll();
++        }
++        while (true) {
++            SEvent e;
++            {
++                std::lock_guard lock(rescue.inputMutex());
++                if (!stolen.empty()) {
++                    e = stolen.front();
++                    stolen.pop_front();
++                    if (!e.absolute)
++                        rescue.beginStolenMotion();
++                } else {
++                    rescue.allTaken();
++                    if (library.empty())
++                        break;
++                    e = library.front();
++                    library.pop_front();
++                    if (!e.absolute)
++                        rescue.beginMotion(e.delta);
++                }
++            }
++            if (during)
++                during(e);
++            handled.emplace_back(e.id);
++            pointer = CCursorRescue::closestValid(layout, layoutPadding, pointer + e.delta);
++            rescue.setPointer(pointer, mayMove);
++            rescue.endEvent();
++        }
++        rescue.alive();
++    }
++
++    Vector2D planeAt() {
++        std::lock_guard lock(planeMutex);
++        return plane;
++    }
++
++    std::vector<Clock::time_point> moves() {
++        std::lock_guard lock(planeMutex);
++        return planeMoves;
++    }
++
++    bool inOrder(size_t count) const {
++        if (handled.size() != count)
++            return false;
++        for (size_t i = 0; i < count; ++i) {
++            if (handled[i] != (int)i)
++                return false;
++        }
++        return true;
++    }
++
++    Hyprutils::OS::CFileDescriptor      input;
++    std::mutex                          kernelMutex, planeMutex;
++    std::deque<SEvent>                  kernel, library, stolen; // the last two under the input mutex
++    int                                 nextID = 0;
++    Vector2D                            plane{-1, -1};
++    std::vector<Clock::time_point>      planeMoves;
++
++    std::vector<CCursorRescue::SScreen> layout;
++    double                              layoutPadding = 0;
++    Vector2D                            pointer;
++    bool                                mayMove = true;
++    std::atomic<int>                    steals  = 0;
++    std::atomic<bool>                   holdMove = false, moving = false;
++    std::vector<int>                    handled;
++
++    CCursorRescue                       rescue;
++
++  private:
++    void readAll() {
++        eventfd_t       value = 0;
++        std::lock_guard lock(kernelMutex);
++        eventfd_read(input.get(), &value);
++        library.insert(library.end(), kernel.begin(), kernel.end());
++        kernel.clear();
++    }
++};
++
++static CCursorRescue::SScreen screen(CBox box, double scale = 1, Vector2D hotspot = {}, bool plane = true) {
++    CCursorRescue::SScreen s{.box = box, .scale = scale};
++    if (plane)
++        s.plane = CCursorRescue::SPlane{.drmFD = 1, .crtcID = 1, .hotspot = hotspot};
++    return s;
++}
++
++static bool waitFor(const std::function<bool()>& f, std::chrono::milliseconds limit = 2000ms) {
++    const auto END = Clock::now() + limit;
++    while (Clock::now() < END) {
++        if (f())
++            return true;
++        std::this_thread::sleep_for(1ms);
++    }
++    return f();
++}
++
++static int testKeepingUp() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000})});
++    rig.rescue.setPointer({}, true);
++    rig.rescue.start();
++    for (int i = 0; i < 100; ++i) {
++        rig.send({1, 1});
++        rig.dispatch();
++        std::this_thread::sleep_for(1ms);
++    }
++    EXPECT(rig.inOrder(100), true);
++    EXPECT(rig.moves().size(), 0U);
++    return ret;
++}
++
++// Takes every event as soon as it's told about it, as an idle compositor does.
++static int testPrompt() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000})});
++    rig.rescue.setPointer({}, true);
++    rig.rescue.start();
++    std::thread hand([&] {
++        for (int i = 0; i < 200; ++i) {
++            rig.send({1, 1});
++            std::this_thread::sleep_for(std::chrono::microseconds(500 + (i * 7919) % 15000));
++        }
++    });
++    while (rig.handled.size() < 200) {
++        pollfd fds[2] = {{.fd = rig.input.get(), .events = POLLIN, .revents = 0}, {.fd = rig.rescue.wakeFD(), .events = POLLIN, .revents = 0}};
++        poll(fds, 2, 1000);
++        rig.dispatch();
++    }
++    hand.join();
++    EXPECT(rig.inOrder(200), true);
++    EXPECT(rig.steals.load(), 0);
++    return ret;
++}
++
++// The main thread comes back and warps the pointer while the display is still busy with our move.
++static int testLateMove() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000})});
++    rig.rescue.setPointer({}, true);
++    rig.holdMove = true;
++    rig.rescue.start();
++    rig.send({5, 5});
++    EXPECT(waitFor([&] { return rig.moving.load(); }), true);
++    rig.dispatch();
++    rig.rescue.setPointer({500, 400}, true);
++    rig.holdMove = false;
++    EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{500, 400}; }), true);
++    return ret;
++}
++
++static int testStuck() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000}, 2, {4, 6})});
++    rig.pointer = {100, 100};
++    rig.rescue.setPointer(rig.pointer, true);
++    rig.rescue.start();
++
++    // the main thread does nothing for two seconds
++    const auto START = Clock::now();
++    for (int i = 0; i < 250; ++i) {
++        rig.send({2, 1});
++        std::this_thread::sleep_for(8ms);
++    }
++    EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{600 * 2 - 4, 350 * 2 - 6}; }), true);
++
++    const auto MOVES   = rig.moves();
++    auto       last    = START;
++    auto       longest = 0ms;
++    for (const auto& m : MOVES) {
++        longest = std::max(longest, std::chrono::duration_cast<std::chrono::milliseconds>(m - last));
++        last    = m;
++    }
++    std::cout << "longest gap between moves: " << longest.count() << " ms\n";
++    EXPECT(longest < 60ms, true); // generous: the machine running this may be busy
++
++    // it's told about the stolen events, and ends up in the same place
++    pollfd wake = {.fd = rig.rescue.wakeFD(), .events = POLLIN, .revents = 0};
++    EXPECT(poll(&wake, 1, 0), 1);
++    rig.dispatch();
++    EXPECT(rig.inOrder(250), true);
++    EXPECT(rig.pointer, (Vector2D{600, 350}));
++    EXPECT(poll(&wake, 1, 0), 0);
++    return ret;
++}
++
++// Stuck halfway through stolen events: what was already handled mustn't be applied twice.
++static int testStuckWhileCatchingUp() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000})});
++    rig.rescue.setPointer({}, true);
++    rig.rescue.start();
++    for (int i = 0; i < 10; ++i)
++        rig.send({1, 0});
++    EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{10, 0}; }), true);
++
++    rig.dispatch([&](const SEvent& e) {
++        if (e.id != 5)
++            return;
++        rig.send({0, 7});
++        EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{10, 7}; }), true);
++    });
++    EXPECT(rig.inOrder(11), true);
++    EXPECT(rig.pointer, (Vector2D{10, 7}));
++
++    // and while handling one it read itself
++    rig.send({1, 0});
++    rig.dispatch([&](const SEvent& e) {
++        if (e.id != 11)
++            return;
++        rig.send({5, 0});
++        EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{16, 7}; }), true);
++    });
++    EXPECT(rig.pointer, (Vector2D{16, 7}));
++    return ret;
++}
++
++static int testNotAllowed() {
++    int  ret = 0;
++    {
++        CRig rig;
++        rig.screens({screen({0, 0, 1000, 1000})});
++        rig.mayMove = false;
++        rig.rescue.setPointer({}, false);
++        rig.rescue.start();
++        rig.send({5, 5});
++        std::this_thread::sleep_for(100ms);
++        EXPECT(rig.moves().size(), 0U);
++        rig.dispatch();
++        EXPECT(rig.inOrder(1), true);
++    }
++    {
++        // a software cursor
++        CRig rig;
++        rig.screens({screen({0, 0, 1000, 1000}, 1, {}, false)});
++        rig.rescue.setPointer({}, true);
++        rig.rescue.start();
++        rig.send({5, 5});
++        std::this_thread::sleep_for(100ms);
++        EXPECT(rig.moves().size(), 0U);
++    }
++    {
++        // an absolute position makes later deltas meaningless, until it's handled
++        CRig rig;
++        rig.screens({screen({0, 0, 1000, 1000})});
++        rig.rescue.setPointer({}, true);
++        rig.rescue.start();
++        rig.send({5, 5}, true);
++        rig.send({1, 1});
++        std::this_thread::sleep_for(100ms);
++        EXPECT(rig.moves().size(), 0U);
++        rig.dispatch();
++        EXPECT(rig.inOrder(2), true);
++        rig.send({1, 1});
++        EXPECT(waitFor([&] { return rig.planeAt() == Vector2D{7, 7}; }), true);
++    }
++    return ret;
++}
++
++static int testEdges() {
++    int                                       ret = 0;
++    const std::vector<CCursorRescue::SScreen> TWO = {screen({0, 0, 100, 100}), screen({100, 50, 200, 100})};
++    EXPECT(CCursorRescue::closestValid({}, 0, {5, 5}), (Vector2D{5, 5}));
++    EXPECT(CCursorRescue::closestValid(TWO, 0, {50, 50}), (Vector2D{50, 50}));
++    EXPECT(CCursorRescue::closestValid(TWO, 0, {150, 60}), (Vector2D{150, 60}));
++    EXPECT(CCursorRescue::closestValid(TWO, 0, {-20, 30}), (Vector2D{0, 30}));
++    const auto CORNER = CCursorRescue::closestValid(TWO, 0, {90, 400});
++    EXPECT(CORNER.y < 150 && CORNER.y > 99, true);
++    const auto PADDED = CCursorRescue::closestValid(TWO, 10, {-20, 30});
++    EXPECT(PADDED.x >= 10 && PADDED.x < 11, true);
++    return ret;
++}
++
++// Stops, stalls and bursts at random. Run it with ThreadSanitizer.
++static int testRandom() {
++    int  ret = 0;
++    CRig rig;
++    rig.screens({screen({0, 0, 1000, 1000}), screen({1000, 0, 500, 500})});
++    rig.pointer = {500, 500};
++    rig.rescue.setPointer(rig.pointer, true);
++    rig.rescue.start();
++
++    constexpr int COUNT    = 3000;
++    Vector2D      expected = rig.pointer;
++    std::thread   hand([&] {
++        std::mt19937                       random(1);
++        std::uniform_int_distribution<int> step(-40, 40);
++        for (int i = 0; i < COUNT; ++i) {
++            const Vector2D D{(double)step(random), (double)step(random)};
++            expected = CCursorRescue::closestValid(rig.layout, 0, expected + D);
++            rig.send(D);
++            std::this_thread::sleep_for(500us);
++        }
++    });
++
++    std::mt19937                       random(2);
++    std::uniform_int_distribution<int> stall(0, 30);
++    while (rig.handled.size() < COUNT) {
++        rig.dispatch([&](const SEvent& e) {
++            if (e.id % 97 == 0)
++                std::this_thread::sleep_for(std::chrono::milliseconds(stall(random)));
++        });
++        std::this_thread::sleep_for(std::chrono::milliseconds(stall(random)));
++    }
++    hand.join();
++
++    EXPECT(rig.inOrder(COUNT), true);
++    EXPECT(rig.pointer, expected);
++    EXPECT(rig.moves().size() > 0, true);
++
++    // it can be turned off and on
++    rig.rescue.stop();
++    const auto BEFORE = rig.moves().size();
++    rig.send({1, 1});
++    std::this_thread::sleep_for(50ms);
++    EXPECT(rig.moves().size(), BEFORE);
++    rig.rescue.start();
++    EXPECT(waitFor([&] { return rig.moves().size() > BEFORE; }), true);
++    return ret;
++}
++
++int main() {
++    int ret = 0;
++    ret |= testEdges();
++    ret |= testKeepingUp();
++    ret |= testPrompt();
++    ret |= testLateMove();
++    ret |= testStuck();
++    ret |= testStuckWhileCatchingUp();
++    ret |= testNotAllowed();
++    ret |= testRandom();
++    return ret;
++}

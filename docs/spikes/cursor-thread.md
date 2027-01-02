@@ -1,12 +1,12 @@
 # A cursor that moves while Hyprland is stuck
 
-Hyprland 0.57.2 with aquamarine 0.16.0 reads input, works out where the cursor is and tells the display, all on its main thread. When that thread stalls, the cursor freezes with it. This is the design for keeping it moving, and the evidence behind it. Kernel sources are 7.3.11's; measurements are from the [XPS 13](../hardware/dell-xps-13-dx13260.md) (xe driver, 120 Hz panel).
+Hyprland 0.57.2 with aquamarine 0.16.0 reads input, works out where the cursor is and tells the display, all on its main thread. When that thread stalls, the cursor freezes with it. kiln's patches to both (`cursor-while-stuck.patch` in `packages/aquamarine` and `packages/hyprland`) keep it moving. This is their design, and the evidence behind it. Kernel sources are 7.3.11's; measurements are from the [XPS 13](../hardware/dell-xps-13-dx13260.md) (xe driver, 120 Hz panel).
 
 ## Design: a backup thread
 
 A second thread in aquamarine waits for input beside the main thread and acts only when the main thread is late.
 
-1. Both wait on libinput's file descriptor. If input has been waiting for more than 12 ms (about 1.5 frames) and the main thread hasn't taken it, the backup thread takes the input lock and reads the events itself.
+1. Both wait on libinput's file descriptor. If input has been waiting for more than 8 ms (about a frame) and the main thread hasn't taken it, the backup thread takes the input lock and reads the events itself.
 2. It puts every event in a queue, in order. For pointer motion it also adds the movement to its own copy of the cursor position, keeps that inside the screen, and moves the hardware cursor with the kernel's cursor call (`DRM_IOCTL_MODE_CURSOR`).
 3. When the main thread returns, it handles the queued events first, in order and through the usual code. It adds up the same movements from the same starting point, so the cursor is already where the main thread puts it, and clicks land where the cursor was shown.
 
@@ -23,11 +23,15 @@ If a snapshot is out of date, the cursor is drawn in the wrong place until the m
 | State | Protection |
 |---|---|
 | libinput, its events and the queue | One mutex, held while reading events and never while handling them. Hyprland's own libinput calls (device settings) take it too |
-| libseat, which libinput calls when a device is plugged in | The same mutex around every libseat call |
-| The snapshot | A sequence counter: the main thread writes, the backup copies and retries |
-| When the main thread last read input | An atomic timestamp |
+| Devices plugged in or removed during a stall | The backup thread never opens or closes one. It leaves both to the main thread, which reopens all input devices after one was added |
+| The snapshot, and which motions the main thread has handled | A second mutex, held for a few calculations and never during a system call |
+| Whether the main thread has read input | An atomic counter |
 
-The thread starts once, allocates what it needs in advance, and asks for real-time priority itself: Hyprland's is set with reset-on-fork, so new threads don't inherit it.
+Hyprland's real-time priority is set with reset-on-fork, so new threads don't inherit it, and the session may not ask for any. `/usr/libexec/kiln/desktop-priority`, which raises Hyprland's main thread, raises this one too, to one above it.
+
+If a submitted move reaches the display after the main thread has come back and moved the cursor elsewhere, the backup thread corrects it.
+
+`cursor:move_while_stuck = false` in Hyprland's configuration stops the thread, at once.
 
 ## What it covers
 
@@ -39,7 +43,23 @@ The thread starts once, allocates what it needs in advance, and asks for real-ti
 | Stuck inside a display call | No: it holds the display controller's lock, which the cursor call needs |
 | Holding the input lock when it stalls | No |
 | Running, but a submitted frame that also moves the cursor is waiting for the GPU | Partly: the cursor call waits for that frame |
-| Drawing the cursor in software | No |
+| Drawing the cursor in software, or on a rotated screen | No |
+| Stuck while the pointer crosses to another screen | No: the cursor's image is only on the screen it was on. It stops at the edge |
+
+## Tests
+
+`tests/CursorRescue.cpp` in the aquamarine patch runs when the package is built: a main thread that is stuck for 2 s, one that gets stuck again while catching up, one that keeps up, software cursors, absolute positions, screen edges, and 3000 motions with random stalls. It is clean under ThreadSanitizer and AddressSanitizer.
+
+In a VM, on a virtual display with a cursor plane (the kernel's `vkms`), with Hyprland's main thread put to sleep while a mouse moved 250 times a second:
+
+| `cursor:move_while_stuck` | Asleep for 1 s | Asleep for 2 s |
+|---|---|---|
+| on | 22 ms | 24 ms |
+| off | 1002 ms | 2007 ms |
+
+These are the longest times without a new cursor position, on a 60 Hz display read every 3 ms. Plugging a mouse in, removing one and switching to a text console while it slept all worked, and both agreed on the position afterwards.
+
+`bin/kiln-stalls HOST --load stuck` repeats the test on a device.
 
 ## Evidence
 
