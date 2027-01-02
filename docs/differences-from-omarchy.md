@@ -47,7 +47,7 @@ Omarchy's `omarchy-system-lock`, which closing the lid runs, asks logind to lock
 The full table is [omarchy-packages.md](omarchy-packages.md). In summary:
 
 - **From Fedora, under Fedora's names** (141): mostly the same software; Arch's single packages are sometimes several in Fedora (`noto-fonts`, `bluez-utils`, `inetutils`).
-- **From COPRs**: Hyprland and its tools, `uwsm`, `quickshell` 0.3.2 and `gpu-screen-recorder` (lionheartp/Hyprland), `vicinae` (quadratech188/vicinae), `ghostty` (scottames/ghostty), `mise`. `noctalia` is Fedora's.
+- **From COPRs**: Hyprland's tools and libraries (kiln builds `hyprland` and `aquamarine` itself, [why](how-to/update-hyprland.md)), `uwsm`, `quickshell` 0.3.2 and `gpu-screen-recorder` (lionheartp/Hyprland), `vicinae` (quadratech188/vicinae), `ghostty` (scottames/ghostty), `mise`. `noctalia` is Fedora's.
 - **From RPM Fusion**: Intel's media driver and full `ffmpeg`, with the H.264 and HEVC codecs Fedora leaves out, like Arch's. Fedora's `noopenh264` replaces Cisco's OpenH264 ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)).
 - **Fetched on the device**: firmware kiln may not redistribute, such as Dell's sensor-hub image for the XPS 13 DX13260, comes from its vendor and is checked against hashes in the image ([ADR 0001](adrs/0001-proprietary-drivers-and-firmware.md)).
 - **Substituted**:

@@ -22,19 +22,36 @@ COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/aether /packages/aether
 RUN /packages/rpmbuild aether /out
 
+# Hyprland, its display library and its plugins are built against each other, in
+# that order, and against the COPR's build of Hyprland's other libraries.
+# rpmbuild removes what it installed by name, and can't tell a second signing
+# key from the first, so the COPR's is imported before it looks.
+FROM ${BUILDER} AS hyprland-builder
+RUN dnf -y install dnf5-plugins && dnf -y copr enable lionheartp/Hyprland \
+    && rpmkeys --import https://download.copr.fedorainfracloud.org/results/lionheartp/Hyprland/pubkey.gpg
+COPY packages/rpmbuild /packages/rpmbuild
+
+FROM hyprland-builder AS pkg-aquamarine
+COPY packages/aquamarine /packages/aquamarine
+RUN /packages/rpmbuild aquamarine /out
+
 FROM ${BUILDER} AS pkg-cliamp
 COPY packages/rpmbuild /packages/rpmbuild
 COPY packages/cliamp /packages/cliamp
 RUN /packages/rpmbuild cliamp /out
 
-# Built against the COPR's Hyprland, the one the image installs.
-FROM ${BUILDER} AS pkg-hyprexpo
-COPY packages/rpmbuild /packages/rpmbuild
+FROM hyprland-builder AS pkg-hyprland
+COPY --from=pkg-aquamarine /out/RPMS/ /kiln-rpms/aquamarine/
+COPY packages/hyprland /packages/hyprland
+RUN dnf -y config-manager addrepo --id=kiln-aquamarine --set=baseurl=file:///kiln-rpms/aquamarine --set=gpgcheck=0 \
+    && /packages/rpmbuild hyprland /out
+
+FROM hyprland-builder AS pkg-hyprexpo
+COPY --from=pkg-aquamarine /out/RPMS/ /kiln-rpms/aquamarine/
+COPY --from=pkg-hyprland /out/RPMS/ /kiln-rpms/hyprland/
 COPY packages/hyprexpo /packages/hyprexpo
-# rpmbuild removes what it installed by name, and can't tell a second signing
-# key from the first, so the COPR's is imported before it looks.
-RUN dnf -y install dnf5-plugins && dnf -y copr enable lionheartp/Hyprland \
-    && rpmkeys --import https://download.copr.fedorainfracloud.org/results/lionheartp/Hyprland/pubkey.gpg \
+RUN dnf -y config-manager addrepo --id=kiln-aquamarine --set=baseurl=file:///kiln-rpms/aquamarine --set=gpgcheck=0 \
+    && dnf -y config-manager addrepo --id=kiln-hyprland --set=baseurl=file:///kiln-rpms/hyprland --set=gpgcheck=0 \
     && /packages/rpmbuild hyprexpo /out
 
 FROM ${BUILDER} AS pkg-hyprland-preview-share-picker
@@ -144,8 +161,10 @@ RUN dnf -y --quiet install git-core \
 
 FROM scratch AS rpms
 COPY --from=pkg-aether /out/RPMS/ /aether/
+COPY --from=pkg-aquamarine /out/RPMS/ /aquamarine/
 COPY --from=pkg-cliamp /out/RPMS/ /cliamp/
 COPY --from=pkg-hyprexpo /out/RPMS/ /hyprexpo/
+COPY --from=pkg-hyprland /out/RPMS/ /hyprland/
 COPY --from=pkg-hyprland-preview-share-picker /out/RPMS/ /hyprland-preview-share-picker/
 COPY --from=pkg-kiln-branding /out/RPMS/ /kiln-branding/
 COPY --from=pkg-luciole /out/RPMS/ /luciole/
@@ -204,15 +223,16 @@ RUN --mount=type=tmpfs,target=/run \
          echo "Fedora's codec-free packages are back in the image" >&2; exit 1; \
        fi
 
-# Every package the stages built, in one transaction. Debug packages and
-# SRPMs stay behind. The build fails when Fedora's noctalia or wpa_supplicant is
-# newer than kiln's, so kiln's gets rebased (docs/upstream-issues.md).
+# Every package the stages built, in one transaction. Debug and development
+# packages and SRPMs stay behind. The build fails when Fedora's noctalia or
+# wpa_supplicant, or the COPR's hyprland or aquamarine, is newer than kiln's, so
+# kiln's gets rebased (docs/upstream-issues.md, docs/how-to/update-hyprland.md).
 COPY --from=rpms / /var/tmp/kiln-rpms/
 COPY --from=noctalia-plugins /out/ /usr/share/kiln/noctalia-plugins/
 RUN --mount=type=tmpfs,target=/run --mount=type=tmpfs,target=/tmp --mount=type=tmpfs,target=/var/cache \
     --mount=type=tmpfs,target=/var/log --mount=type=tmpfs,target=/var/lib/dnf \
-    dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*.src.rpm') \
-    && for name in noctalia wpa_supplicant; do rpm -q "${name}" | grep -F .kiln || exit 1; done \
+    dnf -y install $(find /var/tmp/kiln-rpms -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' ! -name '*-devel-*' ! -name '*.src.rpm') \
+    && for name in aquamarine hyprland hyprland-uwsm noctalia wpa_supplicant; do rpm -q "${name}" | grep -F .kiln || exit 1; done \
     && rm -rf /var/tmp/kiln-rpms
 
 # bootc 1.17.5 replaces a staged UKI's boot entries when it stages another
