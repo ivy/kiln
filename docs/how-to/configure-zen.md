@@ -16,8 +16,14 @@ sudo install -Dm644 packages/zen-browser/policies.json /etc/zen/policies/policie
 
 Restart Zen, and check `about:policies`, whose Errors tab names what it couldn't read. Remove the file afterwards, or it hides every later change to the image's.
 
+## Change its colours
+
+[`kiln.css`](../../packages/zen-browser/kiln.css) gives Zen the colours of the [design language](../design-language.md), light and dark. Zen loads it over every profile at startup, through `kiln.js` and `kiln.cfg` beside it. It sets Zen's own CSS variables, so after a Zen update look at the window, the address bar and the settings in both modes.
+
+To try a change, copy the file into the profile's `chrome` folder (`about:support` names the profile) as both `userChrome.css` and `userContent.css`, turn on `toolkit.legacyUserProfileCustomizations.stylesheets` in `about:config`, and restart Zen. Remove both copies afterwards.
+
 ## What policies don't cover
 
 - **Settings inside extensions.** An extension takes them from policy (`3rdparty`) only if it was written to; uBlock Origin is. Dark Reader, Stylus and Vimium C export and import theirs from their own options pages.
-- **Zen's own look and workspaces**, and any preference the `Preferences` policy doesn't allow. Those are the owner's taste, so they belong in the dotfiles, as a `user.js` in the profile ([ADR 0004](../adrs/0004-dotfiles-own-the-developer-environment.md)).
+- **Workspaces, gradients and layout**, and any preference the `Preferences` policy doesn't allow. Those are the owner's taste, so they belong in the dotfiles, as a `user.js` in the profile ([ADR 0004](../adrs/0004-dotfiles-own-the-developer-environment.md)).
 - **Sign-ins**, 1Password's included.

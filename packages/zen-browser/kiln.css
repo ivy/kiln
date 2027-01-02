@@ -1,0 +1,132 @@
+/* kiln's colours in Zen: the tokens of docs/design-language.md, Catppuccin
+ * Latte and Mocha. Loaded over every profile by kiln.cfg, as a user sheet, so
+ * !important here wins over Zen's own and over what its scripts set.
+ *
+ * A space with a gradient of its own keeps it: Zen marks the window
+ * zen-default-theme only while the space has none. */
+
+@-moz-document url-prefix("chrome://"), url-prefix("about:") {
+  :root {
+    --kiln-canvas: light-dark(#dce0e8, #11111b);
+    --kiln-sunken: light-dark(#e6e9ef, #181825);
+    --kiln-surface: light-dark(#eff1f5, #1e1e2e);
+    --kiln-raised: light-dark(#ccd0da, #313244);
+    --kiln-border: light-dark(#acb0be, #585b70);
+    --kiln-muted: light-dark(#5c5f77, #a6adc8);
+    --kiln-text: light-dark(#4c4f69, #cdd6f4);
+    --kiln-accent: light-dark(#8839ef, #cba6f7);
+    --kiln-on-accent: light-dark(#eff1f5, #11111b);
+    --kiln-info: light-dark(#1e66f5, #89b4fa);
+  }
+
+  /* Dialogs, menus, settings and buttons: the same on every space. */
+  :root:not([zen-private-window="true"]) {
+    --zen-branding-bg: var(--kiln-surface) !important;
+    --zen-branding-bg-reverse: var(--kiln-text) !important;
+    --zen-dialog-background: var(--kiln-surface) !important;
+    --zen-in-content-dialog-background: var(--kiln-surface) !important;
+    --zen-colors-primary: var(--kiln-raised) !important;
+    --zen-colors-secondary: var(--kiln-raised) !important;
+    --zen-colors-tertiary: var(--kiln-surface) !important;
+    --zen-colors-primary-foreground: var(--kiln-text) !important;
+    --zen-colors-input-bg: var(--kiln-surface) !important;
+    --zen-colors-border: var(--kiln-raised) !important;
+    --zen-colors-border-contrast: var(--kiln-raised) !important;
+    --zen-input-border-color: var(--kiln-raised) !important;
+    --zen-urlbar-background: var(--kiln-surface) !important;
+    --zen-sidebar-notification-bg: var(--kiln-surface) !important;
+    --arrowpanel-background: var(--kiln-surface) !important;
+    --arrowpanel-color: var(--kiln-text) !important;
+    --arrowpanel-border-color: var(--kiln-raised) !important;
+
+    --in-content-page-background: var(--kiln-surface) !important;
+    --in-content-page-color: var(--kiln-text) !important;
+    --in-content-text-color: var(--kiln-text) !important;
+    --in-content-deemphasized-text: var(--kiln-muted) !important;
+    --in-content-box-background: var(--kiln-surface) !important;
+    --in-content-border-color: var(--kiln-raised) !important;
+    --in-content-table-background: var(--kiln-surface) !important;
+    --in-content-accent-color: var(--kiln-accent) !important;
+    --background-color-canvas: var(--kiln-surface) !important;
+    --background-color-box: var(--kiln-sunken) !important;
+    --text-color: var(--kiln-text) !important;
+    --text-color-deemphasized: var(--kiln-muted) !important;
+    --link-color: var(--kiln-info) !important;
+    --link-color-hover: var(--kiln-info) !important;
+
+    --in-content-primary-button-background: var(--kiln-accent) !important;
+    --in-content-primary-button-background-hover: color-mix(in srgb, var(--kiln-accent) 88%, var(--kiln-text)) !important;
+    --in-content-primary-button-background-active: color-mix(in srgb, var(--kiln-accent) 76%, var(--kiln-text)) !important;
+    --in-content-primary-button-text-color: var(--kiln-on-accent) !important;
+    --focus-outline-color: var(--kiln-accent) !important;
+  }
+
+  /* The window itself, on a space without a gradient. */
+  :root[zen-default-theme="true"]:not([zen-private-window="true"]) {
+    --zen-primary-color: var(--kiln-accent) !important;
+    --zen-accent-button-color: var(--kiln-accent) !important;
+    --zen-accent-button-background: var(--kiln-accent) !important;
+    --toolbox-textcolor: var(--kiln-text) !important;
+    --toolbar-text-color: var(--kiln-text) !important;
+
+    & #zen-browser-background {
+      --zen-main-browser-background: var(--kiln-sunken) !important;
+      --zen-main-browser-background-old: var(--kiln-sunken) !important;
+    }
+    & #zen-toolbar-background {
+      --zen-main-browser-background-toolbar: var(--kiln-sunken) !important;
+      --zen-main-browser-background-toolbar-old: var(--kiln-sunken) !important;
+    }
+
+    /* The selected tab is the one fill; hover stays fainter. */
+    & #navigator-toolbox,
+    & #tabbrowser-tabs,
+    & .zen-workspace-tabs-section,
+    & .tabbrowser-tab {
+      --tab-background-color-selected: var(--kiln-raised) !important;
+      --tab-background-color-hover: color-mix(in srgb, var(--kiln-text) 6%, transparent) !important;
+      --zen-essential-tab-selected-bg: var(--kiln-raised) !important;
+      --zen-essential-tab-selected-bg-hover: var(--kiln-raised) !important;
+      --zen-essential-tab-hover-bg: color-mix(in srgb, var(--kiln-text) 10%, transparent) !important;
+    }
+  }
+
+  #urlbar .urlbar-background {
+    --zen-urlbar-background-base: var(--kiln-surface) !important;
+    --zen-urlbar-background-transparent: var(--kiln-surface) !important;
+  }
+
+  /* Behind a page: seen on a blank tab and before a page draws. */
+  :root:not([zen-private-window="true"]) #tabbrowser-tabpanels browser[type="content"] {
+    background-color: var(--kiln-surface) !important;
+  }
+
+  menupopup,
+  menupopup > :is(menu, menuitem):not([disabled="true"]),
+  panel {
+    --panel-text-color: var(--kiln-text) !important;
+    color: var(--kiln-text) !important;
+  }
+
+  /* A selected row is the raised fill with its icon in the accent. */
+  #urlbar .urlbarView-row[selected],
+  #urlbar .urlbarView-row:has(.urlbarView-row-inner[selected]) {
+    --zen-selected-bg: var(--kiln-raised) !important;
+    --zen-selected-color: var(--kiln-text) !important;
+    background-color: var(--kiln-raised) !important;
+    color: var(--kiln-text) !important;
+
+    & .urlbarView-row-inner {
+      background-color: transparent !important;
+    }
+    & .urlbarView-title,
+    & .urlbarView-action,
+    & .urlbarView-title-separator {
+      color: var(--kiln-text) !important;
+    }
+    & .urlbarView-favicon {
+      color: var(--kiln-accent) !important;
+      fill: var(--kiln-accent) !important;
+    }
+  }
+}

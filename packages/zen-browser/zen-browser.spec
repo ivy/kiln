@@ -13,7 +13,7 @@
 Name:           zen-browser
 # renovate: datasource=github-releases depName=zen-browser/desktop
 Version:        1.25.1b
-Release:        3.kiln%{?dist}
+Release:        4.kiln%{?dist}
 Summary:        Zen Browser, a Firefox-based web browser
 License:        MPL-2.0
 URL:            https://github.com/zen-browser/desktop
@@ -21,6 +21,10 @@ Source0:        %{url}/releases/download/%{version}/zen.linux-x86_64.tar.xz#/zen
 Source1:        %{url}/releases/download/%{version}/zen.linux-aarch64.tar.xz#/zen-%{version}-aarch64.tar.xz
 Source2:        zen.desktop
 Source3:        policies.json
+# kiln's colours, and what makes Zen load them
+Source4:        kiln.css
+Source5:        kiln.cfg
+Source6:        kiln.js
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  desktop-file-utils
@@ -43,6 +47,8 @@ cp -a zen %{buildroot}%{_libdir}/%{name}
 rm %{buildroot}%{_libdir}/%{name}/updater %{buildroot}%{_libdir}/%{name}/updater.ini \
    %{buildroot}%{_libdir}/%{name}/update-settings.ini
 install -Dpm0644 %{SOURCE3} %{buildroot}%{_libdir}/%{name}/distribution/policies.json
+install -pm0644 %{SOURCE4} %{SOURCE5} %{buildroot}%{_libdir}/%{name}/
+install -pm0644 %{SOURCE6} %{buildroot}%{_libdir}/%{name}/defaults/pref/
 
 install -d %{buildroot}%{_bindir}
 cat >%{buildroot}%{_bindir}/%{name} <<SH
@@ -68,6 +74,9 @@ grep -qx 'Version=%{version}' %{buildroot}%{_libdir}/%{name}/application.ini
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Jan 01 2027 Ivy Evans <ivy@ivyevans.net> - 1.25.1b-4.kiln
+- Wear kiln's colours, light and dark
+
 * Mon Dec 28 2026 Ivy Evans <ivy@ivyevans.net> - 1.25.1b-3.kiln
 - Let compact mode's sidebar open in full screen
 
