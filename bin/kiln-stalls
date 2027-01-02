@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Measure how long the desktop freezes while the machine runs out of memory.
+
+  bin/kiln-stalls HOST [--runs N] [--load memory|none] [--json FILE]
+  bin/kiln-stalls HOST --self-test
+
+Each run on HOST, a kiln device someone is logged in to, moves the pointer
+in a small circle for 14 seconds while 8 processes take 4 GB more memory than
+is available, the way a parallel build can, and records:
+
+  cursor  the longest time the display was given no new cursor position, from
+          the kernel's trace of what it writes to the display (xe)
+  main    the longest time Hyprland's main thread made no progress, with what it
+          was doing in the kernel
+
+Before each run it moves everything out of compressed swap, so runs start alike,
+and waits for the machine to settle. It prints each run, then the median and the
+worst. --load none measures an idle desktop.
+
+The desktop stutters during a run, and the pointer moves. Ask whoever is using
+it first. HOST is reached over ssh and needs sudo without a password; KILN_SSH
+names a command to use instead of ssh. This file is piped to HOST's Python, so
+nothing is copied there, and a run that is cut off ends by itself. What the
+numbers mean is in docs/spikes/desktop-stalls.md.
+"""
+
+import argparse
+import collections
+import ctypes
+import fcntl
+import json
+import math
+import mmap
+import os
+import re
+import select
+import signal
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+SAMPLE = 0.01
+RUN_SECONDS = 14
+MOTION_HZ = 250
+# Above this, 3 frames at 120 Hz, a person sees the cursor stop.
+CURSOR_LIMIT_MS = 25
+MAIN_LIMIT_MS = 100
+# How far the load goes past the memory that is available, so that the kernel has
+# to swap other programs out, as it does for a parallel build.
+BEYOND_MB = 4000
+TRACE = "/sys/kernel/tracing/instances/kiln-stalls"
+IDLE = ("ep_poll", "do_epoll_wait")
+# The panel being switched on or off, which nobody is looking at.
+PANEL_POWER = "intel_pps_"
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+# --- on the device ------------------------------------------------------------
+
+
+class MainThread(threading.Thread):
+    """Samples a process's main thread and keeps the times it got nowhere."""
+
+    def __init__(self, pid, threshold=0.05):
+        super().__init__(daemon=True)
+        self.pid, self.threshold = pid, threshold
+        self.stop, self.stalls, self.late = False, [], 0.0
+
+    def sample(self):
+        base = f"/proc/{self.pid}/task/{self.pid}"
+        stat = read(f"{base}/stat").rsplit(")", 1)[1].split()
+        state, in_kernel = stat[0], int(stat[12]) * 1000 // os.sysconf("SC_CLK_TCK")
+        ran, waited, _ = read(f"{base}/schedstat").split()
+        switches = re.search(r"^voluntary_ctxt_switches:\s+(\d+)", read(f"{base}/status"), re.M)[1]
+        # Empty while the thread is on a CPU: the kernel doesn't show it then.
+        stack = [line.split()[1].split("+")[0] for line in read(f"{base}/stack").splitlines()[:12]]
+        return state, int(ran) / 1e6, int(waited) / 1e6, in_kernel, switches, stack
+
+    def run(self):
+        os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(5))
+        began, seen = None, collections.Counter()
+        last = time.monotonic()
+        _, ran0, waited0, kernel0, switches0, _ = self.sample()
+        while not self.stop:
+            time.sleep(SAMPLE)
+            now = time.monotonic()
+            self.late = max(self.late, now - last - SAMPLE)
+            state, ran, waited, in_kernel, switches, stack = self.sample()
+            # A thread that went to sleep and woke up is getting somewhere, and
+            # one that waits for events has nothing to do.
+            if switches != switches0 or (state == "S" and stack and stack[0] in IDLE):
+                if began and last - began[0] > self.threshold:
+                    self.stalls.append({
+                        "ms": round((now - began[0]) * 1e3), "on_cpu_ms": round(ran - began[1]), "in_kernel_ms": in_kernel - began[3],
+                        "waited_for_cpu_ms": round(waited - began[2]),
+                        "doing": [" < ".join(s) for s, _ in seen.most_common(3)]})
+                began, seen = None, collections.Counter()
+            else:
+                began = began or (last, ran0, waited0, kernel0)
+                seen[tuple(stack[:12]) or ("on a CPU",)] += 1
+            last, ran0, waited0, kernel0, switches0 = now, ran, waited, in_kernel, switches
+
+
+class Cursor:
+    """Collects when the display hardware was given a cursor position."""
+
+    EVENT = f"{TRACE}/events/xe/intel_plane_update_arm/enable"
+
+    def __enter__(self):
+        os.mkdir(TRACE)
+        with open(f"{TRACE}/trace_clock", "w") as f:
+            f.write("mono")
+        with open(self.EVENT, "w") as f:
+            f.write("1")
+        return self
+
+    def positions(self):
+        found = []
+        for line in read(f"{TRACE}/trace").splitlines():
+            match = re.search(r"\s(\d+\.\d+): intel_plane_update_arm: .*cursor.*?(\d+x\d+[+-]\d+[+-]\d+)$", line, re.I)
+            if match and (not found or found[-1][1] != match[2]):
+                found.append((float(match[1]), match[2]))
+        return found
+
+    def __exit__(self, *_):
+        with open(self.EVENT, "w") as f:
+            f.write("0")
+        os.rmdir(TRACE)
+
+
+class Pointer(threading.Thread):
+    """A virtual mouse that circles, and never clicks."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.fd = os.open("/dev/uinput", os.O_WRONLY)
+        # EV_KEY with BTN_LEFT, without which libinput doesn't see a mouse, and
+        # EV_REL with REL_X and REL_Y.
+        for request, value in ((0x40045564, 1), (0x40045565, 0x110), (0x40045564, 2), (0x40045566, 0), (0x40045566, 1)):
+            fcntl.ioctl(self.fd, request, value)
+        fcntl.ioctl(self.fd, 0x405C5503, struct.pack("HHHH80sI", 3, 1, 1, 1, b"kiln-stalls pointer", 0))
+        fcntl.ioctl(self.fd, 0x5501)
+        self.stop, self.late = False, 0.0
+
+    def run(self):
+        os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(5))
+        x = y = step = 0
+        due = time.monotonic()
+        while not self.stop:
+            angle = step * 2 * math.pi / MOTION_HZ
+            to_x, to_y = round(40 * math.sin(angle)), round(40 * math.cos(angle) - 40)
+            now = time.clock_gettime(time.CLOCK_REALTIME)
+            when = (int(now), int(now % 1 * 1e6))
+            event = b"".join(struct.pack("llHHi", *when, *e) for e in ((2, 0, to_x - x), (2, 1, to_y - y), (0, 0, 0)))
+            os.write(self.fd, event)
+            x, y, step, due = to_x, to_y, step + 1, due + 1 / MOTION_HZ
+            pause = due - time.monotonic()
+            self.late = max(self.late, -pause)
+            time.sleep(max(pause, 0))
+
+    def close(self):
+        os.close(self.fd)
+
+
+def available_mb():
+    return int(re.search(r"^MemAvailable:\s+(\d+)", read("/proc/meminfo"), re.M)[1]) // 1024
+
+
+class AppGroup:
+    """A control group beside the owner's apps, where a build would run."""
+
+    def __init__(self, pid):
+        uid = os.stat(f"/proc/{pid}").st_uid
+        self.path = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/kiln-stalls.scope"
+
+    def __enter__(self):
+        os.mkdir(self.path)
+        return self
+
+    def join(self):
+        with open(f"{self.path}/cgroup.procs", "w") as f:
+            f.write("0")
+
+    def __exit__(self, *_):
+        os.rmdir(self.path)
+
+
+def take_memory(total_mb, group, start):
+    """From start, 8 workers take total_mb over 6 s and hold it for 4 s. They are killed first if memory runs out."""
+    workers, pids = 8, []
+    # Compresses to about a third, as a compiler's memory does.
+    block = b"".join(os.urandom(1365) + bytes(2731) for _ in range(256))
+    for _ in range(workers):
+        pid = os.fork()
+        if pid:
+            pids.append(pid)
+            continue
+        try:
+            ctypes.CDLL(None).prctl(1, signal.SIGKILL)
+            group.join()
+            os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+            with open("/proc/self/oom_score_adj", "w") as f:
+                f.write("1000")
+            share = total_mb // workers
+            area = mmap.mmap(-1, share << 20, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+            for i in range(share):
+                if not i:
+                    time.sleep(max(start - time.monotonic(), 0))
+                area[i << 20:(i + 1) << 20] = block
+                time.sleep(max(start + 6 * i / share - time.monotonic(), 0))
+            end = time.monotonic() + 4
+            while time.monotonic() < end:
+                for i in range(0, share, 8):
+                    area[i << 20]
+        finally:
+            os._exit(0)
+    return pids
+
+
+def empty_zram():
+    """Bring swapped-out memory back, as in a session nothing has squeezed yet."""
+    for line in read("/proc/swaps").splitlines()[1:]:
+        device, _, _, used, priority = line.split()
+        if not device.startswith("/dev/zram") or int(used) < 64 * 1024:
+            continue
+        if available_mb() - int(used) // 1024 < 4000:
+            return False
+        try:
+            subprocess.run(["swapoff", device], check=True)
+        finally:
+            if device not in read("/proc/swaps"):
+                subprocess.run(["swapon", "--priority", priority, "--discard", device], check=True)
+    return True
+
+
+def settle():
+    """Wait until nothing is waiting for memory, for 30 s at most."""
+    for _ in range(30):
+        full = re.search(r"^full avg10=([\d.]+)", read("/proc/pressure/memory"), re.M)[1]
+        if float(full) < 0.1:
+            return
+        time.sleep(1)
+
+
+def hyprland():
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.readlink(f"/proc/{pid}/exe") == "/usr/bin/Hyprland" and os.stat(f"/proc/{pid}").st_uid >= 1000:
+                return int(pid)
+        except OSError:
+            continue
+    raise SystemExit("kiln-stalls: nobody is logged in to Hyprland there")
+
+
+def measure(load):
+    pid = hyprland()
+    clean = empty_zram()
+    settle()
+    ctypes.CDLL(None).mlockall(3)
+    main, pointer, pids = MainThread(pid), Pointer(), []
+    with AppGroup(pid) as group:
+        try:
+            with Cursor() as cursor:
+                # Hyprland sets a new mouse up in this time.
+                start = time.monotonic() + 1
+                megabytes = available_mb() + BEYOND_MB if load == "memory" else 0
+                if megabytes:
+                    pids = take_memory(megabytes, group, start)
+                time.sleep(max(start - time.monotonic(), 0))
+                main.start()
+                pointer.start()
+                time.sleep(RUN_SECONDS)
+                end = time.monotonic()
+                pointer.stop = main.stop = True
+                pointer.join()
+                main.join()
+                times = [t for t, _ in cursor.positions() if start <= t <= end]
+        finally:
+            for child in pids:
+                try:
+                    os.kill(child, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(child, 0)
+            pointer.close()
+    gaps = [(b - a) * 1e3 for a, b in zip([start, *times], [*times, end])]
+    stalls = [s for s in main.stalls if PANEL_POWER not in str(s["doing"])]
+    return {
+        "load_mb": megabytes, "started_clean": clean, "cursor_updates": len(times),
+        "cursor_worst_ms": round(max(gaps)), "cursor_over_limit": sum(g > CURSOR_LIMIT_MS for g in gaps),
+        "cursor_stopped_ms": round(sum(g for g in gaps if g > CURSOR_LIMIT_MS)),
+        "main_worst_ms": max((s["ms"] for s in stalls), default=0), "stalls": stalls,
+        # The tool's own threads being late would show up as a stall.
+        "recorder_late_ms": round(max(main.late, pointer.late) * 1e3)}
+
+
+def self_test():
+    """Record a process that blocks for 600 ms and one that is only busy."""
+    def worker(blocks):
+        pid = os.fork()
+        if pid:
+            return pid
+        try:
+            events = select.epoll()
+            start, blocked = time.monotonic(), False
+            while time.monotonic() - start < 3:
+                events.poll(0.002)
+                busy = time.monotonic() + 0.006
+                while time.monotonic() < busy:
+                    pass
+                if blocks and not blocked and time.monotonic() - start > 1:
+                    blocked = True
+                    time.sleep(0.6)
+        finally:
+            os._exit(0)
+    found = {}
+    for name, blocks in (("blocked", True), ("busy", False)):
+        pid = worker(blocks)
+        watch = MainThread(pid)
+        watch.start()
+        time.sleep(2.5)
+        watch.stop = True
+        watch.join()
+        os.waitpid(pid, 0)
+        found[name] = [s["ms"] for s in watch.stalls]
+    return {**found, "passed": len(found["blocked"]) == 1 and abs(found["blocked"][0] - 600) <= 50 and not found["busy"]}
+
+
+def on_device(job):
+    # A dropped connection shows as a closed output, and ends the run through
+    # its cleanup.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(1))
+    if os.path.isdir(TRACE):
+        raise SystemExit("kiln-stalls: another run is under way there")
+    print(json.dumps(self_test() if job == "self-test" else measure(job)))
+
+
+# --- on this machine ----------------------------------------------------------
+
+
+def ask(host, job):
+    with open(__file__, "rb") as source:
+        result = subprocess.run(
+            [os.environ.get("KILN_SSH", "ssh"), host, "sudo", "-n", "/usr/bin/python3", "-I", "-", "--on-device", job],
+            stdin=source, stdout=subprocess.PIPE, timeout=180)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+    return json.loads(result.stdout)
+
+
+def summary(name, values, limit):
+    return (f"{name}: median {statistics.median(values):.0f} ms, worst {max(values)} ms, "
+            f"over {limit} ms in {sum(v > limit for v in values)} of {len(values)} runs")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("host")
+    parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--load", choices=("memory", "none"), default="memory")
+    parser.add_argument("--json", metavar="FILE", help="also append each run to FILE")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+
+    if args.self_test:
+        result = ask(args.host, "self-test")
+        print(result)
+        return 0 if result["passed"] else 1
+
+    runs = []
+    for number in range(1, args.runs + 1):
+        run = ask(args.host, args.load)
+        runs.append(run)
+        if args.json:
+            with open(args.json, "a") as f:
+                f.write(json.dumps({"at": time.strftime("%FT%T"), "load": args.load, **run}) + "\n")
+        worst = max(run["stalls"], key=lambda s: s["ms"], default=None)
+        print(f"{number:>3}  cursor {run['cursor_worst_ms']:>5} ms ({run['cursor_over_limit']} stops)  "
+              f"main {run['main_worst_ms']:>5} ms  {worst['doing'][0][:90] if worst else ''}", flush=True)
+        if run["recorder_late_ms"] > CURSOR_LIMIT_MS or not run["started_clean"]:
+            print(f"     doubtful: recorder late by {run['recorder_late_ms']} ms, started clean: {run['started_clean']}")
+    print(summary("cursor", [r["cursor_worst_ms"] for r in runs], CURSOR_LIMIT_MS))
+    print(summary("main thread", [r["main_worst_ms"] for r in runs], MAIN_LIMIT_MS))
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--on-device"]:
+        on_device(sys.argv[2])
+    else:
+        sys.exit(main())
